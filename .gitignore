@@ -1,0 +1,26 @@
+# 运行数据（设备配置、报警落盘——属用户真实使用数据，不入库）
+plc-monitor/bridge/data/
+plc-monitor/bridge/data-demo/
+
+# 测试输出（日志、截图、测试用导出/导入备份）
+plc-monitor/tests/e2e/tmp/
+
+# Python 字节码与缓存
+__pycache__/
+*.pyc
+
+# 日志与临时文件
+*.log
+*.tmp
+
+# 导出的备份文件（防止误提交真实监控数据）
+*-备份-*.json
+
+# 编辑器/系统文件
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# AI 助手工作目录（项目记忆，非产品代码）
+.workbuddy/

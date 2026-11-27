@@ -1,0 +1,339 @@
+# -*- coding: utf-8 -*-
+"""桥接服务测试 — 独立端口与独立进程，不影响 8080 正式服务。
+
+内容：
+  1) S7 变量解码单元测试（mock snap7 客户端，覆盖 Bool/Int/Word/DInt/Real + 位号）；
+  2) demo 模式 WebSocket 协议测试（config→ack→data 节奏与字段完整性）；
+  3) 报警边沿判定与落盘（纯逻辑，临时目录）；
+  4) 7×24 监控：客户端断开后仍判定报警并落盘，重连后同步报警历史。
+
+运行：python tests/test_bridge.py
+"""
+import asyncio
+import json
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import types
+from pathlib import Path
+
+import aiohttp
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "bridge"))
+
+PORT = 8091  # 测试专用端口，与正式服务(8080)隔离
+PASS = []
+FAIL = []
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append((name, detail))
+    print(f"  {'✓' if cond else '✗'} {name}" + (f"  [{detail}]" if detail and not cond else ""))
+
+
+# ================================================================ 1) S7 解码（mock snap7）
+class FakeClient:
+    """按 db_read(area, db, offset, size) 返回预设字节。"""
+    def __init__(self, memory):
+        self.memory = memory  # {(db, offset): bytes}
+
+    def db_read(self, db, offset, size):
+        return bytes(self.memory[(db, offset)][:size])
+
+    def connect(self, *a): pass
+    def disconnect(self): pass
+    def destroy(self): pass
+
+
+def make_fake_snap7(memory):
+    def get_int(b, i): return struct.unpack(">h", bytes(b[i:i + 2]))[0]
+    def get_word(b, i): return struct.unpack(">H", bytes(b[i:i + 2]))[0]
+    def get_dint(b, i): return struct.unpack(">i", bytes(b[i:i + 4]))[0]
+    def get_real(b, i): return struct.unpack(">f", bytes(b[i:i + 4]))[0]
+    return types.SimpleNamespace(
+        client=types.SimpleNamespace(Client=lambda: FakeClient(memory)),
+        util=types.SimpleNamespace(get_int=get_int, get_word=get_word,
+                                   get_dint=get_dint, get_real=get_real),
+    )
+
+
+def test_s7_decode():
+    print("\n[1] S7 变量解码（mock snap7）")
+    import bridge
+    memory = {
+        (10, 0): bytes([0b10100001]),                      # DB10.DBB0 → 位0=1 位5=1 位7=1
+        (10, 4): struct.pack(">h", -1234),                 # Int
+        (10, 6): struct.pack(">H", 65100),                 # Word
+        (10, 8): struct.pack(">i", -987654),               # DInt
+        (10, 12): struct.pack(">f", 36.75),                # Real
+    }
+    bridge.snap7 = fake = make_fake_snap7(memory)
+    bridge.s7util = fake.util
+    variables = [
+        {"name": "运行", "type": "Bool", "db": 10, "offset": 0, "bit": 0},
+        {"name": "停止", "type": "Bool", "db": 10, "offset": 0, "bit": 5},
+        {"name": "急停", "type": "Bool", "db": 10, "offset": 0, "bit": 7},
+        {"name": "空闲位", "type": "Bool", "db": 10, "offset": 0, "bit": 3},
+        {"name": "压力", "type": "Int", "db": 10, "offset": 4},
+        {"name": "计数", "type": "Word", "db": 10, "offset": 6},
+        {"name": "累计", "type": "DInt", "db": 10, "offset": 8},
+        {"name": "温度", "type": "Real", "db": 10, "offset": 12},
+    ]
+    vals = bridge.read_variables("1.2.3.4", 0, 1, 102, variables)
+    check("Bool 位0 = 1", vals["运行"] == 1)
+    check("Bool 位5 = 1", vals["停止"] == 1)
+    check("Bool 位7 = 1", vals["急停"] == 1)
+    check("Bool 位3 = 0", vals["空闲位"] == 0)
+    check("Int 有符号解码 = -1234", vals["压力"] == -1234, str(vals["压力"]))
+    check("Word 无符号解码 = 65100", vals["计数"] == 65100, str(vals["计数"]))
+    check("DInt 有符号解码 = -987654", vals["累计"] == -987654, str(vals["累计"]))
+    check("Real 浮点解码 = 36.75", abs(vals["温度"] - 36.75) < 1e-6, str(vals["温度"]))
+
+
+# ================================================================ 2) demo WS 协议
+async def _ws_flow(port):
+    async with aiohttp.ClientSession() as s:
+        async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
+            await ws.send_json({"type": "config", "interval": 1, "device": {
+                "id": "dev-test", "name": "测试设备", "ip": "192.168.0.99",
+                "rack": 0, "slot": 1, "port": 102,
+                "variables": [
+                    {"name": "温度", "type": "Real", "db": 1, "offset": 0, "unit": "℃"},
+                    {"name": "电机速度", "type": "Int", "db": 1, "offset": 4, "unit": "r/min"},
+                    {"name": "报警位", "type": "Bool", "db": 1, "offset": 8, "bit": 0, "isAlarm": True},
+                ]}})
+            ack = None
+            datas = []
+            bool_seen = set()
+            deadline = time.time() + 30  # Bool 周期 12–17s，30s 内必见翻转
+            while time.time() < deadline:
+                msg = await asyncio.wait_for(ws.receive(), timeout=31)
+                d = json.loads(msg.data)
+                if d.get("type") == "ack":
+                    ack = d
+                elif d.get("type") == "data":
+                    datas.append(d)
+                    if "报警位" in d["values"]:
+                        bool_seen.add(d["values"]["报警位"])
+                    if len(datas) >= 3 and bool_seen == {0, 1}:
+                        break
+            return ack, datas, bool_seen
+
+
+def test_ws_demo():
+    print("\n[2] demo 模式 WebSocket 协议（独立端口 8091）")
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo", "--port", str(PORT),
+             "--data-dir", td],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                return await _ws_flow(PORT)
+            ack, datas, bool_seen = asyncio.run(run())
+            check("收到 ack", ack is not None and ack.get("deviceId") == "dev-test")
+            check("收到 ≥3 条 data", len(datas) >= 3, f"got {len(datas)}")
+            if len(datas) >= 3:
+                gaps = [(datas[i + 1]["ts"] - datas[i]["ts"]) / 1000 for i in range(min(2, len(datas) - 1))]
+                check("相邻 data 间隔≈1s(0.5–1.8s)", all(0.5 <= g <= 1.8 for g in gaps), f"gaps={gaps}")
+            v = datas[0]["values"]
+            check("data 含 deviceId 与 ts", datas[0].get("deviceId") == "dev-test" and datas[0].get("ts") > 0)
+            check("Real 温度为有限数", isinstance(v.get("温度"), (int, float)))
+            check("Int 电机速度为整数", isinstance(v.get("电机速度"), int))
+            check("Bool 报警位为 0/1", v.get("报警位") in (0, 1))
+            check("观察窗内报警位翻转(0 与 1 均出现)", bool_seen == {0, 1}, f"seen={bool_seen}")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+# ================================================================ 3) 报警边沿判定与落盘（纯逻辑）
+def test_store_eval_alarms():
+    print("\n[3] 报警边沿判定与落盘（纯逻辑，临时目录）")
+    import bridge
+    with tempfile.TemporaryDirectory() as td:
+        store = bridge.Store(Path(td))
+        dev = {"id": "d1", "name": "设备A", "variables": [
+            {"name": "过热", "type": "Bool", "isAlarm": True}]}
+        store.register(dev)
+        check("devices.json 已写入", (Path(td) / "devices.json").exists())
+        m = bridge.Monitor(store)
+        ts = 1_700_000_000_000
+        evs = m.eval_alarms(dev, {"过热": 1}, ts)
+        check("0→1 产生触发记录", len(evs) == 1 and evs[0]["triggeredAt"] == ts
+              and evs[0]["restoredAt"] is None)
+        check("alarms.json 已写入", (Path(td) / "alarms.json").exists())
+        evs2 = m.eval_alarms(dev, {"过热": 1}, ts + 1000)
+        check("持续为 1 不重复记录", evs2 == [])
+        evs3 = m.eval_alarms(dev, {"过热": 0}, ts + 2000)
+        check("1→0 产生恢复时间", len(evs3) == 1 and evs3[0]["restoredAt"] == ts + 2000)
+        disk = json.loads((Path(td) / "alarms.json").read_text(encoding="utf-8"))
+        check("落盘内容与内存一致", len(disk) == 1 and disk[0]["restoredAt"] == ts + 2000)
+        # 重启恢复：报警进行中重启，不重复触发；恢复落到原记录
+        store2 = bridge.Store(Path(td))
+        store2.alarms = [{"id": "r1", "deviceId": "d1", "deviceName": "设备A",
+                          "name": "过热", "triggeredAt": ts, "restoredAt": None}]
+        m2 = bridge.Monitor(store2)
+        m2.restore_alarm_state()  # 只测恢复逻辑，不启动后台轮询任务
+        evs4 = m2.eval_alarms(dev, {"过热": 1}, ts + 3000)
+        check("重启后报警位仍为 1 不重复触发", evs4 == [])
+        evs5 = m2.eval_alarms(dev, {"过热": 0}, ts + 4000)
+        check("重启后恢复落到原记录", len(evs5) == 1 and evs5[0]["id"] == "r1"
+              and evs5[0]["restoredAt"] == ts + 4000)
+        disk2 = json.loads((Path(td) / "alarms.json").read_text(encoding="utf-8"))
+        # disk2 来自磁盘加载（含最早那条已恢复记录）+ store2 内存覆盖未保存，以内存为准验证 evs5
+        check("恢复后报警历史含恢复时间", any(a.get("restoredAt") == ts + 4000 for a in store2.alarms))
+        # 滚动上限（列表约定：新的在前，裁剪丢弃最旧）
+        store3 = bridge.Store(Path(td) / "cap")
+        for i in range(2009, -1, -1):   # 先放 id=2009（最新）… 最后 id=0（最旧）
+            store3.alarms.append({"id": str(i), "deviceId": "d", "name": "x",
+                                  "triggeredAt": i, "restoredAt": None})
+        store3.add_alarms([])
+        check("报警历史上限滚动 2000 条", len(store3.alarms) == 2000
+              and store3.alarms[0]["id"] == "2009" and store3.alarms[-1]["id"] == "10")
+
+
+# ================================================================ 4) 7×24 监控：断开客户端后仍记录报警
+def test_always_on_alarm():
+    print("\n[4] 7×24 监控：客户端断开后仍判定报警并落盘（独立端口 8092）")
+    port = 8092
+    with tempfile.TemporaryDirectory() as td:
+        datapath = Path(td)
+        cfg = {"id": "dev-always", "name": "常驻设备", "ip": "1.2.3.4",
+               "rack": 0, "slot": 1, "port": 102,
+               "variables": [{"name": "报警位", "type": "Bool", "db": 1,
+                              "offset": 8, "bit": 0, "isAlarm": True}]}
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                async with aiohttp.ClientSession() as s:
+                    # 1) 注册设备后立即断开
+                    async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
+                        await ws.send_json({"type": "config", "interval": 1, "device": cfg})
+                        got_ack = False
+                        for _ in range(3):
+                            msg = await asyncio.wait_for(ws.receive(), timeout=10)
+                            d = json.loads(msg.data)
+                            if d.get("type") == "ack":
+                                got_ack = d.get("deviceId") == "dev-always"
+                                break
+                        check("注册收到 ack", got_ack)
+                    await asyncio.sleep(0.5)
+                    devs = json.loads((datapath / "devices.json").read_text(encoding="utf-8"))
+                    check("设备配置已落盘 devices.json", any(d["id"] == "dev-always" for d in devs))
+                    # 2) 无客户端窗口 25 秒（demo Bool 周期 12–17s，必含完整翻转）
+                    gap_start = int(time.time() * 1000)
+                    await asyncio.sleep(25)
+                    gap_end = int(time.time() * 1000)
+                    alarms = json.loads((datapath / "alarms.json").read_text(encoding="utf-8"))
+                    in_gap = [a for a in alarms if gap_start <= a["triggeredAt"] <= gap_end]
+                    check("断开连接期间报警仍被记录(7×24)", len(in_gap) >= 1,
+                          f"in_gap={len(in_gap)} total={len(alarms)}")
+                    # 3) 重连，同步应包含断开窗口内的记录
+                    async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
+                        await ws.send_json({"type": "config", "interval": 1, "device": cfg})
+                        sync_records = None
+                        deadline = time.time() + 10
+                        while time.time() < deadline and sync_records is None:
+                            msg = await asyncio.wait_for(ws.receive(), timeout=11)
+                            d = json.loads(msg.data)
+                            if d.get("type") == "alarms":
+                                sync_records = d["records"]
+                        got = [a for a in (sync_records or [])
+                               if gap_start <= a["triggeredAt"] <= gap_end]
+                        check("重连后 alarms 同步包含断开期间记录", len(got) >= 1,
+                              f"sync={len(sync_records or [])} got={len(got)}")
+                        # 4) unregister 后配置落盘移除
+                        await ws.send_json({"type": "unregister", "deviceId": "dev-always"})
+                        await asyncio.sleep(0.8)
+                    devs2 = json.loads((datapath / "devices.json").read_text(encoding="utf-8"))
+                    check("unregister 后 devices.json 移除该设备",
+                          all(d["id"] != "dev-always" for d in devs2), str(devs2))
+            asyncio.run(run())
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+# ================================================================ 5) 刷新档位切换生效（PRD A3）
+async def _collect_datas(ws, n, timeout=15):
+    """收集 n 条 data，返回 (datas, alarm_records_seen)。"""
+    datas = []
+    deadline = time.time() + timeout
+    while len(datas) < n and time.time() < deadline:
+        msg = await asyncio.wait_for(ws.receive(), timeout=timeout + 2)
+        d = json.loads(msg.data)
+        if d.get("type") == "data":
+            datas.append(d)
+    return datas
+
+
+async def _interval_switch_flow(port):
+    async with aiohttp.ClientSession() as s:
+        async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
+            dev = {"id": "dev-interval", "name": "档位测试", "ip": "192.168.0.99",
+                   "rack": 0, "slot": 1, "port": 102,
+                   "variables": [{"name": "温度", "type": "Real", "db": 1, "offset": 0, "unit": "℃"}]}
+            # 阶段 1：interval=2.5
+            await ws.send_json({"type": "config", "interval": 2.5, "device": dev})
+            d1 = await _collect_datas(ws, 3)
+            gaps1 = [(d1[i + 1]["ts"] - d1[i]["ts"]) / 1000 for i in range(2)]
+            # 阶段 2：切换 interval=1（PRD A3：切换后 ≤2 个周期生效）
+            await ws.send_json({"type": "config", "interval": 1, "device": dev})
+            d2 = await _collect_datas(ws, 3)
+            gaps2 = [(d2[i + 1]["ts"] - d2[i]["ts"]) / 1000 for i in range(2)]
+            return gaps1, gaps2
+
+
+def test_interval_switch():
+    print("\n[5] 刷新档位切换生效（独立端口 8091）")
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo", "--port", str(PORT),
+             "--data-dir", td],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                return await _interval_switch_flow(PORT)
+            gaps1, gaps2 = asyncio.run(run())
+            check("interval=2.5 时数据间隔≈2.5s", all(2.0 <= g <= 3.5 for g in gaps1), f"gaps={gaps1}")
+            check("切换 interval=1 后间隔收窄≈1s", all(0.5 <= g <= 1.8 for g in gaps2), f"gaps={gaps2}")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def main():
+    test_s7_decode()
+    test_store_eval_alarms()
+    test_ws_demo()
+    test_always_on_alarm()
+    test_interval_switch()
+    print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
+    if FAIL:
+        for name, detail in FAIL:
+            print(f"  ✗ {name} {detail}")
+        sys.exit(1)
+    print("BRIDGE TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()

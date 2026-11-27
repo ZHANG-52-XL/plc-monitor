@@ -1,0 +1,535 @@
+# -*- coding: utf-8 -*-
+"""E2E 测试（阶段3/5/6）— Playwright 无头浏览器，验收标准 A1–A13 中可自动化部分。
+
+隔离性：
+  - 每个用例使用独立的浏览器 Context（IndexedDB 完全隔离）；
+  - 桥接服务使用独立端口 8092/8093，不影响 8080 正式服务；
+  - 不触碰用户真实数据。
+
+运行：python tests/e2e/test_app.py
+"""
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parent.parent.parent   # plc-monitor 目录
+PORT = 8092          # E2E 专用桥接端口
+URL = f"http://127.0.0.1:{PORT}"
+TMP = Path(__file__).resolve().parent / "tmp"
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append((name, detail))
+    print(f"  {'✓' if cond else '✗'} {name}" + (f"  [{detail}]" if detail and not cond else ""))
+
+
+class Bridge:
+    def __init__(self, port):
+        self.port = port
+        self.proc = None
+
+    def start(self):
+        TMP.mkdir(exist_ok=True)
+        self.data_dir = TMP / f"data-{self.port}"   # 每个端口独立数据目录，不碰真实数据
+        # 每次测试运行前清空：避免上一次运行的报警历史同步进本次页面，
+        # 干扰"全新浏览器应只有本地数据"的断言（仅清测试目录，不碰真实数据）
+        if self.data_dir.exists():
+            import shutil
+            shutil.rmtree(self.data_dir)
+        self.data_dir.mkdir(exist_ok=True)
+        self.log = open(TMP / f"bridge-{self.port}.log", "ab")
+        self.proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(self.port), "--data-dir", str(self.data_dir)],
+            stdout=self.log, stderr=subprocess.STDOUT)
+        time.sleep(1.8)
+        if self.proc.poll() is not None:
+            raise RuntimeError(f"bridge({self.port}) 启动即退出，见 tmp/bridge-{self.port}.log")
+        import urllib.request
+        urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=3).read()
+
+    def stop(self):
+        if self.proc:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+            self.proc = None
+
+
+# ---------- 通用操作 ----------
+def setup_dialogs(page, mode="accept"):
+    """注册 dialog 处理器：记录消息并按 mode 自动 accept/dismiss。
+
+    同一 page 重复调用只注册一次处理器（多次注册会叠加，先注册的
+    处理器会抢先处理 dialog，导致 mode 混乱），后续调用仅更新 mode。
+    """
+    state = getattr(page, "_dlg_state", None)
+    if state is None:
+        state = {"mode": mode, "messages": []}
+
+        def on_dialog(d):
+            state["messages"].append(d.message)
+            try:
+                (d.accept() if state["mode"] == "accept" else d.dismiss())
+            except Exception:
+                pass
+
+        page.on("dialog", on_dialog)
+        page._dlg_state = state
+    else:
+        state["mode"] = mode
+        state["messages"].clear()
+    return state
+def add_device(page, name, ip="192.168.0.1", var_name="温度", var_type="Real",
+               key=True, alarm=False, unit="℃", extra_var=None, url=URL):
+    """通过 UI 添加一台设备（含一个变量行），返回 None。"""
+    page.goto(url)
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-devices"]')
+    page.click('#btn-add-device')
+    page.fill('#f-name', name)
+    page.fill('#f-ip', ip)
+    item = page.locator('.var-editor-item').first
+    item.locator('.ve-name').fill(var_name)
+    item.locator('.ve-type').select_option(var_type)
+    item.locator('.ve-db').fill('1')
+    item.locator('.ve-off').fill('0')
+    item.locator('.ve-unit').fill(unit)
+    if key:
+        item.locator('.ve-key').check()
+    if alarm:
+        item.locator('.ve-alarm').check()
+    if extra_var:
+        page.click('#btn-editor-add-var')
+        item2 = page.locator('.var-editor-item').nth(1)
+        item2.locator('.ve-name').fill(extra_var['name'])
+        item2.locator('.ve-type').select_option(extra_var.get('type', 'Real'))
+        if extra_var.get('key'):
+            item2.locator('.ve-key').check()
+        if extra_var.get('alarm'):
+            item2.locator('.ve-alarm').check()
+    page.click('#editor-save')
+    page.wait_for_timeout(300)
+    page.click('#sub-devices .back-btn')  # 返回设置页，保持页面状态干净
+    page.wait_for_timeout(200)
+
+
+def goto_data(page):
+    page.click('[data-tab="data"]')
+
+
+def open_alarm_page(page, tab="current"):
+    page.click('[data-tab="alarms"]')
+    page.click(f'#alarm-seg [data-tab="{tab}"]')
+
+
+# ---------- 用例 ----------
+def t1_empty_states(browser):
+    print("\n[T1] A13 首次安装空状态")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#status-text')
+    st = page.locator('#status-text').inner_text()
+    check("状态卡显示连接状态(桥接在线则'在线')", st in ("在线", "未连接", "重连中"), st)
+    check("总览状态卡渲染正常", True)
+    check("关键指标显示引导提示", "请先添加设备" in page.locator('#key-cards').inner_text())
+    check("状态卡提示添加设备", "添加" in page.locator('#status-sub').inner_text())
+    page.click('[data-tab="data"]')
+    check("数据页提示先添加设备", "添加设备" in page.locator('#var-empty').inner_text())
+    page.click('[data-tab="alarms"]')
+    check("报警页空状态", "没有报警" in page.locator('#alarm-current').inner_text())
+    ctx.close()
+
+
+def t2_validation(browser):
+    print("\n[T2] A7 输入校验")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.goto(URL)
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-devices"]')
+    page.click('#btn-add-device')
+    # 名称与 IP 都为空 → 拦截
+    page.click('#editor-save')
+    page.wait_for_selector('#toast:not([hidden])')
+    check("空名称被拦截", "设备名称" in page.locator('#toast').inner_text())
+    # 非法 IP → 拦截
+    page.fill('#f-name', '校验设备')
+    page.fill('#f-ip', '999.168.0.1')
+    page.click('#editor-save')
+    page.wait_for_timeout(400)
+    check("非法 IP 被拦截", "IP" in page.locator('#toast').inner_text())
+    # 变量位号超界（Bool, bit=9）→ 拦截
+    page.fill('#f-ip', '192.168.0.1')
+    item = page.locator('.var-editor-item').first
+    item.locator('.ve-name').fill('开关')
+    item.locator('.ve-type').select_option('Bool')
+    item.locator('.ve-bit').fill('9')
+    page.click('#editor-save')
+    page.wait_for_timeout(400)
+    check("位号 9 被拦截", "位号" in page.locator('#toast').inner_text())
+    # 数据库中不应存在设备
+    devices = page.evaluate("() => new Promise(r => { const q=indexedDB.open('plc-monitor'); q.onsuccess=()=>{const db=q.result; const rq=db.transaction('devices').objectStore('devices').getAll(); rq.onsuccess=()=>r(rq.result);} })")
+    check("校验失败未产生脏数据", len(devices) == 0, str(len(devices)))
+    ctx.close()
+
+
+def t3_persistence_and_delete_confirm(browser):
+    print("\n[T3] A1 持久化 + A8 删除确认")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    add_device(page, "测试设备A", var_name="温度", key=True, unit="℃")
+    check("保存后设备出现在列表", page.locator('.device-row').count() == 1)
+    check("当前徽标显示", "当前" in page.locator('.device-row').first.inner_text())
+    # 刷新页面验证持久化
+    page.reload()
+    page.wait_for_selector('#status-text')
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-devices"]')
+    page.wait_for_selector('.device-row')
+    check("重开后设备仍存在(A1)", "测试设备A" in page.locator('.device-row').first.inner_text())
+    # 删除确认：取消 → 设备保留
+    dlg = setup_dialogs(page, mode="dismiss")
+    page.click('.device-row .dev-edit')
+    page.click('#editor-delete')
+    page.wait_for_timeout(600)
+    check("删除弹出确认框(A8)", dlg["messages"] and "确定删除" in dlg["messages"][-1],
+          str(dlg["messages"]))
+    check("取消后设备保留", page.locator('.device-row').count() == 1)
+    # 关闭编辑器，重新打开后删除（接受确认）
+    page.click('#editor-close')
+    page.wait_for_timeout(300)
+    dlg["mode"] = "accept"
+    page.click('.device-row .dev-edit')
+    page.click('#editor-delete')
+    page.wait_for_timeout(600)
+    check("确认后设备删除", page.locator('.device-row').count() == 0)
+    ctx.close()
+
+
+def t4_device_switch(browser):
+    print("\n[T4] A2 多设备切换")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    add_device(page, "一号机", var_name="温度")
+    add_device(page, "二号机", var_name="压力")
+    page.wait_for_timeout(300)
+    check("两台设备都在列表", page.locator('.device-row').count() == 2)
+    # 通过底部弹层切换
+    page.click('[data-tab="overview"]')
+    page.click('#quick-device-btn')
+    page.wait_for_selector('#device-sheet:not([hidden])')
+    page.click('[data-pick] >> nth=1')
+    page.wait_for_timeout(400)
+    check("弹层切换后总览显示二号机", "二号机" in page.locator('#quick-device-name').inner_text())
+    check("数据页联动", "二号机" in page.locator('#data-device-name').inner_text())
+    # 通过设备管理页行点击切回
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-devices"]')
+    page.locator('.device-row').first.click()
+    page.wait_for_timeout(400)
+    page.click('#sub-devices .back-btn')
+    page.wait_for_timeout(300)
+    page.click('[data-tab="overview"]')
+    check("行点击切回一号机", "一号机" in page.locator('#quick-device-name').inner_text())
+    ctx.close()
+
+
+def t5_live_data_and_alarm(browser, bridge):
+    print("\n[T5] A3 实时刷新 + A5 报警判定 + ★关键")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    add_device(page, "在线设备", var_name="温度", key=True, unit="℃",
+               extra_var={"name": "报警开关", "type": "Bool", "alarm": True})
+    page.wait_for_timeout(1500)
+    # A3：状态在线且数值更新
+    page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
+    check("状态卡显示在线", True)
+    goto_data(page)
+    page.wait_for_selector('.var-value:not(.stale)')
+    t1 = page.locator('#last-update-time').inner_text()
+    v1 = page.locator('.var-row').first.locator('.var-value').inner_text()
+    page.wait_for_timeout(2600)
+    t2 = page.locator('#last-update-time').inner_text()
+    v2 = page.locator('.var-row').first.locator('.var-value').inner_text()
+    check("最后更新时间在推进", t1 != t2, f"{t1} vs {t2}")
+    # 数值刷新的确定性证据：趋势缓冲区随每次到达的数据增长
+    # （demo 的 Real 是慢正弦波，短窗口内四舍五入后数值可能相同，不能作为断言依据）
+    grew = page.wait_for_function(
+        """() => {
+            const dev = state.devices.find(d => d.id === state.currentDeviceId);
+            if (!dev) return false;
+            const tr = (state.trends[dev.id] || {})[dev.variables[0].name] || [];
+            return tr.length >= 3;
+        }""", timeout=15000)
+    check("趋势缓冲随真实数据增长", bool(grew))
+    check("无 '--' 占位（真数据非假数据）", "--" not in v1)
+    # ★ 关键 → 总览出现/消失关键指标卡（以 .key-card 数量为准）
+    page.click('.var-star >> nth=0')  # 取消★
+    page.click('[data-tab="overview"]')
+    page.wait_for_timeout(300)
+    check("取消★后总览无关键卡", page.locator('.key-card').count() == 0)
+    page.click('[data-tab="data"]')
+    page.click('.var-star >> nth=0')
+    page.click('[data-tab="overview"]')
+    page.wait_for_timeout(300)
+    check("设置★后总览出现关键卡", page.locator('.key-card').count() >= 1)
+    # A5：报警位翻转 → 当前报警出现"报警中"
+    open_alarm_page(page, "current")
+    page.wait_for_selector('.alarm-item.active', timeout=60000)
+    check("报警触发进入当前报警(A5)", "报警中" in page.locator('.alarm-item.active').first.inner_text())
+    ctx.close()
+
+
+def t6_offline_reconnect(browser, bridge):
+    print("\n[T6] A6 断线与重连（独立桥接进程 8093）")
+    b2 = Bridge(8093)
+    b2.start()
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    base = "http://127.0.0.1:8093"
+    add_device(page, "断线测试机", var_name="温度", url=base)
+    page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
+    page.wait_for_function("Object.keys(state.snapshot).length > 0", timeout=15000)
+    check("初始在线且有数据快照", True)
+    # 断开桥接
+    b2.stop()
+    page.wait_for_function(
+        "() => ['重连中','未连接','连接失败'].includes(document.getElementById('status-text').textContent)",
+        timeout=15000)
+    check("桥接停止后状态离开'在线'", True)
+    page.wait_for_timeout(2500)
+    snap_ts = page.locator('#status-meta').inner_text()
+    check("显示最后更新快照时间", "最后更新" in snap_ts, snap_ts)
+    # 重启桥接 → 自动恢复在线
+    b2.start()
+    page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
+    check("重启桥接后自动恢复在线", True)
+    ctx.close()
+    b2.stop()
+
+
+def t7_backup_roundtrip(browser):
+    print("\n[T7] A9 备份导出 + A10 导入覆盖")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    add_device(page, "备份前设备", var_name="温度")
+    TMP.mkdir(exist_ok=True)
+    out_file = TMP / "export_test.json"
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-backup"]')
+    with page.expect_download() as dl:
+        page.click('#btn-export')
+    download = dl.value
+    check("导出文件名含时间戳", "plc-monitor-备份-" in download.suggested_filename and download.suggested_filename.endswith(".json"),
+          download.suggested_filename)
+    download.save_as(str(out_file))
+    data = json.loads(out_file.read_text(encoding="utf-8"))
+    check("备份含设备配置", len(data.get("devices", [])) == 1 and data["devices"][0]["name"] == "备份前设备")
+    check("备份含设置/快照字段", "settings" in data and "lastSnapshot" in data)
+    # 修改备份后导入 → 全量覆盖
+    data["devices"][0]["name"] = "恢复测试机"
+    (TMP / "import_test.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    dlg = setup_dialogs(page, mode="accept")
+    # 注入文件触发 onchange（原生文件选择对话框是浏览器 UI，无法自动化；
+    # 注入后走的 input.onchange -> importBackup 与真实点击选择文件完全一致）
+    import_content = (TMP / "import_test.json").read_text(encoding="utf-8")
+    page.evaluate(
+        """(content) => {
+            const file = new File([content], 'import_test.json', {type: 'application/json'});
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            const input = document.getElementById('import-file');
+            input.files = dt.files;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        }""",
+        import_content)
+    page.wait_for_timeout(800)
+    check("导入前弹出覆盖确认", dlg["messages"] and "覆盖" in dlg["messages"][-1], str(dlg["messages"]))
+    page.wait_for_timeout(600)
+    page.click('#sub-backup .back-btn')  # 关闭备份子页
+    page.wait_for_timeout(300)
+    page.click('[data-open="sub-devices"]')
+    page.wait_for_selector('.device-row')
+    check("导入覆盖后设备名为恢复测试机", "恢复测试机" in page.locator('.device-row').first.inner_text())
+    ctx.close()
+
+
+def t8_sw_offline_shell(browser):
+    print("\n[T8] A11 Service Worker 离线外壳")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_timeout(2500)  # 等待 SW 安装并缓存外壳
+    # 桥接不停止，但用 context.set_offline 模拟无网络
+    ctx.set_offline(True)
+    try:
+        page.reload()
+        page.wait_for_selector('#status-text', timeout=8000)
+        check("离线时页面外壳仍可打开", True)
+        check("离线时显示未连接/离线状态", page.locator('#status-text').inner_text() in ("未连接", "连接失败"))
+    except Exception:
+        check("离线时页面外壳仍可打开", False, "离线 reload 失败")
+    ctx.set_offline(False)
+    ctx.close()
+
+
+def t9_offline_alarm_sync(browser):
+    print("\n[T9] 报警 7×24：页面关闭期间报警仍记录，重开后同步")
+    # 第一个浏览器实例：注册带报警位的设备后关闭（模拟手机不在收集现场）
+    ctx1 = browser.new_context()
+    page1 = ctx1.new_page()
+    add_device(page1, "常驻设备", var_name="温度",
+               extra_var={"name": "报警开关", "type": "Bool", "alarm": True})
+    page1.wait_for_function(
+        "() => state.devices.some(d => d.name === '常驻设备')", timeout=5000)
+    ctx1.close()
+    gap_start = int(time.time() * 1000)
+    time.sleep(25)   # demo Bool 周期 12–17s，窗口内必有翻转；此期间无任何浏览器连接
+    gap_end = int(time.time() * 1000)
+    # 第二个浏览器实例（全新 IndexedDB）：打开 App 应回放桥接侧报警历史
+    ctx2 = browser.new_context()
+    page2 = ctx2.new_page()
+    page2.goto(URL)
+    page2.wait_for_function("state.wsStatus === 'online'", timeout=15000)
+    page2.wait_for_function("state.alarms.length > 0", timeout=15000)
+    in_gap = page2.evaluate(
+        f"state.alarms.filter(a => a.triggeredAt >= {gap_start} && a.triggeredAt <= {gap_end}).length")
+    check("页面关闭期间的报警被桥接记录并同步", in_gap >= 1, f"in_gap={in_gap}")
+    check("同步的记录含设备名", "常驻设备" in page2.evaluate(
+        "JSON.stringify(state.alarms.map(a => a.deviceName || a.name))"))
+    # 刷新后依然保留（已入库 IndexedDB）
+    page2.reload()
+    page2.wait_for_function("state.alarms.length > 0", timeout=15000)
+    check("刷新后报警历史仍保留", page2.evaluate("state.alarms.length") > 0)
+    open_alarm_page(page2, "history")
+    check("报警页可见历史记录", page2.locator('.alarm-item').count() >= 1)
+    ctx2.close()
+
+
+def t10_edge_cases(browser):
+    """边界场景：导入坏文件/取消导入保留原数据、编辑设备改名、清空历史需确认。"""
+    print("\n[T10] 边界场景：坏文件导入、取消导入、设备编辑")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    add_device(page, "边界设备", var_name="温度")
+    TMP.mkdir(exist_ok=True)
+
+    def inject_file(content):
+        page.evaluate(
+            """(content) => {
+                const file = new File([content], 'bad.json', {type: 'application/json'});
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                const input = document.getElementById('import-file');
+                input.files = dt.files;
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            }""", content)
+
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-backup"]')
+    dlg = setup_dialogs(page, mode="dismiss")  # 一律取消，验证原数据保留
+    # 1) 非法 JSON
+    inject_file("这不是JSON{{{")
+    page.wait_for_timeout(500)
+    check("坏 JSON 被拦截且不弹覆盖确认", "文件格式不正确" in page.locator('#toast').inner_text()
+          and not dlg["messages"], str(dlg["messages"]))
+    # 2) 合法 JSON 但不是备份文件
+    inject_file(json.dumps({"hello": "world"}))
+    page.wait_for_timeout(500)
+    check("非备份格式被拦截", "不是有效的备份文件" in page.locator('#toast').inner_text())
+    # 3) 有效备份但用户取消确认 → 原数据保留
+    good = {"app": "plc-monitor", "devices": [{"id": "x1", "name": "导入源设备", "ip": "10.0.0.5",
+            "rack": 0, "slot": 1, "port": 102, "variables": []}],
+            "alarms": [], "currentDeviceId": "x1", "settings": {}, "lastSnapshot": {}}
+    inject_file(json.dumps(good, ensure_ascii=False))
+    page.wait_for_timeout(500)
+    check("有效备份弹出覆盖确认", dlg["messages"] and "覆盖" in dlg["messages"][-1])
+    dlg["mode"] = "accept"  # 先改回避免后续误判，但 confirm 已 dismiss
+    page.click('#sub-backup .back-btn')
+    page.wait_for_timeout(300)
+    page.click('[data-open="sub-devices"]')
+    page.wait_for_selector('.device-row')
+    check("取消导入后原设备保留", "边界设备" in page.locator('.device-row').first.inner_text())
+    check("取消导入未写入导入源设备", page.locator('.device-row').count() == 1)
+    # 4) 编辑设备改名（修改路径）
+    dlg2 = setup_dialogs(page, mode="accept")
+    page.click('.device-row .dev-edit')
+    page.fill('#f-name', '改名后设备')
+    page.click('#editor-save')
+    page.wait_for_timeout(400)
+    check("编辑后设备名已更新", "改名后设备" in page.locator('.device-row').first.inner_text())
+    # 5) 刷新后改名持久化
+    page.reload()
+    page.wait_for_selector('#status-text')
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-devices"]')
+    page.wait_for_selector('.device-row')
+    check("改名刷新后仍保留", "改名后设备" in page.locator('.device-row').first.inner_text())
+    # 6) 清空报警历史：取消 → 保留（无报警时按钮隐藏，先注入一条历史）
+    page.evaluate("""() => {
+        const rec = {id: 'e2e-a1', deviceId: state.devices[0].id, deviceName: '改名后设备',
+                     name: '温度越限', triggeredAt: Date.now() - 60000, restoredAt: Date.now()};
+        state.alarms.unshift(rec);
+        dbPut('alarms', rec);
+        renderAlarms();
+    }""")
+    page.click('#sub-devices .back-btn')
+    page.click('[data-tab="alarms"]')
+    page.click('#alarm-seg [data-tab="history"]')
+    page.wait_for_selector('#clear-history-wrap:not([hidden])')
+    dlg3 = setup_dialogs(page, mode="dismiss")
+    page.click('#btn-clear-history')
+    page.wait_for_timeout(400)
+    check("清空历史弹出确认", dlg3["messages"] and "清空" in dlg3["messages"][-1], str(dlg3["messages"]))
+    # 桥接侧 7×24 监控的报警会持续广播进来，alarms.length 是动态值；
+    # 断言改为：注入的记录仍在（取消清空 → 原数据保留）
+    check("取消清空后历史保留", page.evaluate("state.alarms.some(a => a.id === 'e2e-a1')"))
+    # 确认清空 → 注入的记录被删除
+    dlg3["mode"] = "accept"
+    page.click('#btn-clear-history')
+    page.wait_for_timeout(500)
+    check("确认清空后记录被删除", page.evaluate("!state.alarms.some(a => a.id === 'e2e-a1')"))
+    ctx.close()
+
+
+# ---------- 主流程 ----------
+def main():
+    bridge = Bridge(PORT)
+    bridge.start()
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            t1_empty_states(browser)
+            t2_validation(browser)
+            t3_persistence_and_delete_confirm(browser)
+            t4_device_switch(browser)
+            t5_live_data_and_alarm(browser, bridge)
+            t6_offline_reconnect(browser, bridge)
+            t7_backup_roundtrip(browser)
+            t8_sw_offline_shell(browser)
+            t9_offline_alarm_sync(browser)
+            t10_edge_cases(browser)
+            browser.close()
+    finally:
+        bridge.stop()
+
+    print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
+    if FAIL:
+        for name, detail in FAIL:
+            print(f"  ✗ {name} {detail}")
+        sys.exit(1)
+    print("E2E TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()

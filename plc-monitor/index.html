@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#F2F2F7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>plc功能监控</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ========== 总览 ========== -->
+  <section id="view-overview" class="view active">
+    <header class="page-head">
+      <h1>总览</h1>
+      <button id="quick-device-btn" class="device-chip" type="button">
+        <span id="quick-device-name">未选择设备</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </header>
+
+    <div class="card status-card" id="status-card">
+      <div class="status-row">
+        <span class="status-dot offline" id="status-dot"></span>
+        <span class="status-text" id="status-text">未连接</span>
+        <span class="status-meta" id="status-meta"></span>
+        <button id="btn-reconnect" class="text-btn" type="button" hidden>重连</button>
+      </div>
+      <div class="status-sub" id="status-sub">等待建立连接…</div>
+    </div>
+
+    <div class="section-title">关键指标</div>
+    <div id="key-cards" class="key-grid">
+      <div class="empty-hint">在「实时数据」页点击变量右侧 ★，可将其设为关键指标显示在这里。</div>
+    </div>
+
+    <div class="section-title">报警摘要</div>
+    <div class="card alarm-summary" id="alarm-summary">
+      <div class="alarm-summary-row" id="alarm-summary-active">
+        <span class="badge badge-red">当前报警</span>
+        <span class="alarm-summary-count" id="alarm-active-count">0 条</span>
+        <span class="chev">›</span>
+      </div>
+      <div class="card-sep"></div>
+      <div class="alarm-summary-row" id="alarm-summary-history">
+        <span class="badge badge-gray">历史记录</span>
+        <span class="alarm-summary-count" id="alarm-history-count">0 条</span>
+        <span class="chev">›</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 实时数据 ========== -->
+  <section id="view-data" class="view">
+    <header class="page-head">
+      <h1>实时数据</h1>
+      <button id="data-device-btn" class="device-chip" type="button">
+        <span id="data-device-name">未选择设备</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </header>
+
+    <div class="card interval-card">
+      <span class="interval-label">自动刷新</span>
+      <div class="segmented" id="interval-seg">
+        <button data-sec="1" type="button">1s</button>
+        <button data-sec="2" type="button" class="active">2s</button>
+        <button data-sec="5" type="button">5s</button>
+      </div>
+      <span class="interval-time" id="last-update-time"></span>
+    </div>
+
+    <div class="card var-list-card">
+      <ul id="var-list" class="var-list"></ul>
+      <div id="var-empty" class="empty-hint" hidden>当前设备还没有配置变量。请到「设置 → 设备管理」添加变量。</div>
+      <button id="btn-add-var" class="ghost-btn" type="button">+ 添加变量</button>
+    </div>
+
+    <div id="trend-panel" class="card trend-panel" hidden>
+      <div class="trend-head">
+        <span id="trend-name" class="trend-name"></span>
+        <span id="trend-value" class="trend-value"></span>
+      </div>
+      <canvas id="trend-canvas" height="150"></canvas>
+      <div class="trend-foot"><span>30 分钟前</span><span>现在</span></div>
+    </div>
+  </section>
+
+  <!-- ========== 报警 ========== -->
+  <section id="view-alarms" class="view">
+    <header class="page-head"><h1>报警</h1></header>
+    <div class="segmented wide" id="alarm-seg">
+      <button data-tab="current" type="button" class="active">当前报警</button>
+      <button data-tab="history" type="button">历史记录</button>
+    </div>
+    <div id="alarm-current"></div>
+    <div id="alarm-history" hidden></div>
+    <div class="clear-wrap" id="clear-history-wrap" hidden>
+      <button id="btn-clear-history" class="ghost-btn danger" type="button">清空历史</button>
+    </div>
+  </section>
+
+  <!-- ========== 设置 ========== -->
+  <section id="view-settings" class="view">
+    <header class="page-head"><h1>设置</h1></header>
+    <div class="card setting-list">
+      <button class="setting-row" data-open="sub-devices" type="button">
+        <span class="setting-icon" style="background:#E8F7EE">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E8345" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="9" rx="2"/><rect x="2" y="15" width="20" height="5" rx="2"/><circle cx="6.5" cy="8.5" r="1" fill="#0E8345" stroke="none"/><circle cx="6.5" cy="17.5" r="1" fill="#0E8345" stroke="none"/></svg>
+        </span>
+        <span class="setting-body"><span class="setting-name">设备管理</span><span class="setting-sub" id="setting-device-count">0 台设备</span></span>
+        <span class="chev">›</span>
+      </button>
+      <div class="card-sep"></div>
+      <button class="setting-row" data-open="sub-guide" type="button">
+        <span class="setting-icon" style="background:#E5F1FB">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#185FA5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8.5v.01"/></svg>
+        </span>
+        <span class="setting-body"><span class="setting-name">连接指引</span><span class="setting-sub">连接 PLC 与桥接服务的方法</span></span>
+        <span class="chev">›</span>
+      </button>
+      <div class="card-sep"></div>
+      <button class="setting-row" data-open="sub-backup" type="button">
+        <span class="setting-icon" style="background:#FAEEDA">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#854F0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        </span>
+        <span class="setting-body"><span class="setting-name">备份与恢复</span><span class="setting-sub" id="setting-storage-info">本地存储</span></span>
+        <span class="chev">›</span>
+      </button>
+    </div>
+
+    <div class="section-title">桥接服务地址</div>
+    <div class="card bridge-card">
+      <div class="field-row">
+        <input id="bridge-url-input" type="text" placeholder="留空 = 自动（与页面同地址）" spellcheck="false" autocomplete="off">
+        <button id="btn-save-bridge" class="mini-btn" type="button">保存</button>
+      </div>
+      <div class="field-hint">仅当 App 不通过桥接电脑的地址打开时需要填写，例如 ws://192.168.0.50:8080/ws</div>
+    </div>
+
+    <div class="app-foot">plc功能监控 v1.0 · 数据仅保存在本机</div>
+  </section>
+
+  <!-- ========== 子页：设备管理 ========== -->
+  <section id="sub-devices" class="subview">
+    <header class="sub-head">
+      <button class="back-btn" data-close="sub-devices" type="button">‹ 设置</button>
+      <span class="sub-title">设备管理</span>
+      <button id="btn-add-device" class="text-btn accent" type="button">+ 添加</button>
+    </header>
+    <div id="device-list" class="card device-list"></div>
+    <div id="device-empty" class="empty-hint">还没有设备。点击右上角「+ 添加」创建第一台设备。</div>
+  </section>
+
+  <!-- ========== 子页：连接指引 ========== -->
+  <section id="sub-guide" class="subview">
+    <header class="sub-head">
+      <button class="back-btn" data-close="sub-guide" type="button">‹ 设置</button>
+      <span class="sub-title">连接指引</span>
+      <span class="head-spacer"></span>
+    </header>
+    <div class="guide-content">
+      <div class="card guide-step">
+        <div class="guide-no">1</div>
+        <div class="guide-body">
+          <h3>在 PLC 上开启访问权限（一次性）</h3>
+          <p>打开 TIA Portal → 双击 CPU → 「属性」→「保护与安全」→「连接机制」，勾选<b>「允许来自远程对象的 PUT/GET 通信访问」</b>，重新下载组态。</p>
+          <p class="guide-note">只需做一次，不需要修改 PLC 程序。</p>
+        </div>
+      </div>
+      <div class="card guide-step">
+        <div class="guide-no">2</div>
+        <div class="guide-body">
+          <h3>在局域网电脑上运行桥接服务</h3>
+          <p>电脑需与 PLC、手机在同一局域网。安装 Python 后，在 bridge 目录执行：</p>
+          <pre>pip install aiohttp python-snap7
+python bridge.py</pre>
+          <p>启动后会显示电脑的局域网 IP 和端口（默认 8080）。如无 PLC 可先用模拟模式：<pre>python bridge.py --demo</pre></p>
+        </div>
+      </div>
+      <div class="card guide-step">
+        <div class="guide-no">3</div>
+        <div class="guide-body">
+          <h3>手机连接</h3>
+          <p>手机连到同一 WiFi，浏览器打开 <b>http://电脑IP:8080</b>，即可看到本页面。建议通过浏览器菜单「添加到主屏幕」安装为 PWA。</p>
+          <p class="guide-note">若电脑防火墙拦截，需在防火墙中放行 8080 端口。</p>
+        </div>
+      </div>
+      <div class="card guide-step">
+        <div class="guide-no">4</div>
+        <div class="guide-body">
+          <h3>添加设备与变量</h3>
+          <p>「设置 → 设备管理 → + 添加」，填写 PLC 的 IP（如 192.168.0.1）、机架 0、插槽 1。然后为每个要监控的数据添加变量：</p>
+          <p>DB 块号（如 10）、字节偏移（如 0）、类型（Bool/Int/Real/DInt/Word）、单位。Bool 型还需填写位号；勾选「★关键」显示在总览，勾选「⚠报警」作为报警位（为 1 时报警）。</p>
+        </div>
+      </div>
+      <div class="card guide-note-card">
+        <b>常见问题</b>
+        <p>· 连不上 PLC：确认 IP、机架/插槽（S7-1200 通常为 0/1），确认已开启 PUT/GET。<br>· 手机打不开页面：确认与电脑同网段、防火墙放行。<br>· 页面开了但无数据：状态卡片会显示具体错误原因。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 子页：备份恢复 ========== -->
+  <section id="sub-backup" class="subview">
+    <header class="sub-head">
+      <button class="back-btn" data-close="sub-backup" type="button">‹ 设置</button>
+      <span class="sub-title">备份与恢复</span>
+      <span class="head-spacer"></span>
+    </header>
+    <div class="guide-content">
+      <div class="card backup-card">
+        <h3>导出备份</h3>
+        <p>将设备配置、报警历史和最后快照导出为一个 JSON 文件。清除浏览器数据或更换手机前，请先导出。</p>
+        <button id="btn-export" class="primary-btn" type="button">导出备份文件</button>
+        <p class="field-hint" id="export-last">尚未导出过</p>
+      </div>
+      <div class="card backup-card">
+        <h3>导入恢复</h3>
+        <p>从备份文件恢复。<b style="color:#A32D2D">导入会覆盖当前全部数据</b>，请先导出当前数据再操作。</p>
+        <button id="btn-import" class="primary-btn plain" type="button">选择备份文件导入</button>
+        <input id="import-file" type="file" accept=".json,application/json" class="sr-file">
+      </div>
+      <div class="card backup-card">
+        <h3>存储说明</h3>
+        <p class="field-hint" style="margin:0">所有数据保存在本机浏览器存储（IndexedDB），不经过任何服务器。清除浏览器数据、卸载 PWA 或系统深度清理可能导致数据丢失，请定期导出备份。当前占用：<span id="storage-size">…</span></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== 底部标签栏 ========== -->
+  <nav class="tabbar">
+    <button class="tab-btn active" data-tab="overview" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
+      <span>总览</span>
+    </button>
+    <button class="tab-btn" data-tab="data" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8"/><path d="M18 6h3v3" transform="translate(-3 0)"/></svg>
+      <span>数据</span>
+    </button>
+    <button class="tab-btn" data-tab="alarms" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a6 6 0 0 0-6 6v4l-1.5 3h15L18 14v-4a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      <span>报警</span>
+      <span id="alarm-tab-badge" class="tab-badge" hidden>0</span>
+    </button>
+    <button class="tab-btn" data-tab="settings" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.2 2.6 2.8-.6 1 2.7 2.8.9-.6 2.8 2 2.1-2 2.1.6 2.8-2.8.9-1 2.7-2.8-.6L12 21.2l-1.2-2.6-2.8.6-1-2.7-2.8-.9.6-2.8-2-2.1 2-2.1-.6-2.8 2.8-.9 1-2.7 2.8.6z" transform="scale(0.92) translate(1 1)"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- ========== 设备切换底部弹层 ========== -->
+  <div id="device-sheet" class="sheet-mask" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <span class="sheet-title">切换设备</span>
+        <button id="sheet-close" class="text-btn" type="button">取消</button>
+      </div>
+      <div id="sheet-device-list"></div>
+    </div>
+  </div>
+
+  <!-- ========== 设备编辑弹窗 ========== -->
+  <div id="editor-modal" class="modal-mask" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <span class="modal-title" id="editor-title">添加设备</span>
+        <button id="editor-close" class="text-btn" type="button">取消</button>
+      </div>
+      <div class="modal-body">
+        <div class="field"><label>设备名称</label><input id="f-name" type="text" placeholder="如：1号线注塑机"></div>
+        <div class="field-row2">
+          <div class="field"><label>PLC IP 地址</label><input id="f-ip" type="text" placeholder="192.168.0.1" spellcheck="false"></div>
+        </div>
+        <div class="field-row3">
+          <div class="field"><label>机架</label><input id="f-rack" type="number" value="0" min="0"></div>
+          <div class="field"><label>插槽</label><input id="f-slot" type="number" value="1" min="0"></div>
+          <div class="field"><label>端口</label><input id="f-port" type="number" value="102" min="1"></div>
+        </div>
+        <div class="field-row2">
+          <div class="field"><label>轮询间隔(秒)</label><input id="f-interval" type="number" value="2" min="1" max="60"></div>
+        </div>
+
+        <div class="var-editor-head">
+          <span>变量列表</span>
+          <button id="btn-editor-add-var" class="mini-btn" type="button">+ 添加变量</button>
+        </div>
+        <div id="var-editor-list"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="editor-delete" class="danger-btn" type="button" hidden>删除设备</button>
+        <button id="editor-save" class="primary-btn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+
+<script src="/js/lib.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

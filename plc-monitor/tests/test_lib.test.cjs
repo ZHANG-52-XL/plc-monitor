@@ -1,0 +1,110 @@
+/* 纯逻辑单元测试（阶段1） — Node 内置 test runner
+ * 运行：node --test plc-monitor/tests/
+ * 独立运行，不触碰任何浏览器存储。
+ */
+const { test } = require('node:test');
+const assert = require('node:assert');
+const Lib = require('../js/lib.js');
+
+/* ---------- 数值显示规则 ---------- */
+test('fmtNum: 整数直接显示', () => {
+  assert.equal(Lib.fmtNum(128), '128');
+  assert.equal(Lib.fmtNum(0), '0');
+  assert.equal(Lib.fmtNum(-5), '-5');
+});
+test('fmtNum: 小数保留 2 位去无效 0', () => {
+  assert.equal(Lib.fmtNum(35.567), '35.57');
+  assert.equal(Lib.fmtNum(35.500), '35.5');
+  assert.equal(Lib.fmtNum(35.0), '35');
+});
+test('fmtNum: 绝对值 ≥1000 不显示小数', () => {
+  assert.equal(Lib.fmtNum(1450.67), '1451');
+  assert.equal(Lib.fmtNum(1234.12), '1234');
+  assert.equal(Lib.fmtNum(-2000.5), '-2001');
+});
+test('fmtNum: 非数字与非法值', () => {
+  assert.equal(Lib.fmtNum(undefined), 'undefined');
+  assert.equal(Lib.fmtNum(null), 'null');
+  assert.equal(Lib.fmtNum(NaN), '--');
+  assert.equal(Lib.fmtNum(Infinity), '--');
+});
+
+/* ---------- 地址与单位 ---------- */
+test('addrText: Bool 带位号', () => {
+  assert.equal(Lib.addrText({ db: 10, offset: 2, type: 'Bool', bit: 7 }), 'DB10.DBB2.7');
+});
+test('addrText: 非 Bool 不带位号', () => {
+  assert.equal(Lib.addrText({ db: 10, offset: 0, type: 'Real' }), 'DB10.DBB0');
+});
+
+/* ---------- 报警时长 ---------- */
+test('durText: 分段显示', () => {
+  assert.equal(Lib.durText(45 * 1000), '45 秒');
+  assert.equal(Lib.durText(90 * 1000), '1 分 30 秒');
+  assert.equal(Lib.durText((2 * 3600 + 15 * 60) * 1000), '2 时 15 分');
+});
+
+/* ---------- 历史分组（日期倒序） ---------- */
+test('groupAlarmsByDay: 按日分组并倒序', () => {
+  const groups = Lib.groupAlarmsByDay([
+    { triggeredAt: new Date('2026-11-27T10:00:00').getTime(), name: 'a' },
+    { triggeredAt: new Date('2026-11-26T09:00:00').getTime(), name: 'b' },
+    { triggeredAt: new Date('2026-11-27T11:00:00').getTime(), name: 'c' },
+  ]);
+  assert.equal(groups.length, 2);
+  assert.ok(groups[0].day.startsWith('2026年11月27日'));
+  assert.equal(groups[0].items.length, 2);
+  assert.equal(groups[1].items[0].name, 'b');
+});
+
+/* ---------- IP 校验 ---------- */
+test('isValidIPv4: 合法地址', () => {
+  assert.equal(Lib.isValidIPv4('192.168.0.1'), true);
+  assert.equal(Lib.isValidIPv4('10.255.254.253'), true);
+  assert.equal(Lib.isValidIPv4('0.0.0.0'), true);
+});
+test('isValidIPv4: 非法地址', () => {
+  assert.equal(Lib.isValidIPv4('256.1.1.1'), false);
+  assert.equal(Lib.isValidIPv4('192.168.0'), false);
+  assert.equal(Lib.isValidIPv4('abc'), false);
+  assert.equal(Lib.isValidIPv4('192.168.0.1.5'), false);
+  assert.equal(Lib.isValidIPv4('192.168.01.1'), false); /* 前导 0 */
+  assert.equal(Lib.isValidIPv4(''), false);
+});
+
+/* ---------- 设备校验 ---------- */
+const goodDev = { name: '1号线', ip: '192.168.0.10', rack: 0, slot: 1, port: 102, interval: 2 };
+test('validateDevice: 合法设备通过', () => {
+  assert.equal(Lib.validateDevice(goodDev), null);
+});
+test('validateDevice: 各字段拦截', () => {
+  assert.match(Lib.validateDevice({ ...goodDev, name: '  ' }) || '', /设备名称/);
+  assert.match(Lib.validateDevice({ ...goodDev, ip: '999.1.1.1' }) || '', /IP/);
+  assert.match(Lib.validateDevice({ ...goodDev, rack: -1 }) || '', /机架/);
+  assert.match(Lib.validateDevice({ ...goodDev, port: 70000 }) || '', /端口/);
+  assert.match(Lib.validateDevice({ ...goodDev, interval: 0 }) || '', /轮询间隔/);
+  assert.match(Lib.validateDevice({ ...goodDev, interval: 61 }) || '', /轮询间隔/);
+});
+
+/* ---------- 变量校验 ---------- */
+const goodVar = { name: '温度', type: 'Real', db: 1, offset: 0, bit: 0, unit: '℃' };
+test('validateVariable: 合法变量通过', () => {
+  assert.equal(Lib.validateVariable(goodVar, new Set()), null);
+  assert.equal(Lib.validateVariable({ ...goodVar, type: 'Bool', bit: 7 }, new Set()), null);
+});
+test('validateVariable: 空名/重名/位号超界/非法类型/单位超长', () => {
+  assert.match(Lib.validateVariable({ ...goodVar, name: '' }, new Set()) || '', /变量名/);
+  assert.match(Lib.validateVariable(goodVar, new Set(['温度'])) || '', /重复/);
+  assert.match(Lib.validateVariable({ ...goodVar, type: 'Bool', bit: 8 }, new Set()) || '', /位号/);
+  assert.match(Lib.validateVariable({ ...goodVar, type: 'Float' }, new Set()) || '', /类型/);
+  assert.match(Lib.validateVariable({ ...goodVar, unit: '123456789' }, new Set()) || '', /单位/);
+});
+
+/* ---------- 桥接地址校验 ---------- */
+test('validateBridgeUrl: 空=自动，非空须 ws://', () => {
+  assert.equal(Lib.validateBridgeUrl(''), null);
+  assert.equal(Lib.validateBridgeUrl('ws://192.168.0.5:8080/ws'), null);
+  assert.equal(Lib.validateBridgeUrl('wss://example.com/ws'), null);
+  assert.match(Lib.validateBridgeUrl('http://x') || '', /ws:\/\//);
+  assert.match(Lib.validateBridgeUrl('192.168.0.5') || '', /ws:\/\//);
+});
