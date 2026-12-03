@@ -49,6 +49,7 @@ const state = {
   currentDeviceId: null,
   refreshSec: 2,
   bridgeBase: '',            // 自定义桥接地址（空 = 同源）
+  bridgeToken: '',           // 桥接访问口令（桥接侧 --password / password.txt）
   connected: false,
   wsStatus: 'idle',          // idle | connecting | online | offline | error
   wsError: '',
@@ -89,6 +90,7 @@ async function boot() {
   const set = (await dbGetKv('settings')) || {};
   if (set.refreshSec) state.refreshSec = set.refreshSec;
   if (set.bridgeBase) state.bridgeBase = set.bridgeBase;
+  if (set.bridgeToken) state.bridgeToken = set.bridgeToken;
   const snaps = (await dbGetKv('lastSnapshot')) || {};
   state.snapshot = snaps;
 
@@ -96,6 +98,7 @@ async function boot() {
   state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[`${a.deviceId}:${a.name}`] = a; });
 
   $('bridge-url-input').value = state.bridgeBase;
+  $('bridge-token-input').value = state.bridgeToken;
   setSegmented('interval-seg', String(state.refreshSec));
 
   bindEvents();
@@ -107,10 +110,20 @@ async function boot() {
 }
 
 /* ================= WebSocket 与桥接 ================= */
+function saveSettings() {
+  return dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase, bridgeToken: state.bridgeToken });
+}
 function wsUrl() {
-  if (state.bridgeBase) return state.bridgeBase.replace(/\/?$/, '');
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${proto}://${location.host}/ws`;
+  let url;
+  if (state.bridgeBase) url = state.bridgeBase.replace(/\/+$/, '');
+  else {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    url = `${proto}://${location.host}/ws`;
+  }
+  return Lib.wsTokenUrl(url, state.bridgeToken);
+}
+function authCheckUrl() {
+  return Lib.authUrlFromBase(state.bridgeBase, location.origin);
 }
 function connectWS() {
   clearTimeout(wsTimer);
@@ -145,8 +158,24 @@ function connectWS() {
     state.connected = false;
     renderStatus();
     scheduleReconnect();
+    checkAuthReason();
   };
   ws.onerror = () => { /* onclose 会跟随 */ };
+}
+/* 口令失败鉴别：WS 被拒时用 auth-check 的 401 区分「口令问题」与「桥接断开」 */
+async function checkAuthReason() {
+  try {
+    const q = state.bridgeToken ? `?token=${encodeURIComponent(state.bridgeToken)}` : '';
+    const r = await fetch(authCheckUrl() + q, { cache: 'no-store' });
+    if (r.status === 401) {
+      state.wsError = state.bridgeToken
+        ? '桥接访问口令不正确，请在「设置 → 桥接访问口令」中核对'
+        : '桥接服务已启用口令保护，请在「设置 → 桥接访问口令」中填写';
+    } else {
+      state.wsError = '';
+    }
+    renderStatus();
+  } catch (e) { /* 桥接不可达：保持默认离线展示 */ }
 }
 function scheduleReconnect() {
   clearTimeout(wsTimer);
@@ -582,7 +611,7 @@ async function exportBackup() {
     alarms: state.alarms,
     currentDeviceId: state.currentDeviceId,
     lastSnapshot: state.snapshot,
-    settings: { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase },
+    settings: { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase, bridgeToken: state.bridgeToken },
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -608,14 +637,16 @@ async function importBackup(file) {
   const set = data.settings || {};
   state.refreshSec = set.refreshSec || 2;
   state.bridgeBase = set.bridgeBase || '';
+  state.bridgeToken = set.bridgeToken || '';
   state.trends = {}; state.activeAlarms = {};
   state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[`${a.deviceId}:${a.name}`] = a; });
   for (const d of state.devices) await dbPut('devices', d);
   for (const a of state.alarms) await dbPut('alarms', a);
   await dbSetKv('currentDeviceId', state.currentDeviceId);
-  await dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase });
+  await saveSettings();
   await dbSetKv('lastSnapshot', state.snapshot);
   $('bridge-url-input').value = state.bridgeBase;
+  $('bridge-token-input').value = state.bridgeToken;
   setSegmented('interval-seg', String(state.refreshSec));
   sendConfig();
   renderAll();
@@ -670,7 +701,7 @@ function bindEvents() {
     const b = e.target.closest('button'); if (!b) return;
     state.refreshSec = parseInt(b.dataset.sec);
     setSegmented('interval-seg', b.dataset.sec);
-    await dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase });
+    await saveSettings();
     sendConfig();
   });
 
@@ -713,7 +744,13 @@ function bindEvents() {
     const v = $('bridge-url-input').value.trim();
     if (v && !/^wss?:\/\/.+/.test(v)) { toast('地址需以 ws:// 或 wss:// 开头'); return; }
     state.bridgeBase = v;
-    await dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase });
+    await saveSettings();
+    toast('已保存，正在重连…');
+    connectWS();
+  };
+  $('btn-save-token').onclick = async () => {
+    state.bridgeToken = $('bridge-token-input').value.trim();
+    await saveSettings();
     toast('已保存，正在重连…');
     connectWS();
   };

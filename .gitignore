@@ -24,3 +24,9 @@ Thumbs.db
 
 # AI 助手工作目录（项目记忆，非产品代码）
 .workbuddy/
+
+# 桥接访问口令文件（安全凭据，不入库）
+plc-monitor/bridge/password.txt
+
+# wrangler 本地缓存（部署工具状态，不入库）
+plc-monitor/.wrangler/

@@ -1,5 +1,5 @@
 /* plc功能监控 — Service Worker：缓存应用外壳，保证离线可打开 */
-const CACHE = 'plc-monitor-v3';
+const CACHE = 'plc-monitor-v4';
 const SHELL = [
   '/', '/index.html', '/css/style.css', '/js/app.js', '/js/lib.js',
   '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
@@ -17,7 +17,8 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname === '/ws' || url.protocol === 'ws:' || url.protocol === 'wss:') return;
+  /* /ws 与 /auth-check 不缓存：前者是 WebSocket，后者需实时返回 200/401 鉴权结果 */
+  if (e.request.method !== 'GET' || url.pathname === '/ws' || url.pathname === '/auth-check' || url.protocol === 'ws:' || url.protocol === 'wss:') return;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(hit =>
       hit || fetch(e.request).then(resp => {

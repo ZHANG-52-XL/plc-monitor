@@ -5,7 +5,10 @@
   1) S7 变量解码单元测试（mock snap7 客户端，覆盖 Bool/Int/Word/DInt/Real + 位号）；
   2) demo 模式 WebSocket 协议测试（config→ack→data 节奏与字段完整性）；
   3) 报警边沿判定与落盘（纯逻辑，临时目录）；
-  4) 7×24 监控：客户端断开后仍判定报警并落盘，重连后同步报警历史。
+  4) 7×24 监控：客户端断开后仍判定报警并落盘，重连后同步报警历史；
+  5) 刷新档位切换生效（PRD A3）；
+  6) 访问口令：WS 无/错误口令被拒 401、正确口令放行、auth-check 三态；
+  7) 访问口令解析：--password 参数优先、password.txt 首行读取。
 
 运行：python tests/test_bridge.py
 """
@@ -321,12 +324,114 @@ def test_interval_switch():
                 proc.kill()
 
 
+# ================================================================ 6) 访问口令：WS 与 auth-check 鉴权
+async def _auth_flows(port):
+    results = {}
+    async with aiohttp.ClientSession() as s:
+        # 1) 未携带口令的 WS → 握手被拒 401
+        rejected = None
+        try:
+            async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
+                await ws.receive()
+            rejected = False
+        except aiohttp.WSServerHandshakeError as e:
+            rejected = e.status == 401
+        results["ws_no_token_401"] = rejected
+        # 2) 错误口令的 WS → 401
+        try:
+            async with s.ws_connect(f"http://127.0.0.1:{port}/ws?token=wrong-pass") as ws:
+                await ws.receive()
+            results["ws_wrong_token_401"] = False
+        except aiohttp.WSServerHandshakeError as e:
+            results["ws_wrong_token_401"] = e.status == 401
+        # 3) 正确口令 → 连接成功并收到报警历史同步
+        async with s.ws_connect(f"http://127.0.0.1:{port}/ws?token=test-123") as ws:
+            msg = await asyncio.wait_for(ws.receive(), timeout=10)
+            d = json.loads(msg.data)
+            results["ws_correct"] = d.get("type") == "alarms" and isinstance(d.get("records"), list)
+        # 4) auth-check 三态
+        r1 = await s.get(f"http://127.0.0.1:{port}/auth-check")
+        results["auth_no_token_401"] = r1.status == 401
+        r2 = await s.get(f"http://127.0.0.1:{port}/auth-check?token=wrong-pass")
+        results["auth_wrong_401"] = r2.status == 401
+        r3 = await s.get(f"http://127.0.0.1:{port}/auth-check?token=test-123")
+        dj = await r3.json()
+        results["auth_ok"] = r3.status == 200 and dj.get("ok") is True and dj.get("authRequired") is True
+    return results
+
+
+def test_auth_password():
+    print("\n[6] 访问口令：WS 拒连 / 放行与 auth-check 三态（独立端口 8093）")
+    port = 8093
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td, "--password", "test-123"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                return await _auth_flows(port)
+            r = asyncio.run(run())
+            check("未携带口令的 WS 被拒绝(401)", r["ws_no_token_401"] is True, str(r))
+            check("错误口令的 WS 被拒绝(401)", r["ws_wrong_token_401"] is True, str(r))
+            check("正确口令 WS 连接成功并收到报警同步", r["ws_correct"] is True, str(r))
+            check("auth-check 无口令 → 401", r["auth_no_token_401"] is True, str(r))
+            check("auth-check 错误口令 → 401", r["auth_wrong_401"] is True, str(r))
+            check("auth-check 正确口令 → 200 ok/authRequired", r["auth_ok"] is True, str(r))
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    # 未设置口令时行为不变：auth-check 返回 200/ok（复用独立端口，短生命周期进程）
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run2():
+                await asyncio.sleep(1.5)
+                async with aiohttp.ClientSession() as s:
+                    r = await s.get(f"http://127.0.0.1:{port}/auth-check")
+                    dj = await r.json()
+                    return r.status == 200 and dj.get("ok") is True and dj.get("authRequired") is False
+            check("未设置口令时 auth-check → 200 且 authRequired=false", asyncio.run(run2()))
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+# ================================================================ 7) 访问口令解析（纯逻辑）
+def test_password_resolve():
+    print("\n[7] 访问口令解析：--password 优先 / password.txt 首行")
+    import bridge
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        check("无参数且无 password.txt → 空口令", bridge.resolve_password("", d) == "")
+        (d / "password.txt").write_text("  file-pass-456  \n", encoding="utf-8")
+        check("password.txt 首行读取并去空白", bridge.resolve_password("", d) == "file-pass-456")
+        check("--password 参数优先于文件", bridge.resolve_password(" cli-pass  ", d) == "cli-pass")
+        (d / "password.txt").write_text("bom-pass\n", encoding="utf-8-sig")
+        check("兼容带 BOM 的 password.txt", bridge.resolve_password("", d) == "bom-pass")
+        empty = Path(td) / "empty"
+        empty.mkdir()
+        check("password.txt 不存在（空目录）→ 空口令", bridge.resolve_password("", empty) == "")
+
+
 def main():
     test_s7_decode()
     test_store_eval_alarms()
     test_ws_demo()
     test_always_on_alarm()
     test_interval_switch()
+    test_auth_password()
+    test_password_resolve()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:

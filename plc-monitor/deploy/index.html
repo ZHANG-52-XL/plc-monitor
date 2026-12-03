@@ -145,6 +145,15 @@
       <div class="field-hint">仅当 App 不通过桥接电脑的地址打开时需要填写，例如 ws://192.168.0.50:8080/ws</div>
     </div>
 
+    <div class="section-title">桥接访问口令</div>
+    <div class="card bridge-card">
+      <div class="field-row">
+        <input id="bridge-token-input" type="password" placeholder="桥接未设口令时可留空" autocomplete="off">
+        <button id="btn-save-token" class="mini-btn" type="button">保存</button>
+      </div>
+      <div class="field-hint">与桥接电脑上 bridge/password.txt 或启动参数 --password 保持一致；保存后自动重连</div>
+    </div>
+
     <div class="app-foot">plc功能监控 v1.0 · 数据仅保存在本机</div>
   </section>
 
@@ -183,6 +192,7 @@
           <pre>pip install aiohttp python-snap7
 python bridge.py</pre>
           <p>启动后会显示电脑的局域网 IP 和端口（默认 8080）。如无 PLC 可先用模拟模式：<pre>python bridge.py --demo</pre></p>
+          <p class="guide-note">可选安全加固：在电脑的 bridge 目录创建 password.txt（第一行写口令），或启动时加 --password 你的口令。设置后需在本页下方「桥接访问口令」填写相同口令。</p>
         </div>
       </div>
       <div class="card guide-step">
@@ -203,7 +213,7 @@ python bridge.py</pre>
       </div>
       <div class="card guide-note-card">
         <b>常见问题</b>
-        <p>· 连不上 PLC：确认 IP、机架/插槽（S7-1200 通常为 0/1），确认已开启 PUT/GET。<br>· 手机打不开页面：确认与电脑同网段、防火墙放行。<br>· 页面开了但无数据：状态卡片会显示具体错误原因。</p>
+        <p>· 连不上 PLC：确认 IP、机架/插槽（S7-1200 通常为 0/1），确认已开启 PUT/GET。<br>· 手机打不开页面：确认与电脑同网段、防火墙放行。<br>· 提示口令错误：核对「设置 → 桥接访问口令」与电脑 bridge/password.txt 是否一致。<br>· 页面开了但无数据：状态卡片会显示具体错误原因。</p>
       </div>
     </div>
   </section>

@@ -105,6 +105,23 @@ const Lib = {
     if (!/^wss?:\/\/.+/.test(url)) return '桥接地址需以 ws:// 或 wss:// 开头';
     return null;
   },
+
+  /* ---------- 桥接访问口令 ---------- */
+  /* 给 WS 地址追加 token 参数（口令为空时原样返回） */
+  wsTokenUrl(url, token) {
+    if (!token) return url;
+    return url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
+  },
+  /* 由桥接 WS 地址推导 auth-check 的 HTTP 地址；base 为空或非法时回退页面同源 */
+  authUrlFromBase(base, origin) {
+    if (base) {
+      try {
+        const u = new URL(base.replace(/^ws/i, 'http'));
+        return `${u.protocol}//${u.host}/auth-check`;
+      } catch (e) { /* 回退同源 */ }
+    }
+    return `${origin}/auth-check`;
+  },
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Lib;

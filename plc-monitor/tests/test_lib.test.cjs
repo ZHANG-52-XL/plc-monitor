@@ -108,3 +108,22 @@ test('validateBridgeUrl: 空=自动，非空须 ws://', () => {
   assert.match(Lib.validateBridgeUrl('http://x') || '', /ws:\/\//);
   assert.match(Lib.validateBridgeUrl('192.168.0.5') || '', /ws:\/\//);
 });
+
+/* ---------- 桥接访问口令 ---------- */
+test('wsTokenUrl: 空口令原样返回', () => {
+  assert.equal(Lib.wsTokenUrl('ws://192.168.0.5:8080/ws', ''), 'ws://192.168.0.5:8080/ws');
+  assert.equal(Lib.wsTokenUrl('ws://192.168.0.5:8080/ws', null), 'ws://192.168.0.5:8080/ws');
+});
+test('wsTokenUrl: 追加 token 并做 URL 编码', () => {
+  assert.equal(Lib.wsTokenUrl('ws://h/ws', 'abc123'), 'ws://h/ws?token=abc123');
+  assert.equal(Lib.wsTokenUrl('ws://h/ws?a=1', 'abc123'), 'ws://h/ws?a=1&token=abc123');
+  assert.equal(Lib.wsTokenUrl('ws://h/ws', 'a b&c'), 'ws://h/ws?token=a%20b%26c');
+});
+test('authUrlFromBase: 由 WS 地址推导 HTTP auth-check 地址', () => {
+  assert.equal(Lib.authUrlFromBase('ws://192.168.0.5:8080/ws', 'http://else'), 'http://192.168.0.5:8080/auth-check');
+  assert.equal(Lib.authUrlFromBase('wss://example.com', 'http://else'), 'https://example.com/auth-check');
+});
+test('authUrlFromBase: 空地址与非法地址回退同源', () => {
+  assert.equal(Lib.authUrlFromBase('', 'http://192.168.0.8:8080'), 'http://192.168.0.8:8080/auth-check');
+  assert.equal(Lib.authUrlFromBase('not a url', 'http://192.168.0.8:8080'), 'http://192.168.0.8:8080/auth-check');
+});

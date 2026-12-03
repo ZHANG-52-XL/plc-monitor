@@ -3,7 +3,7 @@
 
 隔离性：
   - 每个用例使用独立的浏览器 Context（IndexedDB 完全隔离）；
-  - 桥接服务使用独立端口 8092/8093，不影响 8080 正式服务；
+  - 桥接服务使用独立端口 8092/8093/8094，不影响 8080 正式服务；
   - 不触碰用户真实数据。
 
 运行：python tests/e2e/test_app.py
@@ -30,8 +30,9 @@ def check(name, cond, detail=""):
 
 
 class Bridge:
-    def __init__(self, port):
+    def __init__(self, port, extra_args=None):
         self.port = port
+        self.extra_args = list(extra_args or [])   # 例如 ["--password", "xxx"]
         self.proc = None
 
     def start(self):
@@ -46,7 +47,7 @@ class Bridge:
         self.log = open(TMP / f"bridge-{self.port}.log", "ab")
         self.proc = subprocess.Popen(
             [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
-             "--port", str(self.port), "--data-dir", str(self.data_dir)],
+             "--port", str(self.port), "--data-dir", str(self.data_dir)] + self.extra_args,
             stdout=self.log, stderr=subprocess.STDOUT)
         time.sleep(1.8)
         if self.proc.poll() is not None:
@@ -503,6 +504,52 @@ def t10_edge_cases(browser):
 
 
 # ---------- 主流程 ----------
+def t11_bridge_password(browser):
+    """桥接访问口令：拒连提示 → 错误口令 → 正确口令在线 → 刷新持久化。"""
+    print("\n[T11] 桥接访问口令全流程（独立桥接进程 8094，口令 e2e-pass）")
+    b4 = Bridge(8094, extra_args=["--password", "e2e-pass"])
+    b4.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        base = "http://127.0.0.1:8094"
+        # 1) 未填口令：无法在线，状态卡提示需填写口令
+        page.goto(base)
+        page.wait_for_selector('#status-text')
+        page.wait_for_function(
+            "() => document.getElementById('status-sub').textContent.includes('口令保护')",
+            timeout=15000)
+        check("未填口令时状态卡提示桥接已启用口令保护", True)
+        check("未填口令时无法在线", page.locator('#status-text').inner_text() != '在线')
+        # 2) 添加设备（设备本地保存不受口令影响，口令通过后自动上报）
+        add_device(page, "口令设备", var_name="温度", url=base)
+        # 3) 错误口令：状态卡提示口令不正确
+        page.click('[data-tab="settings"]')
+        page.fill('#bridge-token-input', 'wrong-pass')
+        page.click('#btn-save-token')
+        page.wait_for_function(
+            "() => document.getElementById('status-sub').textContent.includes('口令不正确')",
+            timeout=15000)
+        check("错误口令时状态卡提示口令不正确", True)
+        # 4) 正确口令：恢复在线并收到实时数据
+        page.fill('#bridge-token-input', 'e2e-pass')
+        page.click('#btn-save-token')
+        page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
+        check("正确口令后恢复在线", True)
+        page.wait_for_function("Object.keys(state.snapshot).length > 0", timeout=15000)
+        check("口令通过后收到实时数据", True)
+        # 5) 刷新：口令持久化（IndexedDB），自动恢复在线
+        page.reload()
+        page.wait_for_selector('#status-text')
+        page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
+        check("刷新后口令保留并自动恢复在线", True)
+        check("口令状态已持久化", page.evaluate("state.bridgeToken") == 'e2e-pass',
+              str(page.evaluate("state.bridgeToken")))
+        ctx.close()
+    finally:
+        b4.stop()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -519,6 +566,7 @@ def main():
             t8_sw_offline_shell(browser)
             t9_offline_alarm_sync(browser)
             t10_edge_cases(browser)
+            t11_bridge_password(browser)
             browser.close()
     finally:
         bridge.stop()

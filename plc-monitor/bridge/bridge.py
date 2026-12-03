@@ -12,6 +12,12 @@ plc功能监控 — 桥接服务（单文件）
     python bridge.py --demo     # 模拟模式（无 PLC 也能调试整个 App）
     python bridge.py --port 8080 --data-dir ./data
 
+访问口令（可选，局域网安全加固）：
+    python bridge.py --password 你的口令
+    或在 bridge 目录创建 password.txt（第一行写口令）。
+    启用后 WebSocket 连接需携带 ?token=口令，页面静态外壳不受影响；
+    手机端在「设置 → 桥接访问口令」填写相同口令即可。
+
 数据目录：
     默认 bridge/data（正式模式）/ bridge/data-demo（模拟模式），可用 --data-dir 覆盖。
     devices.json  保存全部已注册设备配置（手机连上后会自动注册/更新）；
@@ -287,8 +293,46 @@ class Monitor:
             await asyncio.sleep(interval)
 
 
+# ---------------------------------------------------------------- 访问口令
+def resolve_password(cli_value, bridge_dir: Path):
+    """访问口令解析：--password 参数优先；否则读 bridge/password.txt 首行（去空白）。"""
+    if cli_value:
+        return cli_value.strip()
+    f = bridge_dir / "password.txt"
+    if not f.exists():
+        return ""
+    try:
+        lines = f.read_text(encoding="utf-8-sig").splitlines()
+        return lines[0].strip() if lines else ""
+    except Exception as e:
+        print(f"[警告] password.txt 读取失败（本次启动未启用口令）: {e}")
+        return ""
+
+
+def token_ok(request) -> bool:
+    """校验访问口令；未设置口令时恒通过。"""
+    pwd = request.app.get("password", "")
+    if not pwd:
+        return True
+    return request.query.get("token", "") == pwd
+
+
 # ---------------------------------------------------------------- WebSocket
+async def auth_check_handler(request):
+    """口令自检端点：前端用 200/401 区分「口令错误」与「桥接断开/网络不通」。"""
+    pwd = request.app.get("password", "")
+    if not pwd:
+        return web.json_response({"ok": True, "authRequired": False})
+    if request.query.get("token", "") == pwd:
+        return web.json_response({"ok": True, "authRequired": True})
+    print(f"[安全] 口令校验失败（auth-check，来源 {request.remote or '?'})")
+    return web.json_response({"ok": False}, status=401)
+
+
 async def ws_handler(request):
+    if not token_ok(request):
+        print(f"[安全] 口令校验失败，已拒绝 WebSocket 连接（来源 {request.remote or '?'})")
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
     ws = web.WebSocketResponse(heartbeat=25)
     await ws.prepare(request)
     monitor: Monitor = request.app["monitor"]
@@ -348,6 +392,8 @@ def main():
     ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--demo", action="store_true", help="模拟模式（不连接真实 PLC）")
+    ap.add_argument("--password", default="",
+                    help="访问口令（设置后 WS 连接需携带 ?token=口令；也可用 bridge/password.txt 文件）")
     ap.add_argument("--data-dir", default=None,
                     help="数据目录（默认 bridge/data；模拟模式 bridge/data-demo）")
     args = ap.parse_args()
@@ -362,15 +408,18 @@ def main():
                 else FRONTEND_DIR / "bridge" / ("data-demo" if DEMO else "data"))
     store = Store(data_dir)
     monitor = Monitor(store)
+    password = resolve_password(args.password, Path(__file__).resolve().parent)
 
     app = web.Application()
     app["monitor"] = monitor
+    app["password"] = password
 
     async def on_start(app_):
         await monitor.start_all()
 
     app.on_startup.append(on_start)
     app.router.add_get("/ws", ws_handler)
+    app.router.add_get("/auth-check", auth_check_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
@@ -379,6 +428,7 @@ def main():
     print("  plc功能监控 — 桥接服务已启动" + ("（模拟模式）" if DEMO else ""))
     print(f"  数据目录: {data_dir}")
     print(f"  手机浏览器打开:  http://{ip}:{args.port}")
+    print(f"  访问口令: {'已启用（连接需携带口令）' if password else '未启用（局域网内任何人可查看数据）'}")
     print(f"  按 Ctrl+C 停止")
     print("=" * 52)
     web.run_app(app, host=args.host, port=args.port, print=None)
