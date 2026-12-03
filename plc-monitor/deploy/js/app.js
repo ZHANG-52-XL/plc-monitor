@@ -1,0 +1,737 @@
+/* plc功能监控 — 主逻辑
+ * 架构：PWA(本文件) ⇄ WebSocket ⇄ bridge.py ⇄ S7-1200
+ * 本地持久化：IndexedDB（设备配置 / 报警历史 / 最后快照 / 设置）
+ */
+'use strict';
+
+/* ================= IndexedDB 封装 ================= */
+const DB_NAME = 'plc-monitor', DB_VER = 1;
+const STORES = { devices: 'devices', alarms: 'alarms', kv: 'kv' };
+let _db = null;
+
+function idbOpen() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('devices')) db.createObjectStore('devices', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('alarms')) db.createObjectStore('alarms', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+    };
+    req.onsuccess = () => { _db = req.result; res(_db); };
+    req.onerror = () => rej(req.error);
+  });
+}
+async function idbTx(store, mode, fn) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, mode);
+    const os = tx.objectStore(store);
+    const out = fn(os);
+    tx.oncomplete = () => {
+      /* fn 返回 IDBRequest 时取其 result；否则原样返回 */
+      res(out && typeof out === 'object' && 'result' in out ? out.result : out);
+    };
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const dbAll = s => idbTx(s, 'readonly', os => os.getAll());
+const dbPut = (s, v) => idbTx(s, 'readwrite', os => os.put(v));
+const dbDel = (s, k) => idbTx(s, 'readwrite', os => os.delete(k));
+const dbClear = s => idbTx(s, 'readwrite', os => os.clear());
+const dbGetKv = k => idbTx('kv', 'readonly', os => os.get(k));
+const dbSetKv = (k, v) => idbTx('kv', 'readwrite', os => os.put(v, k));
+
+/* ================= 全局状态 ================= */
+const state = {
+  devices: [],
+  currentDeviceId: null,
+  refreshSec: 2,
+  bridgeBase: '',            // 自定义桥接地址（空 = 同源）
+  connected: false,
+  wsStatus: 'idle',          // idle | connecting | online | offline | error
+  wsError: '',
+  snapshot: {},              // devId -> { ts, values:{name:v} }
+  activeAlarms: {},          // devId+':'+varName -> alarm record
+  alarms: [],
+  trends: {},                // devId -> { varName: [{t,v}] }
+  lastDataTs: 0,
+};
+const TREND_MAX = 900;       // 30 分钟 @2s
+const ALARM_MAX = 2000;
+let ws = null, wsTimer = null, renderTimer = null;
+let editingDeviceId = null;
+
+const $ = id => document.getElementById(id);
+const esc = Lib.esc;
+const uid = Lib.uid;
+const fmtTs = Lib.fmtTs;
+const fmtHM = Lib.fmtHM;
+const fmtDay = Lib.fmtDay;
+const fmtNum = Lib.fmtNum;
+const addrText = Lib.addrText;
+const durText = Lib.durText;
+const curDevice = () => state.devices.find(d => d.id === state.currentDeviceId) || null;
+function toast(msg, ms = 2200) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/* ================= 初始化 ================= */
+async function boot() {
+  state.devices = await dbAll('devices');
+  state.alarms = (await dbAll('alarms')).sort((a, b) => b.triggeredAt - a.triggeredAt);
+  state.currentDeviceId = (await dbGetKv('currentDeviceId')) || (state.devices[0] ? state.devices[0].id : null);
+  const set = (await dbGetKv('settings')) || {};
+  if (set.refreshSec) state.refreshSec = set.refreshSec;
+  if (set.bridgeBase) state.bridgeBase = set.bridgeBase;
+  const snaps = (await dbGetKv('lastSnapshot')) || {};
+  state.snapshot = snaps;
+
+  // 恢复报警活动状态（按 设备:变量 维度，与桥接同步/实时判定共用同一键）
+  state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[`${a.deviceId}:${a.name}`] = a; });
+
+  $('bridge-url-input').value = state.bridgeBase;
+  setSegmented('interval-seg', String(state.refreshSec));
+
+  bindEvents();
+  switchTab('overview');
+  renderAll();
+  connectWS();
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+/* ================= WebSocket 与桥接 ================= */
+function wsUrl() {
+  if (state.bridgeBase) return state.bridgeBase.replace(/\/?$/, '');
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${location.host}/ws`;
+}
+function connectWS() {
+  clearTimeout(wsTimer);
+  if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} ws = null; }
+  state.wsStatus = 'connecting';
+  state.wsError = '';
+  renderStatus();
+  try { ws = new WebSocket(wsUrl()); } catch (e) {
+    state.wsStatus = 'error'; state.wsError = String(e.message || e); renderStatus();
+    scheduleReconnect(); return;
+  }
+  ws.onopen = () => {
+    state.wsStatus = 'online';
+    state.connected = true;
+    renderStatus();
+    sendConfig();
+  };
+  ws.onmessage = ev => {
+    let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (msg.type === 'data') onData(msg);
+    else if (msg.type === 'alarms') (msg.records || []).forEach(mergeAlarmRecord);
+    else if (msg.type === 'alarm') mergeAlarmRecord(msg.record);
+    else if (msg.type === 'error') {
+      const dev = curDevice();
+      if (!msg.deviceId || !dev || msg.deviceId === dev.id) {
+        state.wsError = msg.message || 'PLC 读取错误'; renderStatus();
+      }
+    }
+  };
+  ws.onclose = () => {
+    state.wsStatus = 'offline';
+    state.connected = false;
+    renderStatus();
+    scheduleReconnect();
+  };
+  ws.onerror = () => { /* onclose 会跟随 */ };
+}
+function scheduleReconnect() {
+  clearTimeout(wsTimer);
+  wsTimer = setTimeout(connectWS, 5000);
+}
+function sendConfig() {
+  const dev = curDevice();
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({
+    type: 'config',
+    interval: state.refreshSec,
+    device: dev ? { id: dev.id, name: dev.name, ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables } : null,
+  }));
+}
+function onData(msg) {
+  const dev = curDevice();
+  if (!dev || !msg.deviceId || msg.deviceId !== dev.id) return;
+  state.lastDataTs = msg.ts || Date.now();
+  state.snapshot[dev.id] = { ts: state.lastDataTs, values: msg.values };
+  state.wsError = '';
+
+  // 趋势缓冲
+  const tr = (state.trends[dev.id] = state.trends[dev.id] || {});
+  for (const v of dev.variables) {
+    if (!(v.name in msg.values)) continue;
+    const arr = (tr[v.name] = tr[v.name] || []);
+    arr.push({ t: state.lastDataTs, v: msg.values[v.name] });
+    if (arr.length > TREND_MAX) arr.splice(0, arr.length - TREND_MAX);
+  }
+  dbSetKv('lastSnapshot', state.snapshot);
+  scheduleRender();
+}
+
+/* ================= 报警合并（数据源：桥接服务 7×24 判定） ================= */
+function mergeAlarmRecord(rec) {
+  if (!rec || !rec.deviceId || !rec.name || !rec.triggeredAt) return;
+  // 去重键：设备 + 变量 + 触发时间（2 秒桶，兼容桥接与本地时钟的微小偏差）
+  const bucket = Math.round(rec.triggeredAt / 2000);
+  let found = null;
+  for (const a of state.alarms) {
+    if (a.deviceId === rec.deviceId && a.name === rec.name
+        && Math.round((a.triggeredAt || 0) / 2000) === bucket) { found = a; break; }
+  }
+  if (found) {
+    // 桥接记录优先：补全恢复时间
+    if (rec.restoredAt && !found.restoredAt) {
+      found.restoredAt = rec.restoredAt;
+      delete state.activeAlarms[`${found.deviceId}:${found.name}`];
+      dbPut('alarms', found);
+      scheduleRender();
+    }
+    return;
+  }
+  state.alarms.unshift(rec);
+  dbPut('alarms', rec);
+  if (!rec.restoredAt) state.activeAlarms[`${rec.deviceId}:${rec.name}`] = rec;
+  trimAlarms();
+  scheduleRender();
+}
+
+async function trimAlarms() {
+  if (state.alarms.length > ALARM_MAX) {
+    const over = state.alarms.splice(ALARM_MAX);
+    for (const a of over) await dbDel('alarms', a.id);
+  }
+}
+
+/* ================= 渲染调度 ================= */
+function scheduleRender() {
+  if (renderTimer) return;
+  renderTimer = setTimeout(() => { renderTimer = null; renderAll(); }, 250);
+}
+function renderAll() {
+  renderStatus();
+  renderOverview();
+  renderData();
+  renderAlarms();
+  renderSettingsMeta();
+  renderDeviceList();
+  renderSheetList();
+}
+
+/* ---------- 状态 ---------- */
+function renderStatus() {
+  const dot = $('status-dot'), txt = $('status-text'), meta = $('status-meta'), sub = $('status-sub'), btn = $('btn-reconnect');
+  const dev = curDevice();
+  const snap = dev ? state.snapshot[dev.id] : null;
+  const stale = snap && (Date.now() - snap.ts > 15000);
+  let cls = 'offline', label = '未连接';
+  if (state.wsStatus === 'online') { cls = 'online'; label = '在线'; }
+  else if (state.wsStatus === 'connecting') { cls = 'connecting'; label = '重连中'; }
+  else if (state.wsStatus === 'error') { cls = 'error'; label = '连接失败'; }
+  dot.className = `status-dot ${cls}`;
+  txt.textContent = label;
+  btn.hidden = state.wsStatus === 'online' || state.wsStatus === 'connecting';
+  meta.textContent = snap ? `最后更新 ${fmtTs(snap.ts)}` : '';
+  if (state.wsError) {
+    sub.innerHTML = `<b>${esc(dev ? dev.name : '设备')}</b> 通信异常：${esc(state.wsError)}`;
+  } else if (!dev) {
+    sub.textContent = '请先在「设置 → 设备管理」添加并选择设备';
+  } else if (snap && stale) {
+    sub.innerHTML = `<b>${esc(dev.name)}</b> · IP ${esc(dev.ip)} · 显示离线快照，正在等待新数据…`;
+  } else if (snap) {
+    sub.innerHTML = `<b>${esc(dev.name)}</b> · IP ${esc(dev.ip)} · 机架 ${dev.rack} 插槽 ${dev.slot}`;
+  } else {
+    sub.innerHTML = `<b>${esc(dev.name)}</b> · IP ${esc(dev.ip)} · 等待首次数据…`;
+  }
+}
+
+/* ---------- 总览 ---------- */
+function renderOverview() {
+  const dev = curDevice();
+  $('quick-device-name').textContent = dev ? dev.name : '未选择设备';
+  $('data-device-name').textContent = dev ? dev.name : '未选择设备';
+
+  const grid = $('key-cards');
+  const snap = dev ? state.snapshot[dev.id] : null;
+  if (!dev) { grid.innerHTML = '<div class="empty-hint">请先添加设备</div>'; }
+  else {
+    const keys = dev.variables.filter(v => v.isKey);
+    if (!keys.length) {
+      grid.innerHTML = '<div class="empty-hint">在「实时数据」页点击变量右侧 ★，可将其设为关键指标显示在这里。</div>';
+    } else {
+      grid.innerHTML = keys.map(v => {
+        const val = snap && snap.values[v.name];
+        const alarmOn = v.isAlarm && !!val;
+        const shown = (val === undefined || val === null) ? '--' : fmtNum(val);
+        return `<div class="key-card${alarmOn ? ' alarm-on' : ''}">
+          <div class="k-name"><span>${esc(v.name)}</span>${v.isKey ? '<span class="k-star">★</span>' : ''}</div>
+          <div class="k-value">${esc(shown)}${v.unit ? `<span class="k-unit">${esc(v.unit)}</span>` : ''}</div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  const activeCnt = state.alarms.filter(a => !a.restoredAt && (!dev || a.deviceId === dev.id)).length;
+  const histCnt = state.alarms.filter(a => a.restoredAt && (!dev || a.deviceId === dev.id)).length;
+  $('alarm-active-count').textContent = `${activeCnt} 条进行中`;
+  $('alarm-history-count').textContent = `${histCnt} 条已恢复`;
+  const badge = $('alarm-tab-badge');
+  badge.hidden = activeCnt === 0;
+  badge.textContent = activeCnt;
+}
+
+/* ---------- 实时数据 ---------- */
+function renderData() {
+  const dev = curDevice();
+  const list = $('var-list');
+  const snap = dev ? state.snapshot[dev.id] : null;
+  $('btn-add-var').style.display = dev ? 'block' : 'none';
+  if (!dev) {
+    list.innerHTML = '';
+    $('var-empty').hidden = false;
+    $('var-empty').textContent = '请先在「设置 → 设备管理」添加设备。';
+    $('btn-add-var').style.display = 'none';
+    return;
+  }
+  $('var-empty').hidden = dev.variables.length > 0;
+  if (!dev.variables.length) $('var-empty').textContent = '当前设备还没有配置变量。请到「设置 → 设备管理」添加变量。';
+
+  list.innerHTML = dev.variables.map(v => {
+    const has = snap && (v.name in snap.values);
+    const val = has ? snap.values[v.name] : undefined;
+    const alarmOn = v.isAlarm && !!val;
+    const stale = !has || (Date.now() - snap.ts > 15000);
+    const shown = (val === undefined || val === null) ? '--' : fmtNum(val);
+    return `<li class="var-row" data-var="${esc(v.name)}">
+      ${v.isAlarm ? `<span class="var-alarm-dot" style="visibility:${alarmOn ? 'visible' : 'hidden'}"></span>` : '<span style="width:7px;flex:none"></span>'}
+      <div class="var-info">
+        <div class="var-name">${esc(v.name)}</div>
+        <div class="var-addr">${addrText(v)} · ${esc(v.type)}</div>
+      </div>
+      <div class="var-value${alarmOn ? ' alarm-on' : ''}${stale ? ' stale' : ''}">${esc(shown)}${v.unit ? `<span class="v-unit">${esc(v.unit)}</span>` : ''}</div>
+      <button class="var-star${v.isKey ? ' on' : ''}" data-star="${esc(v.name)}" title="设为关键指标">${v.isKey ? '★' : '☆'}</button>
+    </li>`;
+  }).join('');
+
+  const lt = $('last-update-time');
+  lt.textContent = snap ? `${fmtHM(snap.ts)}` : '';
+}
+
+/* ---------- 趋势图 ---------- */
+function openTrend(dev, varName) {
+  const v = dev.variables.find(x => x.name === varName);
+  if (!v) return;
+  const panel = $('trend-panel');
+  if (panel.dataset.var === varName && !panel.hidden) { panel.hidden = true; panel.dataset.var = ''; return; }
+  panel.dataset.var = varName;
+  panel.hidden = false;
+  $('trend-name').textContent = varName + (v.unit ? ` (${v.unit})` : '');
+  drawTrend(dev.id, varName);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function drawTrend(devId, varName) {
+  const cv = $('trend-canvas');
+  const arr = (state.trends[devId] || {})[varName] || [];
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = 150;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  if (arr.length < 2) {
+    ctx.fillStyle = '#AEAEB2'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('正在积累数据…', w / 2, h / 2);
+    return;
+  }
+  const now = Date.now(), span = 30 * 60 * 1000;
+  const vals = arr.map(p => p.v).filter(x => typeof x === 'number');
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.15; min -= pad; max += pad;
+  const X = t => (1 - (now - t) / span) * (w - 12) + 6;
+  const Y = v => h - 14 - ((v - min) / (max - min)) * (h - 30);
+  // 网格
+  ctx.strokeStyle = 'rgba(60,60,67,0.1)'; ctx.lineWidth = 0.5;
+  for (let i = 1; i <= 3; i++) { const y = 14 + (h - 44) * i / 4; ctx.beginPath(); ctx.moveTo(6, y); ctx.lineTo(w - 6, y); ctx.stroke(); }
+  // 填充
+  ctx.beginPath();
+  arr.forEach((p, i) => { const x = X(p.t), y = Y(p.v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  const last = arr[arr.length - 1];
+  ctx.lineTo(X(last.t), h - 14); ctx.lineTo(X(arr[0].t), h - 14); ctx.closePath();
+  ctx.fillStyle = 'rgba(52,199,89,0.12)'; ctx.fill();
+  // 线
+  ctx.beginPath();
+  arr.forEach((p, i) => { const x = X(p.t), y = Y(p.v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.strokeStyle = '#0E8345'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+  // 最新点
+  ctx.beginPath(); ctx.arc(X(last.t), Y(last.v), 3.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#0E8345'; ctx.fill();
+  $('trend-value').textContent = fmtNum(last.v);
+}
+window.addEventListener('resize', () => {
+  const panel = $('trend-panel');
+  if (!panel.hidden && panel.dataset.var && curDevice()) drawTrend(curDevice().id, panel.dataset.var);
+});
+
+/* ---------- 报警页 ---------- */
+let alarmTab = 'current';
+function renderAlarms() {
+  const dev = curDevice();
+  const scoped = dev ? state.alarms.filter(a => a.deviceId === dev.id) : state.alarms;
+  const cur = scoped.filter(a => !a.restoredAt);
+  const hist = scoped.filter(a => a.restoredAt);
+
+  const renderOne = a => {
+    const dur = a.restoredAt ? durText(a.restoredAt - a.triggeredAt) : '进行中';
+    return `<div class="alarm-item ${a.restoredAt ? 'done' : 'active'}">
+      <span class="a-dot"></span>
+      <div class="a-body">
+        <div class="a-name">${esc(a.name)}</div>
+        <div class="a-time">触发 ${fmtTs(a.triggeredAt)}${a.restoredAt ? ` → 恢复 ${fmtTs(a.restoredAt)}` : ''}</div>
+        <div class="a-device">${esc(a.deviceName || '')}${dur !== '进行中' ? ' · 持续 ' + dur : ''}</div>
+      </div>
+      <span class="a-state ${a.restoredAt ? 'off' : 'on'}">${a.restoredAt ? '已恢复' : '报警中'}</span>
+    </div>`;
+  };
+
+  $('alarm-current').innerHTML = cur.length
+    ? `<div class="alarm-date-head">进行中</div>` + cur.map(renderOne).join('')
+    : '<div class="empty-hint">当前没有报警，一切正常 ✓</div>';
+
+  if (!hist.length) {
+    $('alarm-history').innerHTML = '<div class="empty-hint">暂无历史记录</div>';
+  } else {
+    $('alarm-history').innerHTML = Lib.groupAlarmsByDay(hist).map(g =>
+      `<div class="alarm-date-head">${esc(g.day)}</div>` + g.items.map(renderOne).join('')
+    ).join('');
+  }
+  $('clear-history-wrap').hidden = alarmTab !== 'history' || !hist.length;
+}
+
+/* ---------- 设置 ---------- */
+function renderSettingsMeta() {
+  $('setting-device-count').textContent = `${state.devices.length} 台设备`;
+  let bytes = 0;
+  try { bytes = JSON.stringify({ d: state.devices, a: state.alarms, s: state.snapshot, t: state.trends }).length; } catch (e) {}
+  const el = $('storage-size');
+  if (el) el.textContent = bytes > 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
+  const ex = $('export-last');
+  if (ex) ex.textContent = localStorage.getItem('lastExportAt') ? `上次导出：${localStorage.getItem('lastExportAt')}` : '尚未导出过';
+}
+
+/* ---------- 设备列表 / 切换 ---------- */
+function renderDeviceList() {
+  const wrap = $('device-list');
+  if (!state.devices.length) { wrap.innerHTML = ''; $('device-empty').style.display = 'block'; return; }
+  $('device-empty').style.display = 'none';
+  wrap.innerHTML = state.devices.map(d => {
+    const snap = state.snapshot[d.id];
+    const online = snap && Date.now() - snap.ts < 15000 && state.wsStatus === 'online' && d.id === state.currentDeviceId;
+    return `<div class="device-row" data-dev="${d.id}">
+      <span class="dev-dot ${d.id === state.currentDeviceId ? 'current' : 'idle'}"></span>
+      <div class="dev-body">
+        <div class="dev-name">${esc(d.name)}${d.id === state.currentDeviceId ? '<span class="dev-cur-badge">当前</span>' : ''}</div>
+        <div class="dev-ip">${esc(d.ip)} · 变量 ${d.variables.length} 个${snap ? ' · 更新 ' + fmtTs(snap.ts) : ''}</div>
+      </div>
+      ${online ? '<span class="badge badge-green">在线</span>' : ''}
+      <button class="dev-edit" data-edit="${d.id}">编辑</button>
+    </div>`;
+  }).join('');
+}
+function renderSheetList() {
+  const wrap = $('sheet-device-list');
+  wrap.innerHTML = state.devices.length ? state.devices.map(d => `
+    <button class="sheet-device-item" data-pick="${d.id}" type="button">
+      <span class="dev-dot ${d.id === state.currentDeviceId ? 'current' : 'idle'}"></span>
+      <div class="dev-body"><div class="dev-name">${esc(d.name)}</div><div class="dev-ip">${esc(d.ip)}</div></div>
+      ${d.id === state.currentDeviceId ? '<span class="chev" style="color:#0E8345">✓</span>' : ''}
+    </button>`).join('')
+    : '<div class="empty-hint">还没有设备，请先到「设置 → 设备管理」添加。</div>';
+}
+async function switchDevice(id) {
+  state.currentDeviceId = id;
+  await dbSetKv('currentDeviceId', id);
+  sendConfig();
+  renderAll();
+}
+
+/* ---------- 设备编辑器 ---------- */
+const TYPES = ['Bool', 'Int', 'Real', 'DInt', 'Word'];
+function varRowHTML(v = {}) {
+  return `<div class="var-editor-item" data-vid="${v._tid || uid()}">
+    <div class="ve-row">
+      <input class="ve-name" placeholder="变量名" value="${esc(v.name || '')}">
+      <select class="ve-type">${TYPES.map(t => `<option${t === (v.type || 'Real') ? ' selected' : ''}>${t}</option>`).join('')}</select>
+    </div>
+    <div class="ve-row">
+      <input class="ve-db" type="number" placeholder="DB号" value="${v.db ?? 1}">
+      <input class="ve-off" type="number" placeholder="字节偏移" value="${v.offset ?? 0}">
+      <input class="ve-bit" type="number" placeholder="位(Bool)" value="${v.bit ?? 0}" min="0" max="7">
+      <input class="ve-unit" placeholder="单位" value="${esc(v.unit || '')}">
+    </div>
+    <div class="ve-flags">
+      <label class="ve-flag"><input type="checkbox" class="ve-key"${v.isKey ? ' checked' : ''}>★ 关键</label>
+      <label class="ve-flag"><input type="checkbox" class="ve-alarm"${v.isAlarm ? ' checked' : ''}>⚠ 报警位</label>
+      <button class="ve-del" type="button">删除</button>
+    </div>
+  </div>`;
+}
+function openEditor(deviceId) {
+  editingDeviceId = deviceId || null;
+  const dev = deviceId ? state.devices.find(d => d.id === deviceId) : null;
+  $('editor-title').textContent = dev ? '编辑设备' : '添加设备';
+  $('f-name').value = dev ? dev.name : '';
+  $('f-ip').value = dev ? dev.ip : '';
+  $('f-rack').value = dev ? dev.rack : 0;
+  $('f-slot').value = dev ? dev.slot : 1;
+  $('f-port').value = dev ? (dev.port || 102) : 102;
+  $('f-interval').value = dev ? (dev.pollInterval || 2) : 2;
+  $('var-editor-list').innerHTML = (dev ? dev.variables : []).map(v => varRowHTML({ ...v, _tid: uid() })).join('')
+    || varRowHTML({ name: '', type: 'Real', db: 1, offset: 0, bit: 0, unit: '', _tid: uid() });
+  $('editor-delete').hidden = !dev;
+  $('editor-modal').hidden = false;
+}
+async function saveEditor() {
+  const errDev = Lib.validateDevice({
+    name: $('f-name').value.trim(),
+    ip: $('f-ip').value.trim(),
+    rack: parseInt($('f-rack').value) || 0,
+    slot: parseInt($('f-slot').value) || 1,
+    port: parseInt($('f-port').value) || 102,
+    interval: parseInt($('f-interval').value) || 2,
+  });
+  if (errDev) { toast(errDev); return; }
+
+  const variables = [];
+  const seen = new Set();
+  for (const item of $('var-editor-list').querySelectorAll('.var-editor-item')) {
+    const v = {
+      name: item.querySelector('.ve-name').value.trim(),
+      type: item.querySelector('.ve-type').value,
+      db: parseInt(item.querySelector('.ve-db').value) || 0,
+      offset: parseInt(item.querySelector('.ve-off').value) || 0,
+      bit: parseInt(item.querySelector('.ve-bit').value) || 0,
+      unit: item.querySelector('.ve-unit').value.trim(),
+      isKey: item.querySelector('.ve-key').checked,
+      isAlarm: item.querySelector('.ve-alarm').checked,
+    };
+    if (!v.name) continue; /* 空名行视为未填写，跳过 */
+    const errVar = Lib.validateVariable(v, seen);
+    if (errVar) { toast(errVar); return; }
+    seen.add(v.name);
+    variables.push(v);
+  }
+
+  const dev = {
+    id: editingDeviceId || uid(),
+    name: $('f-name').value.trim(),
+    ip: $('f-ip').value.trim(),
+    rack: parseInt($('f-rack').value) || 0,
+    slot: parseInt($('f-slot').value) || 1,
+    port: parseInt($('f-port').value) || 102,
+    pollInterval: parseInt($('f-interval').value) || 2,
+    variables,
+  };
+  const isNew = !editingDeviceId;
+  const idx = state.devices.findIndex(d => d.id === dev.id);
+  if (idx >= 0) state.devices[idx] = dev; else state.devices.push(dev);
+  await dbPut('devices', dev);
+  if (isNew && !state.currentDeviceId) await switchDevice(dev.id);
+  $('editor-modal').hidden = true;
+  toast('已保存');
+  sendConfig();
+  renderAll();
+}
+async function deleteEditing() {
+  const dev = state.devices.find(d => d.id === editingDeviceId);
+  if (!dev) return;
+  if (!confirm(`确定删除设备「${dev.name}」及其变量配置？（报警历史将保留）`)) return;
+  // 通知桥接服务停止该设备的 7×24 监控
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'unregister', deviceId: dev.id }));
+  state.devices = state.devices.filter(d => d.id !== dev.id);
+  await dbDel('devices', dev.id);
+  delete state.snapshot[dev.id];
+  delete state.trends[dev.id];
+  if (state.currentDeviceId === dev.id) {
+    state.currentDeviceId = state.devices[0] ? state.devices[0].id : null;
+    await dbSetKv('currentDeviceId', state.currentDeviceId);
+    sendConfig();
+  }
+  $('editor-modal').hidden = true;
+  toast('已删除');
+  renderAll();
+}
+
+/* ---------- 备份导出/导入 ---------- */
+async function exportBackup() {
+  const payload = {
+    app: 'plc-monitor', version: 1,
+    exportedAt: new Date().toISOString(),
+    devices: state.devices,
+    alarms: state.alarms,
+    currentDeviceId: state.currentDeviceId,
+    lastSnapshot: state.snapshot,
+    settings: { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase },
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  a.href = URL.createObjectURL(blob);
+  a.download = `plc-monitor-备份-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  localStorage.setItem('lastExportAt', `${fmtTs(Date.now())}`);
+  toast('备份文件已生成');
+  renderSettingsMeta();
+}
+async function importBackup(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (e) { toast('文件格式不正确'); return; }
+  if (data.app !== 'plc-monitor' || !Array.isArray(data.devices)) { toast('不是有效的备份文件'); return; }
+  if (!confirm('导入将覆盖当前全部数据（设备、报警历史、快照），是否继续？')) return;
+  await dbClear('devices'); await dbClear('alarms'); await dbClear('kv');
+  state.devices = data.devices; state.alarms = data.alarms || [];
+  state.currentDeviceId = data.currentDeviceId || (state.devices[0] && state.devices[0].id) || null;
+  state.snapshot = data.lastSnapshot || {};
+  const set = data.settings || {};
+  state.refreshSec = set.refreshSec || 2;
+  state.bridgeBase = set.bridgeBase || '';
+  state.trends = {}; state.activeAlarms = {};
+  state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[`${a.deviceId}:${a.name}`] = a; });
+  for (const d of state.devices) await dbPut('devices', d);
+  for (const a of state.alarms) await dbPut('alarms', a);
+  await dbSetKv('currentDeviceId', state.currentDeviceId);
+  await dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase });
+  await dbSetKv('lastSnapshot', state.snapshot);
+  $('bridge-url-input').value = state.bridgeBase;
+  setSegmented('interval-seg', String(state.refreshSec));
+  sendConfig();
+  renderAll();
+  toast('导入完成');
+}
+
+/* ---------- 标签/分段控件 ---------- */
+function switchTab(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  $('view-' + name).classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  if (name === 'data' && curDevice()) { const p = $('trend-panel'); if (!p.hidden && p.dataset.var) drawTrend(curDevice().id, p.dataset.var); }
+}
+function setSegmented(segId, val) {
+  document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle('active', b.dataset.sec === val || b.dataset.tab === val));
+}
+
+/* ---------- 事件绑定 ---------- */
+function bindEvents() {
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  $('quick-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
+  $('data-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
+  $('sheet-close').onclick = () => { $('device-sheet').hidden = true; };
+  $('device-sheet').addEventListener('click', e => {
+    if (e.target === $('device-sheet')) { $('device-sheet').hidden = true; return; }
+    const pick = e.target.closest('[data-pick]');
+    if (pick) { switchDevice(pick.dataset.pick); $('device-sheet').hidden = true; toast('已切换设备'); }
+  });
+
+  $('alarm-summary-active').onclick = () => { switchTab('alarms'); setSegmented('alarm-seg', 'current'); alarmTab = 'current'; $('alarm-current').hidden = false; $('alarm-history').hidden = true; };
+  $('alarm-summary-history').onclick = () => { switchTab('alarms'); setSegmented('alarm-seg', 'history'); alarmTab = 'history'; $('alarm-current').hidden = true; $('alarm-history').hidden = false; };
+
+  $('alarm-seg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    alarmTab = b.dataset.tab;
+    setSegmented('alarm-seg', alarmTab);
+    $('alarm-current').hidden = alarmTab !== 'current';
+    $('alarm-history').hidden = alarmTab !== 'history';
+    renderAlarms();
+  });
+
+  $('btn-clear-history').onclick = async () => {
+    if (!confirm('确定清空全部报警历史记录？')) return;
+    const done = state.alarms.filter(a => a.restoredAt);
+    for (const a of done) await dbDel('alarms', a.id);
+    state.alarms = state.alarms.filter(a => !a.restoredAt);
+    renderAlarms(); renderOverview(); toast('已清空');
+  };
+
+  $('interval-seg').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.refreshSec = parseInt(b.dataset.sec);
+    setSegmented('interval-seg', b.dataset.sec);
+    await dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase });
+    sendConfig();
+  });
+
+  $('var-list').addEventListener('click', e => {
+    const star = e.target.closest('[data-star]');
+    if (star) {
+      toggleKey(star.dataset.star);
+      return;
+    }
+    const row = e.target.closest('[data-var]');
+    if (row && curDevice()) openTrend(curDevice(), row.dataset.var);
+  });
+
+  $('btn-add-var').onclick = () => openEditor(state.currentDeviceId);
+  $('btn-add-device').onclick = () => openEditor(null);
+  $('device-list').addEventListener('click', e => {
+    const edit = e.target.closest('[data-edit]');
+    if (edit) { openEditor(edit.dataset.edit); return; }
+    const row = e.target.closest('[data-dev]');
+    if (row) switchDevice(row.dataset.dev);
+  });
+
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { $(b.dataset.open).classList.add('open'); if (b.dataset.open === 'sub-backup') renderSettingsMeta(); });
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).classList.remove('open'));
+
+  $('btn-editor-add-var').onclick = () => {
+    $('var-editor-list').insertAdjacentHTML('beforeend', varRowHTML({ name: '', type: 'Real', db: 1, offset: 0, bit: 0, unit: '', _tid: uid() }));
+  };
+  $('var-editor-list').addEventListener('click', e => {
+    const del = e.target.closest('.ve-del');
+    if (del) del.closest('.var-editor-item').remove();
+  });
+  $('editor-close').onclick = () => { $('editor-modal').hidden = true; };
+  $('editor-save').onclick = saveEditor;
+  $('editor-delete').onclick = deleteEditing;
+  $('editor-modal').addEventListener('click', e => { if (e.target === $('editor-modal')) $('editor-modal').hidden = true; });
+
+  $('btn-reconnect').onclick = connectWS;
+  $('btn-save-bridge').onclick = async () => {
+    const v = $('bridge-url-input').value.trim();
+    if (v && !/^wss?:\/\/.+/.test(v)) { toast('地址需以 ws:// 或 wss:// 开头'); return; }
+    state.bridgeBase = v;
+    await dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase });
+    toast('已保存，正在重连…');
+    connectWS();
+  };
+
+  $('btn-export').onclick = exportBackup;
+  $('btn-import').onclick = () => $('import-file').click();
+  $('import-file').onchange = e => { if (e.target.files[0]) importBackup(e.target.files[0]); e.target.value = ''; };
+}
+async function toggleKey(varName) {
+  const dev = curDevice(); if (!dev) return;
+  const v = dev.variables.find(x => x.name === varName); if (!v) return;
+  v.isKey = !v.isKey;
+  await dbPut('devices', dev);
+  renderAll();
+}
+
+/* ================= 启动 ================= */
+boot().catch(err => {
+  console.error(err);
+  document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:auto 12px 12px;background:#FCEBEB;color:#A32D2D;padding:12px;border-radius:12px;font-size:13px;z-index:999">本地存储初始化失败：${esc(err.message || err)}</div>`);
+});

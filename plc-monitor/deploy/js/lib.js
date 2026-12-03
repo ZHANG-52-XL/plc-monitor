@@ -1,0 +1,111 @@
+/* plc功能监控 — 纯逻辑函数库
+ * 供 app.js（浏览器）与 tests/test_lib.test.cjs（Node）共用。
+ * 只放无副作用、不依赖 DOM / IndexedDB 的函数。
+ */
+'use strict';
+
+const Lib = {
+
+  /* ---------- 基础工具 ---------- */
+  uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  },
+  esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  },
+
+  /* ---------- 时间格式化 ---------- */
+  fmtTs(ts) {
+    const d = new Date(ts);
+    const p = n => String(n).padStart(2, '0');
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  },
+  fmtHM(ts) {
+    const d = new Date(ts);
+    const p = n => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  },
+  fmtDay(ts) {
+    const d = new Date(ts);
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+  },
+
+  /* ---------- 数值与地址 ---------- */
+  /* 数值显示规则：整数直接显示；小数保留 2 位去无效 0；绝对值 ≥ 1000 不显示小数 */
+  fmtNum(v) {
+    if (typeof v === 'number') {
+      if (!Number.isFinite(v)) return '--';
+      if (Number.isInteger(v)) return String(v);
+      if (Math.abs(v) >= 1000) return v.toFixed(0);
+      return v.toFixed(2).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    }
+    return String(v);
+  },
+  addrText(v) {
+    const base = `DB${v.db}.DBB${v.offset}`;
+    if (v.type === 'Bool') return `${base}.${v.bit}`;
+    return base;
+  },
+
+  /* ---------- 报警时长 ---------- */
+  /* 持续时长 = 恢复时间 − 触发时间；<1分钟 秒；<1小时 分秒；否则 时分 */
+  durText(ms) {
+    const s = Math.floor(ms / 1000);
+    if (s < 60) return `${s} 秒`;
+    const m = Math.floor(s / 60);
+    if (m < 60) return `${m} 分 ${s % 60} 秒`;
+    const h = Math.floor(m / 60);
+    return `${h} 时 ${m % 60} 分`;
+  },
+  /* 历史报警按触发日期分组，返回 [{day, items}]，日期倒序 */
+  groupAlarmsByDay(alarms) {
+    const groups = {};
+    for (const a of alarms) {
+      const d = Lib.fmtDay(a.triggeredAt);
+      (groups[d] = groups[d] || []).push(a);
+    }
+    return Object.keys(groups)
+      .sort()
+      .reverse()
+      .map(d => ({ day: d, items: groups[d] }));
+  },
+
+  /* ---------- 输入校验（PRD 4.1） ---------- */
+  /* 返回 null 表示通过，否则返回错误提示文案 */
+  isValidIPv4(ip) {
+    if (typeof ip !== 'string') return false;
+    const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (!m) return false;
+    return m.slice(1).every(x => {
+      if (x.length > 1 && x[0] === '0') return false; /* 不允许前导 0 */
+      return parseInt(x, 10) <= 255;
+    });
+  },
+  validateDevice({ name, ip, rack, slot, port, interval }) {
+    if (!name || !String(name).trim()) return '请填写设备名称';
+    if (!Lib.isValidIPv4(ip)) return 'IP 地址格式不正确';
+    if (!Number.isInteger(rack) || rack < 0) return '机架必须是不小于 0 的整数';
+    if (!Number.isInteger(slot) || slot < 0) return '插槽必须是不小于 0 的整数';
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return '端口必须在 1–65535 之间';
+    if (!Number.isInteger(interval) || interval < 1 || interval > 60) return '轮询间隔必须在 1–60 秒之间';
+    return null;
+  },
+  validateVariable(v, existingNames) {
+    if (!v.name || !String(v.name).trim()) return '变量名不能为空';
+    if (existingNames && existingNames.has(v.name.trim())) return `变量名重复：${v.name}`;
+    if (!Number.isInteger(v.db) || v.db < 0) return 'DB 号必须是不小于 0 的整数';
+    if (!Number.isInteger(v.offset) || v.offset < 0) return '字节偏移必须是不小于 0 的整数';
+    if (v.type === 'Bool' && (!Number.isInteger(v.bit) || v.bit < 0 || v.bit > 7)) return '位号必须在 0–7 之间';
+    if (!['Bool', 'Int', 'Real', 'DInt', 'Word'].includes(v.type)) return '变量类型不正确';
+    if (v.unit && String(v.unit).length > 8) return '单位最长 8 个字符';
+    return null;
+  },
+  validateBridgeUrl(url) {
+    if (!url) return null;
+    if (!/^wss?:\/\/.+/.test(url)) return '桥接地址需以 ws:// 或 wss:// 开头';
+    return null;
+  },
+};
+
+if (typeof module !== 'undefined' && module.exports) module.exports = Lib;
+if (typeof window !== 'undefined') window.Lib = Lib;
