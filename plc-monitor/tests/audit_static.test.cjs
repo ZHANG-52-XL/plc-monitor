@@ -1,0 +1,104 @@
+/* 静态审计测试（阶段0，借鉴个人工作台 audit_test.js 的方法论）
+ * 不启动浏览器、不启动桥接：只做引用完整性静态检查。
+ * 目的：在回归测试之前就发现「改了 HTML 忘改 JS」类的断链问题。
+ * 运行：node --test plc-monitor/tests/audit_static.test.cjs
+ */
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');   // plc-monitor 目录
+
+function read(p) { return fs.readFileSync(path.join(ROOT, p), 'utf-8'); }
+
+const html = read('index.html');
+const appjs = read('js/app.js');
+const swjs = read('sw.js');
+const manifest = JSON.parse(read('manifest.webmanifest'));
+
+/* 提取 index.html 中声明的全部 id（含动态拼接前的静态 id） */
+const htmlIds = new Set();
+for (const m of html.matchAll(/id="([^"]+)"/g)) htmlIds.add(m[1]);
+
+/* ---------- 1) app.js 引用的 id 必须在 index.html 中存在 ---------- */
+test('审计: app.js 引用的全部 id 在 index.html 中存在', () => {
+  const refs = new Set();
+  for (const m of appjs.matchAll(/\$\('([^']+)'\)/g)) refs.add(m[1]);
+  // switchTab 以 'view-' + data-tab 动态拼接，单独在下一条验证
+  refs.delete('view-'); // 防御性：不会以此字面量出现
+  const missing = [...refs].filter(id => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `以下 id 被 app.js 引用但 index.html 中不存在: ${missing.join(', ')}`);
+  assert.ok(refs.size > 40, `引用数异常偏少（解析可能失效）: ${refs.size}`);
+});
+
+/* ---------- 2) 标签页路由：data-tab ↔ #view-* 对应 ---------- */
+test('审计: 每个 tab-btn 的 data-tab 都有对应 #view-* 容器', () => {
+  const tabs = [...html.matchAll(/data-tab="(overview|data|alarms|settings)"/g)]
+    .map(m => m[1]);
+  assert.ok(tabs.length >= 4, '底部标签栏应有 4 个 tab');
+  for (const t of ['overview', 'data', 'alarms', 'settings']) {
+    assert.ok(htmlIds.has(`view-${t}`), `缺少容器 #view-${t}`);
+  }
+});
+
+/* ---------- 3) 子页导航：data-open / data-close 目标必须存在 ---------- */
+test('审计: data-open/data-close 引用的子页 id 存在', () => {
+  const dynTargets = new Set();
+  for (const m of html.matchAll(/data-(?:open|close)="([^"]+)"/g)) dynTargets.add(m[1]);
+  // app.js 中 data-open 的处理是 $(b.dataset.open).classList…，同样要求 id 存在
+  const missing = [...dynTargets].filter(id => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `data-open/close 指向不存在的 id: ${missing.join(', ')}`);
+  assert.ok(dynTargets.has('sub-devices') && dynTargets.has('sub-guide') && dynTargets.has('sub-backup'),
+    '三个设置子页入口应齐全');
+});
+
+/* ---------- 4) SW 缓存外壳清单与磁盘一致 ---------- */
+test('审计: sw.js SHELL 清单中的文件在磁盘上存在', () => {
+  const m = swjs.match(/const SHELL = \[([\s\S]*?)\];/);
+  assert.ok(m, 'sw.js 中应能解析出 SHELL 数组');
+  const files = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
+  assert.ok(files.includes('/index.html') && files.includes('/js/app.js') && files.includes('/js/lib.js'),
+    'SHELL 必须包含外壳三件套');
+  for (const f of files) {
+    const rel = f === '/' ? 'index.html' : f.replace(/^\//, '');
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), `SHELL 引用的文件不存在: ${f}`);
+  }
+});
+
+/* ---------- 5) manifest 图标文件存在（any + maskable） ---------- */
+test('审计: manifest 声明的图标文件在磁盘上存在', () => {
+  assert.ok(manifest.icons.length >= 3, '应至少含 192/512 any + maskable 图标');
+  for (const icon of manifest.icons) {
+    const rel = icon.src.replace(/^\//, '');
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), `manifest 图标不存在: ${icon.src}`);
+    assert.ok(icon.purpose, `图标缺 purpose 声明: ${icon.src}`);
+  }
+});
+
+/* ---------- 6) deploy/ 发布快照与源码一致（防部署漂移） ---------- */
+test('审计: deploy/ 快照与源码逐字节一致', () => {
+  const pairs = ['index.html', 'sw.js', 'manifest.webmanifest', 'js/app.js', 'js/lib.js', 'css/style.css'];
+  for (const f of pairs) {
+    const src = fs.readFileSync(path.join(ROOT, f));
+    const dep = fs.readFileSync(path.join(ROOT, 'deploy', f));
+    assert.ok(src.equals(dep), `deploy/${f} 与源码不一致——部署前需先同步 deploy/`);
+  }
+});
+
+/* ---------- 7) 桥接与前端的关键契约字段一致 ---------- */
+test('审计: WS 消息类型前后端契约一致', () => {
+  // 前端发送的类型
+  const sent = new Set([...appjs.matchAll(/JSON\.stringify\(\{\s*type:\s*'([^']+)'/g)].map(m => m[1]));
+  // app.js 也可能用变量拼 type，这里断言已知契约
+  assert.ok(sent.has('config') && sent.has('unregister'), '前端应发送 config 与 unregister');
+  // 桥接处理这些类型
+  const bridge = read('bridge/bridge.py');
+  for (const t of sent) {
+    assert.ok(bridge.includes(`"${t}"`), `桥接未处理前端发送的消息类型: ${t}`);
+  }
+  // 桥接下发的类型前端都有分支（ack 为协议层确认，前端按设计静默忽略，不在此列）
+  for (const t of ['data', 'alarms', 'alarm', 'error']) {
+    assert.ok(appjs.includes(`'${t}'`), `前端未处理桥接下发的消息类型: ${t}`);
+  }
+});
