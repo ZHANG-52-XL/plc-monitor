@@ -650,6 +650,13 @@ def t14_ipad_and_phone_viewports(browser):
     check("iPad 横屏：窄轨贴屏幕最左", rail_x == 0, f"rail x={rail_x}")
     body_w = page.evaluate("document.body.scrollWidth")
     check("iPad 横屏：无水平溢出", body_w <= 1180, f"scrollWidth={body_w}")
+    # 设置按钮位置稳定性：切换导航不得跳动（iOS dvh 跳动回归）
+    y1 = page.locator('.siderail .rail-sink').bounding_box()['y']
+    page.click('[data-tab="data"]'); page.wait_for_timeout(300)
+    y2 = page.locator('.siderail .rail-sink').bounding_box()['y']
+    page.click('[data-tab="overview"]'); page.wait_for_timeout(300)
+    y3 = page.locator('.siderail .rail-sink').bounding_box()['y']
+    check("iPad 横屏：切换导航时设置按钮位置稳定", y1 == y2 == y3, f"y={y1},{y2},{y3}")
     ctx.close()
     # 手机竖屏 390×844（窄屏断点：shell 限宽 704px 居中，手机宽 < 704 → 容器即屏宽）
     ctx = browser.new_context(viewport={"width": 390, "height": 844})

@@ -42,14 +42,23 @@ body {
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;   /* 数字等宽：实时刷新时数值不抖动 */
 }
-#shell { display: flex; max-width: 704px; margin: 0 auto; min-height: 100dvh; align-items: stretch; }
+#shell { display: flex; max-width: 704px; margin: 0 auto; min-height: 100dvh; align-items: stretch;
+  /* 左侧 rail 区的 inset 底色 + 1px 分隔线画在 shell 渐变里：跟随内容高度，
+     不随 iOS Safari 工具栏显隐产生视口高度缺口 */
+  background: linear-gradient(90deg,
+    var(--inset) 0 var(--rail-w),
+    var(--border-soft) var(--rail-w) calc(var(--rail-w) + 1px),
+    var(--bg) calc(var(--rail-w) + 1px));
+}
 #app { flex: 1; min-width: 0; position: relative; }
 
-/* ---------- 左侧导航窄轨（参考工作台 Parts 风格） ---------- */
+/* ---------- 左侧导航窄轨（参考工作台 Parts 风格） ----------
+ * 高度=内容自然高（sticky 贴顶），不用 100dvh：iOS 视口高度随工具栏
+ * 显隐动态变化，任何「全高锚定 + 沉底」组合都会让底部按钮跳动。
+ * 代价：导航项固定顺序（设置在报警之后），放弃沉底。 */
 .siderail {
   width: var(--rail-w); flex: none;
-  position: sticky; top: 0; height: 100dvh;
-  background: var(--inset); border-right: 1px solid var(--border-soft);
+  position: sticky; top: 0;
   display: flex; flex-direction: column; gap: 6px;
   padding: 12px 8px calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: 20;
@@ -64,7 +73,7 @@ body {
 .siderail .tab-btn span { font-size: 10px; font-weight: 500; }
 .siderail .tab-btn:active { transform: translateY(1px); }
 .siderail .tab-btn.active { color: var(--accent); background: var(--accent-bg); }
-.siderail .rail-sink { margin-top: auto; }   /* 设置沉底 */
+/* rail-sink（设置沉底）已废弃：iOS dvh 跳动会让沉底元素乱跑，导航项改为固定顺序 */
 
 /* ---------- 视图切换 ---------- */
 .view, .subview { display: none; padding: 0 16px 24px; }
