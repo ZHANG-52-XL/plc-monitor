@@ -142,6 +142,8 @@ def t1_empty_states(browser):
     st = page.locator('#status-text').inner_text()
     check("状态卡显示连接状态(桥接在线则'在线')", st in ("在线", "未连接", "重连中"), st)
     check("总览状态卡渲染正常", True)
+    check("左侧窄轨渲染 4 个导航项", page.locator('.siderail .tab-btn').count() == 4)
+    check("窄轨激活态在总览上", 'active' in page.locator('.siderail .tab-btn[data-tab="overview"]').get_attribute('class'))
     check("关键指标显示引导提示", "请先添加设备" in page.locator('#key-cards').inner_text())
     check("状态卡提示添加设备", "添加" in page.locator('#status-sub').inner_text())
     page.click('[data-tab="data"]')
@@ -585,6 +587,7 @@ def t12_status_breakdown(browser):
     check("异常提示含检查/到场建议", "检查 PLC" in page.locator('#status-sub').inner_text(),
           page.locator('#status-sub').inner_text())
     check("PLC 异常圆点为警示色(warn)", 'warn' in page.locator('#status-dot').get_attribute('class'))
+    check("状态卡左侧语义条随状态变色", 'state-warn' in page.locator('#status-card').get_attribute('class'))
     # 数据恢复到达（真实 onData 入口）→ 自动回到在线
     page.evaluate("""() => {
         const dev = state.devices[0];

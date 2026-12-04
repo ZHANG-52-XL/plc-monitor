@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plc-monitor 风格方案预览（示意数据）</title>
+<style>
+/* ============ 预览页骨架（非 App 本体） ============ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #ECECF1; color: #1C1C1E; padding: 28px 20px 60px;
+  font-variant-numeric: tabular-nums;
+}
+.preview-head { max-width: 1180px; margin: 0 auto 22px; }
+.preview-head h1 { font-size: 22px; letter-spacing: -.3px; }
+.preview-head p { font-size: 13px; color: #6b6b70; margin-top: 6px; line-height: 1.7; }
+.preview-head b { color: #0E8345; }
+.mock-tag { display: inline-block; background: #FAEEDA; color: #854F0B; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; margin-top: 8px; }
+.grid { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; max-width: 1180px; margin: 0 auto; }
+.col { width: 356px; flex: none; }
+.col-note { background: #fff; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.col-note h2 { font-size: 15px; margin-bottom: 6px; }
+.col-note p { font-size: 12.5px; color: #55555a; line-height: 1.75; }
+.phone {
+  width: 356px; border-radius: 34px; padding: 12px; background: #111;
+  box-shadow: 0 12px 34px rgba(0,0,0,.18);
+}
+.screen { border-radius: 24px; overflow: hidden; height: 720px; overflow-y: auto; position: relative; }
+.screen::-webkit-scrollbar { width: 0; }
+.notch { height: 26px; display: flex; align-items: center; justify-content: center; }
+.notch i { display: block; width: 90px; height: 22px; border-radius: 999px; background: #111; margin-top: -26px; position: relative; z-index: 5; }
+
+/* ============ 共用语义色（三版一致，按要求不动） ============ */
+:root {
+  --bg: #F2F2F7; --card: #FFFFFF; --text: #1C1C1E; --text2: #8E8E93; --text3: #AEAEB2;
+  --green: #34C759; --green-deep: #0E8345; --green-bg: #E8F7EE;
+  --red: #FF3B30; --red-bg: #FCEBEB; --amber: #FF9500; --amber-bg: #FAEEDA;
+  --gray-bg: #EFEFF4; --sep: rgba(60,60,67,.12);
+}
+.pv { background: var(--bg); height: 100%; padding-bottom: 64px; position: relative; }
+.pv .page-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 16px 12px; }
+.pv .page-head h3 { font-size: 24px; font-weight: 700; letter-spacing: -.3px; }
+.pv .chip { font-size: 12px; font-weight: 600; color: var(--green-deep); background: var(--card); border-radius: 999px; padding: 6px 12px; }
+.pv .section-title { font-size: 12.5px; font-weight: 600; color: var(--text2); padding: 6px 16px 8px; }
+.pv .foot { text-align: center; font-size: 11px; color: var(--text3); padding: 14px 0 8px; }
+.pv .empty-note { font-size: 11px; color: var(--text3); text-align: center; padding: 6px 0 2px; }
+
+/* ---------- 状态卡 ---------- */
+.pv .status-card { margin: 0 12px 12px; background: var(--card); border-radius: 16px; padding: 16px; }
+.pv .status-row { display: flex; align-items: center; gap: 8px; }
+.pv .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.pv .dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.pv .dot.online { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
+.pv .status-text { font-size: 16px; font-weight: 600; }
+.pv .status-meta { margin-left: auto; font-size: 12px; color: var(--text2); }
+.pv .status-sub { font-size: 12px; color: var(--text2); margin-top: 7px; line-height: 1.6; }
+.pv .status-sub b { color: var(--text); }
+
+/* ---------- 关键指标 ---------- */
+.pv .key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 12px 12px; }
+.pv .k-name { font-size: 12px; color: var(--text2); display: flex; justify-content: space-between; }
+.pv .k-star { color: #F5B940; font-size: 11px; }
+.pv .k-unit { font-size: 12px; color: var(--text2); font-weight: 500; margin-left: 2px; }
+.pv .alarm-on { color: var(--red) !important; }
+
+/* ---------- 报警摘要 ---------- */
+.pv .sum-card { margin: 0 12px 12px; background: var(--card); border-radius: 16px; padding: 2px 14px; }
+.pv .sum-row { display: flex; align-items: center; gap: 9px; padding: 11px 0; font-size: 13px; }
+.pv .sum-row + .sum-row { border-top: 0.5px solid var(--sep); }
+.pv .badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.pv .badge-red { background: var(--red-bg); color: #A32D2D; }
+.pv .badge-gray { background: var(--gray-bg); color: var(--text2); }
+.pv .sum-count { flex: 1; color: var(--text2); font-size: 13px; }
+.pv .chev { color: var(--text3); }
+
+/* ---------- 实时数据 ---------- */
+.pv .var-card { margin: 0 12px 12px; background: var(--card); border-radius: 16px; padding: 2px 14px; }
+.pv .var-row { display: flex; align-items: center; gap: 8px; padding: 11px 0; }
+.pv .var-row + .var-row { border-top: 0.5px solid var(--sep); }
+.pv .a-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; }
+.pv .a-dot.off { background: transparent; }
+.pv .v-info { flex: 1; min-width: 0; }
+.pv .v-name { font-size: 14px; font-weight: 500; }
+.pv .v-addr { font-size: 11px; color: var(--text3); margin-top: 1px; }
+.pv .v-value { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.pv .v-value .u { font-size: 11px; color: var(--text2); font-weight: 500; }
+.pv .stale { color: var(--text3); }
+
+/* ---------- 设置行 ---------- */
+.pv .set-card { margin: 0 12px 12px; background: var(--card); border-radius: 16px; padding: 2px 14px; }
+.pv .set-row { display: flex; align-items: center; gap: 11px; padding: 12px 0; font-size: 14px; }
+.pv .set-row + .set-row { border-top: 0.5px solid var(--sep); }
+.pv .set-ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+.pv .set-body { flex: 1; }
+.pv .set-sub { font-size: 11px; color: var(--text2); margin-top: 1px; }
+.pv .row-badge { font-size: 10px; font-weight: 600; background: var(--red-bg); color: #A32D2D; border-radius: 999px; padding: 2px 8px; }
+
+/* ---------- 底部标签栏 ---------- */
+.pv .tabbar { position: absolute; bottom: 0; left: 0; right: 0; height: 58px; display: flex; border-top: 0.5px solid var(--sep); }
+.pv .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 10px; color: var(--text2); position: relative; }
+.pv .tab.on { color: var(--green-deep); font-weight: 600; }
+.pv .tab .ic { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+
+/* ================================================================
+   版A · 现行基线（当前线上风格，iOS 健康;白卡+柔和阴影+16px 圆角）
+   ================================================================ */
+.vA .card { background: var(--card); border-radius: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.vA .k-value { font-size: 25px; font-weight: 700; letter-spacing: -.5px; margin-top: 5px; padding: 0 14px 13px; }
+.vA .key-card { padding-top: 13px; }
+.vA .key-card { margin: 0; background: var(--card); border-radius: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.04); padding: 13px 14px; }
+.vA .tabbar { background: rgba(255,255,255,.92); backdrop-filter: blur(10px); }
+.vA .tab.on .ic { background: transparent; }
+
+/* ================================================================
+   版B · 工控面板风（HMI）：硬边框、高密度、等宽字体、状态条语言
+   ================================================================ */
+.vB { font-family: "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+.vB .card { background: var(--card); border: 1.5px solid #D9DCDA; border-radius: 9px; box-shadow: none; }
+.vB .status-card { position: relative; overflow: hidden; }
+.vB .status-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--amber); }
+.vB .page-head h3 { font-size: 21px; letter-spacing: 0; }
+.vB .chip { border: 1.5px solid var(--green-deep); border-radius: 7px; background: transparent; }
+.vB .section-title { text-transform: uppercase; letter-spacing: .8px; font-size: 11px; }
+.vB .key-card { margin: 0; background: var(--card); border: 1.5px solid #D9DCDA; border-radius: 9px; padding: 10px 12px 11px; }
+.vB .key-grid { gap: 8px; }
+.vB .k-value { font-size: 24px; font-weight: 700; margin-top: 4px; font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: -.3px; }
+.vB .k-name { text-transform: none; }
+.vB .sum-card, .vB .var-card, .vB .set-card { padding: 0 12px; }
+.vB .sum-row, .vB .var-row, .vB .set-row { padding: 9px 0; }
+.vB .sum-row + .sum-row, .vB .var-row + .var-row, .vB .set-row + .set-row { border-top: 1px solid var(--sep); }
+.vB .v-name { font-weight: 600; }
+.vB .v-addr { color: var(--text2); font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vB .v-value, .vB .status-meta { font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vB .badge { border-radius: 5px; }
+.vB .a-dot { width: 9px; height: 9px; }
+.vB .set-ic { border-radius: 7px; }
+.vB .row-badge { border-radius: 5px; }
+.vB .tabbar { background: #fff; border-top: 2px solid #D9DCDA; }
+.vB .tab.on { font-weight: 700; }
+.vB .tab.on .ic { background: var(--green-deep); color: #fff; border-radius: 6px; }
+.vB .foot { font-family: ui-monospace, monospace; }
+
+/* ================================================================
+   版C · 工作台收敛风（Quiet Confidence 绿版）：描边扁平卡、
+   圆角收敛、实线分隔、左侧品牌条、留白更多
+   ================================================================ */
+.vC .card { background: var(--card); border: 1px solid #E3E3E8; border-radius: 10px; box-shadow: none; }
+.vC .page-head h3 { font-size: 23px; }
+.vC .chip { border: 1px solid #E3E3E8; background: var(--card); }
+.vC .section-title { border-bottom: 1px solid var(--sep); margin: 4px 16px 0; padding: 10px 0 7px; font-size: 12px; letter-spacing: .3px; }
+.vC .status-card { position: relative; }
+.vC .status-card::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 3px; background: var(--amber); border-radius: 2px; }
+.vC .status-card, .vC .key-card, .vC .sum-card, .vC .var-card, .vC .set-card { padding-left: 17px; }
+.vC .key-card { margin: 0; background: var(--card); border: 1px solid #E3E3E8; border-radius: 10px; padding: 13px 14px; }
+.vC .k-value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+.vC .sum-row, .vC .var-row, .vC .set-row { padding: 12px 0; }
+.vC .sum-row + .sum-row, .vC .var-row + .var-row, .vC .set-row + .set-row { border-top: 1px solid var(--sep); }
+.vC .tabbar { background: #fff; }
+.vC .tab { padding-top: 6px; }
+.vC .tab .ic { background: transparent; }
+.vC .tab.on .ic { background: var(--green-bg); }
+.vC .set-ic { border-radius: 8px; }
+
+/* 屏幕内滚动隐藏滚动条 */
+.screen { scrollbar-width: none; }
+</style>
+</head>
+<body>
+
+<div class="preview-head">
+  <h1>plc-monitor 风格方案预览 · 三版对比</h1>
+  <p>三版<b>配色完全一致</b>（工业绿 #0E8345 / 状态红黄语义色不动），差异只在设计语言：卡片处理、密度、字体、分隔与标签栏。
+     内容为同一组界面（总览 + 实时数据 + 设置入口），<b>PLC 异常</b>状态态样三版统一展示，便于对比同一信息在不同语言下的可读性。</p>
+  <span class="mock-tag">示意数据 · 非真实 PLC 读数（数据真实性规则同样适用于预览页）</span>
+</div>
+
+<div class="grid">
+
+  <!-- ================= 版A ================= -->
+  <div class="col vA">
+    <div class="col-note">
+      <h2>版A · 现行基线</h2>
+      <p>当前线上风格（iOS 健康 App 语言）：白卡 + 柔和阴影 + 16px 圆角 + 毛玻璃标签栏。作为对比基准保留。</p>
+    </div>
+    <div class="phone"><div class="screen"><div class="pv vA">
+      <div class="page-head"><h3>总览</h3><span class="chip">1号线 注塑机 ▾</span></div>
+      <div class="status-card card">
+        <div class="status-row"><span class="dot warn"></span><span class="status-text">PLC 异常</span><span class="status-meta">最后更新 12-04 19:32</span></div>
+        <div class="status-sub"><b>1号线 注塑机</b> PLC 读取失败：连接超时——请检查 PLC 电源/网线，或是否需要到场处理</div>
+      </div>
+      <div class="section-title">关键指标</div>
+      <div class="key-grid">
+        <div class="key-card"><div class="k-name"><span>料筒温度</span><span class="k-star">★</span></div><div class="k-value">186.50<span class="k-unit">℃</span></div></div>
+        <div class="key-card"><div class="k-name"><span>电机电流</span><span class="k-star">★</span></div><div class="k-value alarm-on">12.80<span class="k-unit">A</span></div></div>
+      </div>
+      <div class="section-title">报警摘要</div>
+      <div class="sum-card card">
+        <div class="sum-row"><span class="badge badge-red">当前报警</span><span class="sum-count">1 条进行中</span><span class="chev">›</span></div>
+        <div class="sum-row"><span class="badge badge-gray">历史记录</span><span class="sum-count">23 条已恢复</span><span class="chev">›</span></div>
+      </div>
+      <div class="section-title">实时数据（节选）</div>
+      <div class="var-card card">
+        <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">料筒温度</div><div class="v-addr">DB10.DBB0 · Real</div></div><div class="v-value">186.50<span class="u">℃</span></div></div>
+        <div class="var-row"><span class="a-dot"></span><div class="v-info"><div class="v-name">电机过载</div><div class="v-addr">DB10.DBB8.0 · Bool</div></div><div class="v-value alarm-on">1</div></div>
+        <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">循环计数</div><div class="v-addr">DB10.DBB4 · Int</div></div><div class="v-value stale">--</div></div>
+      </div>
+      <div class="section-title">设置</div>
+      <div class="set-card card">
+        <div class="set-row"><span class="set-ic" style="background:#E8F7EE">⚙</span><div class="set-body">设备管理<div class="set-sub">1 台设备</div></div><span class="chev">›</span></div>
+        <div class="set-row"><span class="set-ic" style="background:#FAEEDA">⭳</span><div class="set-body">备份与恢复<div class="set-sub">本地存储</div></div><span class="row-badge">提醒</span><span class="chev">›</span></div>
+      </div>
+      <div class="foot">plc功能监控 v1.1 · 示意数据</div>
+      <div class="tabbar">
+        <div class="tab on"><span class="ic">⌂</span>总览</div>
+        <div class="tab"><span class="ic">◷</span>数据</div>
+        <div class="tab"><span class="ic">☢</span>报警</div>
+        <div class="tab"><span class="ic">⚙</span>设置</div>
+      </div>
+    </div></div></div>
+  </div>
+
+  <!-- ================= 版B ================= -->
+  <div class="col vB">
+    <div class="col-note">
+      <h2>版B · 工控面板风（HMI）</h2>
+      <p>对标工业触摸屏/西门子面板语言：1.5px 硬边框替代阴影、9px 小圆角、数值用等宽字体、状态卡左侧 4px 状态条、行距更密、标签栏加粗顶边。信息密度最高，一眼读数，工程师手感。</p>
+    </div>
+    <div class="phone"><div class="screen"><div class="pv vB">
+      <div class="page-head"><h3>总览</h3><span class="chip">1号线 注塑机 ▾</span></div>
+      <div class="status-card card">
+        <div class="status-row"><span class="dot warn"></span><span class="status-text">PLC 异常</span><span class="status-meta">12-04 19:32</span></div>
+        <div class="status-sub"><b>1号线 注塑机</b> PLC 读取失败：连接超时——请检查 PLC 电源/网线，或是否需要到场处理</div>
+      </div>
+      <div class="section-title">关键指标 / Key Indicators</div>
+      <div class="key-grid">
+        <div class="key-card"><div class="k-name"><span>料筒温度</span><span class="k-star">★</span></div><div class="k-value">186.50<span class="k-unit">℃</span></div></div>
+        <div class="key-card"><div class="k-name"><span>电机电流</span><span class="k-star">★</span></div><div class="k-value alarm-on">12.80<span class="k-unit">A</span></div></div>
+      </div>
+      <div class="section-title">报警摘要 / Alarms</div>
+      <div class="sum-card card">
+        <div class="sum-row"><span class="badge badge-red">当前报警</span><span class="sum-count">1 条进行中</span><span class="chev">›</span></div>
+        <div class="sum-row"><span class="badge badge-gray">历史记录</span><span class="sum-count">23 条已恢复</span><span class="chev">›</span></div>
+      </div>
+      <div class="section-title">实时数据 / Live Data</div>
+      <div class="var-card card">
+        <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">料筒温度</div><div class="v-addr">DB10.DBB0 · Real</div></div><div class="v-value">186.50<span class="u">℃</span></div></div>
+        <div class="var-row"><span class="a-dot"></span><div class="v-info"><div class="v-name">电机过载</div><div class="v-addr">DB10.DBB8.0 · Bool</div></div><div class="v-value alarm-on">1</div></div>
+        <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">循环计数</div><div class="v-addr">DB10.DBB4 · Int</div></div><div class="v-value stale">--</div></div>
+      </div>
+      <div class="section-title">设置 / Setup</div>
+      <div class="set-card card">
+        <div class="set-row"><span class="set-ic" style="background:#E8F7EE">⚙</span><div class="set-body">设备管理<div class="set-sub">1 台设备</div></div><span class="chev">›</span></div>
+        <div class="set-row"><span class="set-ic" style="background:#FAEEDA">⭳</span><div class="set-body">备份与恢复<div class="set-sub">本地存储</div></div><span class="row-badge">提醒</span><span class="chev">›</span></div>
+      </div>
+      <div class="foot">plc-monitor v1.1 · DEMO DATA</div>
+      <div class="tabbar">
+        <div class="tab on"><span class="ic">⌂</span>总览</div>
+        <div class="tab"><span class="ic">◷</span>数据</div>
+        <div class="tab"><span class="ic">☢</span>报警</div>
+        <div class="tab"><span class="ic">⚙</span>设置</div>
+      </div>
+    </div></div></div>
+  </div>
+
+  <!-- ================= 版C ================= -->
+  <div class="col vC">
+    <div class="col-note">
+      <h2>版C · 工作台收敛风（Quiet Confidence 绿版）</h2>
+      <p>把个人工作台 v3 的收敛手法移植过来（配色仍为工业绿）：阴影全部改为 1px 描边扁平卡、圆角收敛 10px、小节标题带底部分隔条、状态卡左侧 3px 品牌条、行距放宽、标签栏激活项绿底胶囊。安静克制、留白最多。</p>
+    </div>
+    <div class="phone"><div class="screen"><div class="pv vC">
+      <div class="page-head"><h3>总览</h3><span class="chip">1号线 注塑机 ▾</span></div>
+      <div class="status-card card">
+        <div class="status-row"><span class="dot warn"></span><span class="status-text">PLC 异常</span><span class="status-meta">最后更新 12-04 19:32</span></div>
+        <div class="status-sub"><b>1号线 注塑机</b> PLC 读取失败：连接超时——请检查 PLC 电源/网线，或是否需要到场处理</div>
+      </div>
+      <div class="section-title">关键指标</div>
+      <div class="key-grid">
+        <div class="key-card"><div class="k-name"><span>料筒温度</span><span class="k-star">★</span></div><div class="k-value">186.50<span class="k-unit">℃</span></div></div>
+        <div class="key-card"><div class="k-name"><span>电机电流</span><span class="k-star">★</span></div><div class="k-value alarm-on">12.80<span class="k-unit">A</span></div></div>
+      </div>
+      <div class="section-title">报警摘要</div>
+      <div class="sum-card card">
+        <div class="sum-row"><span class="badge badge-red">当前报警</span><span class="sum-count">1 条进行中</span><span class="chev">›</span></div>
+        <div class="sum-row"><span class="badge badge-gray">历史记录</span><span class="sum-count">23 条已恢复</span><span class="chev">›</span></div>
+      </div>
+      <div class="section-title">实时数据（节选）</div>
+      <div class="var-card card">
+        <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">料筒温度</div><div class="v-addr">DB10.DBB0 · Real</div></div><div class="v-value">186.50<span class="u">℃</span></div></div>
+        <div class="var-row"><span class="a-dot"></span><div class="v-info"><div class="v-name">电机过载</div><div class="v-addr">DB10.DBB8.0 · Bool</div></div><div class="v-value alarm-on">1</div></div>
+        <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">循环计数</div><div class="v-addr">DB10.DBB4 · Int</div></div><div class="v-value stale">--</div></div>
+      </div>
+      <div class="section-title">设置</div>
+      <div class="set-card card">
+        <div class="set-row"><span class="set-ic" style="background:#E8F7EE">⚙</span><div class="set-body">设备管理<div class="set-sub">1 台设备</div></div><span class="chev">›</span></div>
+        <div class="set-row"><span class="set-ic" style="background:#FAEEDA">⭳</span><div class="set-body">备份与恢复<div class="set-sub">本地存储</div></div><span class="row-badge">提醒</span><span class="chev">›</span></div>
+      </div>
+      <div class="foot">plc功能监控 v1.1 · 示意数据</div>
+      <div class="tabbar">
+        <div class="tab on"><span class="ic">⌂</span>总览</div>
+        <div class="tab"><span class="ic">◷</span>数据</div>
+        <div class="tab"><span class="ic">☢</span>报警</div>
+        <div class="tab"><span class="ic">⚙</span>设置</div>
+      </div>
+    </div></div></div>
+  </div>
+
+</div>
+
+<p style="text-align:center;color:#8E8E93;font-size:12px;margin-top:26px;max-width:760px;margin-left:auto;margin-right:auto;line-height:1.8">
+  说明：hover 抬升 / 按压下沉 / 焦点环等微交互在预览页未展示，选定后应用到真实 App。
+  三版语义色完全一致：在线绿、异常橙、断连红、报警红——<b>任何一版都不改变状态语义</b>。
+</p>
+
+</body>
+</html>

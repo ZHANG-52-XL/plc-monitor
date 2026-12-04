@@ -285,6 +285,10 @@ function renderStatus() {
   });
   dot.className = `status-dot ${v.cls}`;
   txt.textContent = v.label;
+  // 状态卡左侧语义条随状态变色（B+C 混合设计语言）
+  const card = $('status-card');
+  if (card) card.classList.forEach(c => { if (c.startsWith('state-')) card.classList.remove(c); });
+  if (card) card.classList.add('state-' + v.cls);
   btn.hidden = state.wsStatus === 'online' || state.wsStatus === 'connecting';
   meta.textContent = snap ? `最后更新 ${fmtTs(snap.ts)}` : '';
   if (plcErr) {

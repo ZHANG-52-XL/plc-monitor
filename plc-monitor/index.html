@@ -14,6 +14,29 @@
 <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
+<div id="shell">
+
+  <!-- ========== 左侧导航窄轨（参考工作台 Parts 风格） ========== -->
+  <nav class="siderail">
+    <button class="tab-btn active" data-tab="overview" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
+      <span>总览</span>
+    </button>
+    <button class="tab-btn" data-tab="data" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8"/><path d="M18 6h3v3" transform="translate(-3 0)"/></svg>
+      <span>数据</span>
+    </button>
+    <button class="tab-btn" data-tab="alarms" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a6 6 0 0 0-6 6v4l-1.5 3h15L18 14v-4a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+      <span>报警</span>
+      <span id="alarm-tab-badge" class="tab-badge" hidden>0</span>
+    </button>
+    <button class="tab-btn rail-sink" data-tab="settings" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.2 2.6 2.8-.6 1 2.7 2.8.9-.6 2.8 2 2.1-2 2.1.6 2.8-2.8.9-1 2.7-2.8-.6L12 21.2l-1.2-2.6-2.8.6-1-2.7-2.8-.9.6-2.8-2-2.1 2-2.1-.6-2.8 2.8-.9 1-2.7 2.8.6z" transform="scale(0.92) translate(1 1)"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
 <div id="app">
 
   <!-- ========== 总览 ========== -->
@@ -247,26 +270,7 @@ python bridge.py</pre>
     </div>
   </section>
 
-  <!-- ========== 底部标签栏 ========== -->
-  <nav class="tabbar">
-    <button class="tab-btn active" data-tab="overview" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
-      <span>总览</span>
-    </button>
-    <button class="tab-btn" data-tab="data" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8"/><path d="M18 6h3v3" transform="translate(-3 0)"/></svg>
-      <span>数据</span>
-    </button>
-    <button class="tab-btn" data-tab="alarms" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a6 6 0 0 0-6 6v4l-1.5 3h15L18 14v-4a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
-      <span>报警</span>
-      <span id="alarm-tab-badge" class="tab-badge" hidden>0</span>
-    </button>
-    <button class="tab-btn" data-tab="settings" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8l1.2 2.6 2.8-.6 1 2.7 2.8.9-.6 2.8 2 2.1-2 2.1.6 2.8-2.8.9-1 2.7-2.8-.6L12 21.2l-1.2-2.6-2.8.6-1-2.7-2.8-.9.6-2.8-2-2.1 2-2.1-.6-2.8 2.8-.9 1-2.7 2.8.6z" transform="scale(0.92) translate(1 1)"/></svg>
-      <span>设置</span>
-    </button>
-  </nav>
+  <!-- ========== 底部标签栏已移除：导航改用左侧窄轨 ========== -->
 
   <!-- ========== 设备切换底部弹层 ========== -->
   <div id="device-sheet" class="sheet-mask" hidden>
@@ -314,6 +318,7 @@ python bridge.py</pre>
   </div>
 
   <div id="toast" class="toast" hidden></div>
+</div>
 </div>
 
 <script src="/js/lib.js"></script>
