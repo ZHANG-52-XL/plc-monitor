@@ -119,8 +119,10 @@ def add_device(page, name, ip="192.168.0.1", var_name="温度", var_type="Real",
             item2.locator('.ve-alarm').check()
     page.click('#editor-save')
     page.wait_for_timeout(300)
-    page.click('#sub-devices .back-btn')  # 返回设置页，保持页面状态干净
+    page.click('#sub-devices .back-btn')  # 独立界面：关闭后回总览
     page.wait_for_timeout(200)
+    check("设备子页关闭后回总览（独立界面，不回设置）",
+          'active' in page.locator('.tab-btn[data-tab="overview"]').get_attribute('class'))
 
 
 def goto_data(page):

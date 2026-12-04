@@ -756,7 +756,11 @@ function bindEvents() {
   });
 
   document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { $(b.dataset.open).classList.add('open'); if (b.dataset.open === 'sub-backup') renderSettingsMeta(); });
-  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).classList.remove('open'));
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
+    $(b.dataset.close).classList.remove('open');
+    // 独立子页（设备管理/连接指引）关闭后回总览：它们是顶层界面，不隶属设置板块
+    if (b.dataset.return) switchTab(b.dataset.return);
+  });
 
   $('btn-editor-add-var').onclick = () => {
     $('var-editor-list').insertAdjacentHTML('beforeend', varRowHTML({ name: '', type: 'Real', db: 1, offset: 0, bit: 0, unit: '', _tid: uid() }));
