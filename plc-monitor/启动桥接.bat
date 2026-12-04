@@ -1,18 +1,37 @@
 @echo off
 title PLC Monitor Bridge
-cd /d C:/Users/XZL/Desktop/my-fitness-app/plc-monitor/bridge
+rem ---- Locate python: WorkBuddy bundled dir first, then any bundled version, then PATH ----
+set "PY="
+if exist "C:\Users\XZL\.workbuddy\binaries\python\versions\3.13.12\python.exe" (
+    set "PY=C:\Users\XZL\.workbuddy\binaries\python\versions\3.13.12\python.exe"
+) else (
+    for /d %%D in ("C:\Users\XZL\.workbuddy\binaries\python\versions\*") do (
+        if exist "%%D\python.exe" set "PY=%%D\python.exe"
+    )
+)
+if not defined PY (
+    where python >nul 2>&1 && set "PY=python"
+)
+if not defined PY (
+    echo [error] Python not found. Start WorkBuddy once, or install Python, then retry.
+    pause
+    goto :eof
+)
+cd /d C:\Users\XZL\Desktop\my-fitness-app\plc-monitor\bridge
 echo ================================================
 echo   PLC Monitor Bridge (REAL MODE)
 echo   Keep this window OPEN. Stop: close window.
 echo   Crash auto-restart: ON (5s delay)
+echo   NOTE: 'device read failed' warnings are NORMAL
+echo         while PLC is not connected. NOT a crash.
 echo ================================================
-python -c "import aiohttp, snap7" >nul 2>&1
+"%PY%" -c "import aiohttp, snap7" >nul 2>&1
 if errorlevel 1 (
     echo [first-run] Installing dependencies, please wait...
-    python -m pip install -r requirements.txt
+    "%PY%" -m pip install -r requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
 )
 :run
-python -u bridge.py
+"%PY%" -u bridge.py
 set RC=%errorlevel%
 if "%RC%"=="3" (
     echo.

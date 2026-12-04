@@ -78,6 +78,9 @@ def setup_logging(data_dir: Path):
     root.setLevel(logging.INFO)
     root.addHandler(file_h)
     root.addHandler(console_h)
+    # snap7 库自身每轮询周期刷 "Disconnected from ..."/"S7Client initialized"，
+    # PLC 未接线时观感如同崩溃循环——压到 WARNING 级
+    logging.getLogger("snap7").setLevel(logging.WARNING)
 
 
 def _loop_exception_handler(loop, context):
@@ -299,7 +302,8 @@ class Monitor:
         self.clients = set()        # 已连接的 WebSocket
         self.tasks = {}             # device_id -> asyncio.Task
         self.prev_alarm = {}        # (device_id, varName) -> 0/1
-        self.last_err = {}          # device_id -> 上次打印过的错误（避免刷屏）
+        self.last_err = {}          # device_id -> (msg, ts) 上次打印的错误与时间（60 秒节流）
+        self._had_err = set()       # 出现过错误、尚未打印「已恢复」的设备
         self.sessions = {}          # device_id -> S7Session（真实模式长连接）
         self.pools = {}             # device_id -> 单线程执行器（snap7 阻塞调用移出事件循环）
 
@@ -402,11 +406,19 @@ class Monitor:
                 for rec in self.eval_alarms(cfg, values, ts):
                     await self.broadcast({"type": "alarm", "record": rec})
                 self.last_err.pop(dev_id, None)
+                if dev_id in self._had_err:
+                    self._had_err.discard(dev_id)
+                    LOG.info("设备 %s 读取已恢复", cfg.get("name", dev_id))
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                if self.last_err.get(dev_id) != str(e):
-                    self.last_err[dev_id] = str(e)
+                # 同一设备 60 秒内最多打印一条（PLC 未接线时避免刷屏观感如同崩溃循环）；
+                # 广播给前端不受影响（状态卡实时显示「PLC 异常」）
+                now = time.time()
+                prev = self.last_err.get(dev_id)
+                if prev is None or now - prev[1] >= 60:
+                    self.last_err[dev_id] = (str(e), now)
+                    self._had_err.add(dev_id)
                     LOG.warning("设备 %s 读取失败: %s", cfg.get("name", dev_id), e)
                 await self.broadcast({"type": "error", "deviceId": dev_id,
                                       "message": f"PLC 读取失败：{e}"})
