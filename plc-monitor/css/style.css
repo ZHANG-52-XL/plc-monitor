@@ -74,6 +74,16 @@ body {
 .subview.open { display: block; animation: slidein .25s ease; }
 @keyframes slidein { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
 
+/* ---------- 宽屏/横屏适配（iPad 横屏、桌面） ----------
+ * 窄屏时 #shell 限宽 704px 居中即可覆盖全屏；
+ * 宽屏若仍居中收窄，窄轨会悬在屏幕中间——解除收窄让导航贴屏幕最左，
+ * 内容区改为独立居中限宽，保证长文本可读。 */
+@media (min-width: 760px) {
+  #shell { max-width: none; }
+  #app { max-width: 720px; margin: 0 auto; }
+  .subview { max-width: 720px; }
+}
+
 .page-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 4px 12px; }
 .page-head h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.3px; }
 .device-chip {

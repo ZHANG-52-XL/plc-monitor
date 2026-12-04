@@ -144,6 +144,10 @@ def t1_empty_states(browser):
     check("总览状态卡渲染正常", True)
     check("左侧窄轨渲染 4 个导航项", page.locator('.siderail .tab-btn').count() == 4)
     check("窄轨激活态在总览上", 'active' in page.locator('.siderail .tab-btn[data-tab="overview"]').get_attribute('class'))
+    # 宽屏断点（≥760px，Playwright 默认 1280 宽即命中）：窄轨必须贴屏幕最左
+    # （iPad 横屏回归：曾因 #shell 限宽居中导致窄轨悬在屏幕中间）
+    rail_x = page.locator('.siderail').bounding_box()['x']
+    check("宽屏下窄轨贴屏幕最左", rail_x == 0, f"rail x={rail_x}")
     check("关键指标显示引导提示", "请先添加设备" in page.locator('#key-cards').inner_text())
     check("状态卡提示添加设备", "添加" in page.locator('#status-sub').inner_text())
     page.click('[data-tab="data"]')
@@ -634,6 +638,30 @@ def t13_backup_reminder(browser):
     ctx.close()
 
 
+def t14_ipad_and_phone_viewports(browser):
+    """T14 视口适配：iPad 横屏（宽屏断点）与手机竖屏下窄轨都贴屏幕最左。"""
+    print("\n[T14] 视口适配：iPad 横屏 + 手机竖屏")
+    # iPad 横屏 1180×820（宽屏断点 ≥760px：rail 贴最左，内容区居中限宽）
+    ctx = browser.new_context(viewport={"width": 1180, "height": 820})
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#status-text')
+    rail_x = page.locator('.siderail').bounding_box()['x']
+    check("iPad 横屏：窄轨贴屏幕最左", rail_x == 0, f"rail x={rail_x}")
+    body_w = page.evaluate("document.body.scrollWidth")
+    check("iPad 横屏：无水平溢出", body_w <= 1180, f"scrollWidth={body_w}")
+    ctx.close()
+    # 手机竖屏 390×844（窄屏断点：shell 限宽 704px 居中，手机宽 < 704 → 容器即屏宽）
+    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#status-text')
+    rail_x = page.locator('.siderail').bounding_box()['x']
+    check("手机竖屏：窄轨贴屏幕最左", rail_x == 0, f"rail x={rail_x}")
+    check("手机竖屏：无水平溢出", page.evaluate("document.body.scrollWidth") <= 390)
+    ctx.close()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -653,6 +681,7 @@ def main():
             t11_bridge_password(browser)
             t12_status_breakdown(browser)
             t13_backup_reminder(browser)
+            t14_ipad_and_phone_viewports(browser)
             browser.close()
     finally:
         bridge.stop()
