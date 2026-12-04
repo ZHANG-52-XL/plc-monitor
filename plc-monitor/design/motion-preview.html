@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>动效预览稿 — plc功能监控 · 8 库美化方案</title>
+<style>
+  /* ===== 项目 WorkBuddy 主题令牌（与现版 style.css 一致）===== */
+  :root {
+    --accent: #0074c5;
+    --accent-weak: #e3f0fa;
+    --canvas: #f9fcfe;
+    --panel: #f2f7fb;
+    --card: #ffffff;
+    --text: #00274f;
+    --text2: #4a6680;
+    --text3: #5e7f9c;
+    --line: #d5e3ee;
+    --ok: #1a7f37;
+    --warn: #b25e02;
+    --err: #a32d2d;
+    --radius: 14px;
+    --mono: "SF Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: auto; }
+  body {
+    font: 15px/1.6 -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--canvas); color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px 80px; }
+
+  /* ===== 顶部说明条 ===== */
+  .doc-head {
+    position: sticky; top: 0; z-index: 50;
+    background: color-mix(in srgb, var(--canvas) 88%, transparent);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding: 12px 0;
+  }
+  .doc-head .wrap { padding-bottom: 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .doc-head b { font-size: 15px; }
+  .badge {
+    font-size: 11px; padding: 3px 9px; border-radius: 99px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text2);
+  }
+  .badge.live { border-color: var(--accent); color: var(--accent); background: var(--accent-weak); }
+
+  /* ===== 区块 ===== */
+  section { margin-top: 34px; }
+  .sec-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .sec-head h2 { font-size: 18px; }
+  .lib-tag {
+    font-family: var(--mono); font-size: 12px; color: var(--accent);
+    background: var(--accent-weak); border-radius: 6px; padding: 1px 8px;
+  }
+  .sec-sub { color: var(--text2); font-size: 13px; margin-bottom: 14px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px;
+  }
+  .note { font-size: 12.5px; color: var(--text3); margin-top: 10px; }
+  .note b { color: var(--text2); }
+
+  /* ===== A · paper-shaders Hero ===== */
+  .hero { position: relative; overflow: hidden; border-radius: var(--radius); border: 1px solid var(--line); }
+  #shader-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hero-inner {
+    position: relative; z-index: 1; padding: 44px 30px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  .hero-logo {
+    width: 52px; height: 52px; border-radius: 14px; background: var(--card);
+    border: 1px solid var(--line); display: grid; place-items: center;
+    font-size: 22px; color: var(--accent); font-weight: 800;
+  }
+  .hero h1 { font-size: 22px; letter-spacing: .3px; }
+  .hero p { color: var(--text2); font-size: 13.5px; margin-top: 3px; }
+
+  /* ===== B · number-flow 指标 ===== */
+  .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .metric { text-align: left; }
+  .metric .lab { font-size: 12.5px; color: var(--text2); display: flex; align-items: center; gap: 7px; }
+  .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--ok); }
+  .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+  number-flow.metric-val { font-size: 34px; font-weight: 700; font-family: var(--mono); color: var(--text); margin-top: 6px; }
+  .metric .unit { color: var(--text3); font-size: 13px; font-weight: 500; }
+
+  button {
+    font: inherit; cursor: pointer; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); border-radius: 10px;
+    padding: 9px 16px; min-height: 38px; transition: transform .12s, border-color .12s, background .12s;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button:active { transform: scale(.97); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.06); color: #fff; }
+
+  /* ===== C · motion 入场编排 ===== */
+  .dev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .dev-card .name { font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .dev-card .sub { font-size: 12.5px; color: var(--text3); margin-top: 8px; font-family: var(--mono); }
+  .dev-card .bar { height: 5px; border-radius: 99px; background: var(--panel); margin-top: 10px; overflow: hidden; }
+  .dev-card .bar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+
+  /* ===== D · gsap 报警 ===== */
+  .alarm-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 4px; border-bottom: 1px dashed var(--line);
+  }
+  .alarm-row:last-child { border-bottom: none; }
+  .pulse-dot { width: 10px; height: 10px; border-radius: 99px; background: var(--err); flex: none; }
+  .alarm-row .t { font-weight: 600; font-size: 14px; }
+  .alarm-row .d { font-size: 12.5px; color: var(--text3); font-family: var(--mono); }
+
+  /* ===== F/G · spline & rive ===== */
+  .stage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .stage-grid { grid-template-columns: 1fr; } }
+  .stage { position: relative; min-height: 280px; display: grid; place-items: center; overflow: hidden; }
+  spline-viewer { width: 100%; height: 300px; }
+  #rive-canvas { width: 220px; height: 165px; }
+
+  /* ===== H · sheet & toast ===== */
+  .demo-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .sheet-mask {
+    position: fixed; inset: 0; background: rgba(0, 30, 60, .35);
+    opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 90;
+  }
+  .sheet-mask.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed; left: 50%; bottom: 0; transform: translate(-50%, 100%);
+    width: min(480px, 100%); background: var(--card);
+    border-radius: 22px 22px 0 0; border: 1px solid var(--line); border-bottom: none;
+    padding: 8px 20px 26px; z-index: 95; touch-action: none; box-shadow: 0 -12px 40px rgba(0, 39, 79, .12);
+  }
+  .sheet-grab { width: 44px; height: 5px; border-radius: 99px; background: var(--line); margin: 6px auto 14px; cursor: grab; }
+  .sheet h3 { font-size: 16px; margin-bottom: 10px; }
+  .sheet-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 13px 4px; border-bottom: 1px dashed var(--line); font-size: 14.5px;
+  }
+  .sheet-item:last-child { border-bottom: none; }
+  .sheet-item small { color: var(--text3); font-family: var(--mono); }
+
+  .toast-zone { position: fixed; right: 18px; bottom: 18px; z-index: 120; display: flex; flex-direction: column; gap: 10px; }
+  .toast {
+    background: #002a52; color: #eaf4fd; padding: 12px 16px; border-radius: 12px;
+    font-size: 13.5px; box-shadow: 0 8px 24px rgba(0, 39, 79, .25);
+    display: flex; gap: 10px; align-items: center; max-width: 320px; cursor: pointer;
+  }
+  .toast.ok::before { content: "✓"; color: #6fd08c; font-weight: 700; }
+  .toast.err::before { content: "!"; color: #ff9c9c; font-weight: 800; }
+
+  /* ===== I · 落地说明表 ===== */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--text2); font-weight: 600; background: var(--panel); }
+  td.mono { font-family: var(--mono); font-size: 12px; color: var(--accent); white-space: nowrap; }
+  .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+  .pill.ok { background: #e7f4ec; color: var(--ok); }
+  .pill.warn { background: #fdf1e3; color: var(--warn); }
+  .pill.no { background: #fbeaea; color: var(--err); }
+  .spacer { height: 60px; }
+</style>
+</head>
+<body>
+
+<div class="doc-head">
+  <div class="wrap">
+    <b>动效美化预览稿</b>
+    <span class="badge live">仅预览 · 未动现版任何代码</span>
+    <span class="badge">motion · lenis · gsap · spline · number-flow · paper-shaders · sonner/vaul 等价 · rive</span>
+    <span class="badge">演示数据均为虚构</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- A · paper-shaders -->
+  <section>
+    <div class="sec-head"><h2>A · 品牌区动态纹理背景</h2><span class="lib-tag">paper-shaders</span></div>
+    <p class="sec-sub">WebGL 网格渐变（MeshGradient），取项目主题四色、极低饱和 + 慢速漂移——克制版"呼吸感"。</p>
+    <div class="hero">
+      <div id="shader-host" style="position:absolute;inset:0"></div>
+      <div class="hero-inner">
+        <div class="hero-logo">⌬</div>
+        <div>
+          <h1>厂区设备全流程 · 数据反馈中心</h1>
+          <p>实时采集 · 报警推送 · 跨端同步（背景为 paper-shaders 演示，加载失败自动降级为纯色）</p>
+        </div>
+      </div>
+    </div>
+    <p class="note"><b>落点：</b>现版品牌区背景。<b>代价：</b>0.0.x 早期版本需锁版本；低速运行 GPU 占用很小，iPad 续航影响可忽略。</p>
+  </section>
+
+  <!-- B · number-flow -->
+  <section>
+    <div class="sec-head"><h2>B · 关键指标数字滚动</h2><span class="lib-tag">number-flow</span></div>
+    <p class="sec-sub">字符级弹簧动画，数字逐位流转、不抖不跳——对应总览页关键指标卡。</p>
+    <div class="card">
+      <div class="metric-grid">
+        <div class="metric">
+          <div class="lab"><span class="dot"></span>电机温度</div>
+          <number-flow class="metric-val" id="nf-1" format="{}" locales="zh-CN">62.4</number-flow><span class="unit">℃</span>
+        </div>
+        <div class="metric">
+          <div class="lab"><span class="dot warn"></span>主轴负载</div>
+          <number-flow class="metric-val" id="nf-2">73</number-flow><span class="unit">%</span>
+        </div>
+        <div class="metric">
+          <div class="lab"><span class="dot"></span>今日产量</div>
+          <number-flow class="metric-val" id="nf-3">1284</number-flow><span class="unit">件</span>
+        </div>
+      </div>
+      <div class="demo-actions" style="margin-top:16px">
+        <button id="nf-rand">模拟一次数据刷新</button>
+        <button id="nf-auto" class="primary">暂停自动跳动</button>
+      </div>
+    </div>
+    <p class="note"><b>落点：</b>总览关键指标、趋势页当前值。原生 web component，约 6KB，与"等宽数字"风格天然契合。</p>
+  </section>
+
+  <!-- C · motion -->
+  <section>
+    <div class="sec-head"><h2>C · 卡片入场编排（滚动触发）</h2><span class="lib-tag">motion</span></div>
+    <p class="sec-sub">motion（Framer Motion 原生版）：spring 弹簧 + inView 滚动检测，设备卡依次浮入。滚出视口再滚回来可重播。</p>
+    <div class="dev-grid" id="dev-grid">
+      <div class="card dev-card" data-m><div class="name">A12 主传动 <span class="dot"></span></div><div class="sub">DB10 · 6 变量 · 62.4℃</div><div class="bar"><i style="width:72%"></i></div></div>
+      <div class="card dev-card" data-m><div class="name">B07 输送线 <span class="dot"></span></div><div class="sub">DB12 · 4 变量 · 41.8℃</div><div class="bar"><i style="width:55%"></i></div></div>
+      <div class="card dev-card" data-m><div class="name">C03 涂装 <span class="dot warn"></span></div><div class="sub">DB20 · 9 变量 · 报警 1</div><div class="bar"><i style="width:30%;background:var(--warn)"></i></div></div>
+      <div class="card dev-card" data-m><div class="name">D11 装配 <span class="dot"></span></div><div class="sub">DB15 · 5 变量 · 正常</div><div class="bar"><i style="width:84%"></i></div></div>
+    </div>
+    <p class="note"><b>落点：</b>总览仪表盘、设备列表、报警列表入场。<b>代价：</b>~12KB vanilla 可用，是本方案的主驱动库（toast / 抽屉也用它）。</p>
+  </section>
+
+  <!-- D · gsap -->
+  <section>
+    <div class="sec-head"><h2>D · 报警脉冲与时间线</h2><span class="lib-tag">gsap</span></div>
+    <p class="sec-sub">gsap timeline：报警点双层光环呼吸 + 行级错峰入场。与 motion 功能有重叠——<b>正式落版建议二选一为主</b>（gsap 强在时间线，motion 强在弹簧/手势）。</p>
+    <div class="card" id="alarm-card">
+      <div class="alarm-row" data-a><span class="pulse-dot"></span><div><div class="t">电机温度超限 · A12</div><div class="d">> 75℃ 持续 12s · 14:32:08</div></div></div>
+      <div class="alarm-row" data-a><span class="pulse-dot" style="background:var(--warn)"></span><div><div class="t">润滑压力偏低 · B07</div><div class="d">< 2.1bar 持续 30s · 14:28:51</div></div></div>
+      <div class="alarm-row" data-a><span class="pulse-dot" style="background:var(--ok)"></span><div><div class="t">急停复位 · C03</div><div class="d">已恢复 · 14:20:15</div></div></div>
+    </div>
+    <p class="note"><b>方案：</b>若选 motion 为主，gsap 可以不引（光环呼吸用 CSS 也能做）；若喜欢 gsap 时间线的编排力，可以 gsap 为主。二者不必都要。</p>
+  </section>
+
+  <!-- E · lenis -->
+  <section>
+    <div class="sec-head"><h2>E · 整页平滑滚动</h2><span class="lib-tag">lenis</span></div>
+    <p class="sec-sub">你现在滚动本页面，滚轮/触控板已经是 lenis 的平滑阻尼了（触屏 iOS 保留原生弹性）。左侧导航纹丝不动，与现版一致。</p>
+    <div class="card" style="height:64px;display:grid;place-items:center;color:var(--text3);font-size:13px">
+      ↑ 试试滚轮滚动整页，感受阻尼差异
+    </div>
+    <p class="note"><b>代价：</b>~4KB。<b>实话：</b>iPad/手机触屏滚动本来就有系统弹性，lenis 主要提升桌面滚轮/触控板质感，属"锦上添花"。</p>
+  </section>
+
+  <!-- F/G · spline & rive -->
+  <section>
+    <div class="sec-head"><h2>F · 3D 场景 与 交互式矢量动画</h2><span class="lib-tag">spline</span><span class="lib-tag">rive</span></div>
+    <p class="sec-sub">两项都需要<b>自制资产</b>：spline 要用 Spline 工具做 .splinecode 模型（数 MB），rive 要用 Rive 编辑器做 .riv 动画。下方为官方公共示例，仅演示集成形态。</p>
+    <div class="stage-grid">
+      <div class="card stage">
+        <spline-viewer url="https://prod.spline.design/UWoeqiir20o49Dah/scene.splinecode" loading-anim-type="none"></spline-viewer>
+        <p class="note" style="position:absolute;left:14px;bottom:10px;z-index:2">spline-viewer · 官方示例场景</p>
+      </div>
+      <div class="card stage" style="flex-direction:column">
+        <canvas id="rive-canvas" width="440" height="330"></canvas>
+        <button id="rive-bump" style="margin-top:10px">颠一下（触发 rive 状态机 bump）</button>
+        <p class="note">@rive-app/canvas · 官方 vehicles.riv</p>
+      </div>
+    </div>
+    <p class="note"><b>实话实说：</b>这两项对工业监控 App 实用价值有限，且资产文件大、离线 PWA 缓存压力大。建议作为<b>二期备选</b>——若确定要，推荐落点：空状态页的欢迎动画（rive，很小）、设备详情的品牌 3D 展示（spline，需你出模型）。</p>
+  </section>
+
+  <!-- H · sonner/vaul 等价 -->
+  <section>
+    <div class="sec-head"><h2>H · Toast 通知 与 底部抽屉</h2><span class="lib-tag">sonner/vaul 风格 · motion 实现</span></div>
+    <p class="sec-sub">sonner 和 vaul 是 <b>React 专属库</b>，本项目是无框架原生 JS，直接引入不现实。这里用 motion 实现<b>同视觉、同交互</b>（堆叠滑入 / 拖拽关闭抽屉），落版不增加 React。</p>
+    <div class="card">
+      <div class="demo-actions">
+        <button class="primary" id="t-ok">触发 toast：已保存</button>
+        <button id="t-err">触发 toast：报警触达</button>
+        <button id="s-open">打开设备切换抽屉（试试拖把手）</button>
+      </div>
+    </div>
+    <p class="note"><b>落点：</b>toast = 报警触达 / 保存确认 / 同步结果；抽屉 = 现版"切换设备"弹层升级为 vaul 式手势拖拽关闭。</p>
+  </section>
+
+  <!-- I · 落地说明 -->
+  <section>
+    <div class="sec-head"><h2>I · 落地可行性一览</h2><span class="lib-tag">实话实说</span></div>
+    <div class="card" style="overflow-x:auto">
+      <table>
+        <tr><th>库</th><th>可用性</th><th>建议落点</th><th>代价 / 注意</th></tr>
+        <tr><td class="mono">motion</td><td><span class="pill ok">原生 JS 可用</span></td><td>入场编排、页面切换、toast/抽屉驱动（主库）</td><td>~12KB；进 SW 预缓存保离线</td></tr>
+        <tr><td class="mono">number-flow</td><td><span class="pill ok">原生 JS 可用</span></td><td>关键指标 / 计数数字滚动</td><td>~6KB web component</td></tr>
+        <tr><td class="mono">paper-shaders</td><td><span class="pill ok">原生 JS 可用</span></td><td>品牌区 / 空状态背景纹理</td><td>0.0.x 需锁版本；建议低速低饱和</td></tr>
+        <tr><td class="mono">lenis</td><td><span class="pill ok">原生 JS 可用</span></td><td>桌面平滑滚动</td><td>~4KB；触屏收益有限</td></tr>
+        <tr><td class="mono">gsap</td><td><span class="pill ok">原生 JS 可用</span></td><td>报警脉冲 / 复杂时间线（与 motion 二选一）</td><td>功能重叠，建议主用 motion</td></tr>
+        <tr><td class="mono">sonner</td><td><span class="pill no">React 专属</span></td><td>→ 用 motion 实现 1:1 等价 toast</td><td>不引 React；视觉/交互同款</td></tr>
+        <tr><td class="mono">vaul</td><td><span class="pill no">React 专属</span></td><td>→ 用 pointer 手势实现 1:1 等价抽屉</td><td>不引 React；拖拽关闭同款</td></tr>
+        <tr><td class="mono">spline</td><td><span class="pill warn">需自制资产</span></td><td>二期：品牌 3D 展示（需你出模型）</td><td>场景数 MB，离线缓存压力大</td></tr>
+        <tr><td class="mono">rive</td><td><span class="pill warn">需自制资产</span></td><td>二期：空状态 / 状态图标动画（需 .riv）</td><td>官方示例仅演示；自制需 Rive 编辑器</td></tr>
+      </table>
+    </div>
+    <p class="note"><b>我的推荐第一梯队：</b>motion + number-flow + paper-shaders（低速）+ lenis（桌面）+ sonner/vaul 等价交互 —— 全部轻量、离线可缓存、与"无框架无构建"架构兼容。spline/rive 看你是否有制作资产的意愿再定。gsap 与 motion 二选一。</p>
+    <div class="spacer"></div>
+    <div class="card" style="border-color:var(--accent)">
+      <b>看完后告诉我：</b>① 哪些保留 / 哪些不要；② toast 和抽屉的等价实现是否接受；③ spline/rive 是否进二期。确定后我再动现版代码（老流程：测试全绿 → commit → push → 确认发布）。
+    </div>
+  </section>
+
+</div>
+
+<!-- H 区的 sheet 与 toast DOM -->
+<div class="sheet-mask" id="sheet-mask"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-grab" id="sheet-grab"></div>
+  <h3>切换设备</h3>
+  <div class="sheet-item"><span>A12 主传动</span><small>在线 · 62.4℃</small></div>
+  <div class="sheet-item"><span>B07 输送线</span><small>在线 · 41.8℃</small></div>
+  <div class="sheet-item"><span>C03 涂装</span><small>报警 · 演示</small></div>
+</div>
+<div class="toast-zone" id="toast-zone"></div>
+
+<!-- gsap / motion / lenis 官方 UMD 经典脚本（同步执行，供 module 使用） -->
+<script src="https://unpkg.com/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://unpkg.com/motion@11.15.0/dist/motion.js"></script>
+<script src="https://unpkg.com/lenis@1.3.30/dist/lenis.min.js"></script>
+<!-- spline / rive 官方 runtime -->
+<script type="module" src="https://unpkg.com/@splinetool/viewer@2.0.75/build/spline-viewer.js"></script>
+<script src="https://unpkg.com/@rive-app/canvas@2.44.1/rive.js"></script>
+
+<script type="module">
+/* 每个演示独立初始化，单个 CDN 失败不影响其余 */
+const safe = (name, fn) => { try { fn(); } catch (e) { console.warn(`[${name}]`, e); } };
+/* CDN 三源兜底：本机网络对 jsdelivr/unpkg 间歇抖动，逐个尝试 */
+const importAny = async (...urls) => {
+  let err;
+  for (const u of urls) { try { return await import(u); } catch (e) { err = e; } }
+  throw err;
+};
+const $$ = s => document.querySelectorAll(s);
+
+/* ---------- E · lenis 平滑滚动 ---------- */
+safe('lenis', () => {
+  if (!window.Lenis) throw new Error('lenis UMD 未加载');
+  const lenis = new window.Lenis({ lerp: 0.12 });
+  const raf = t => { lenis.raf(t); requestAnimationFrame(raf); };
+  requestAnimationFrame(raf);
+});
+
+/* ---------- C · motion 入场编排 ---------- */
+safe('motion', () => {
+  if (!window.Motion) throw new Error('motion UMD 未加载');
+  const { animate, inView, stagger } = window.Motion;
+  inView('#dev-grid .dev-card', el => {
+    animate(el, { opacity: [0, 1], transform: ['translateY(18px) scale(.97)', 'translateY(0) scale(1)'] },
+      { type: 'spring', stiffness: 260, damping: 24, delay: stagger(0.08) });
+  }, { margin: '-10% 0px' });
+});
+
+/* ---------- B · number-flow ---------- */
+const nfState = { vals: [62.4, 73, 1284], timer: null, auto: true };
+safe('number-flow', async () => {
+  await importAny('https://cdn.jsdelivr.net/npm/number-flow@0.5.5/+esm', 'https://unpkg.com/number-flow@0.5.5/+esm', 'https://esm.sh/number-flow@0.5.5');
+  const els = ['#nf-1', '#nf-2', '#nf-3'].map(s => document.querySelector(s));
+  const rand = () => { els.forEach((el, i) => { nfState.vals[i] = i === 0 ? +(58 + Math.random() * 22).toFixed(1) : i === 1 ? Math.round(55 + Math.random() * 35) : nfState.vals[2] + Math.round(Math.random() * 3); el.value = nfState.vals[i]; }); };
+  nfState.timer = setInterval(rand, 2200);
+  document.getElementById('nf-rand').onclick = rand;
+  const autoBtn = document.getElementById('nf-auto');
+  autoBtn.onclick = () => { nfState.auto = !nfState.auto; clearInterval(nfState.timer); if (nfState.auto) nfState.timer = setInterval(rand, 2200); autoBtn.textContent = nfState.auto ? '暂停自动跳动' : '恢复自动跳动'; };
+});
+
+/* ---------- D · gsap 报警脉冲 ---------- */
+safe('gsap', () => {
+  if (!window.gsap) throw new Error('gsap CDN 未加载');
+  $$('.alarm-row .pulse-dot').forEach(dot => {
+    const c = getComputedStyle(dot).backgroundColor;
+    gsap.to(dot, { boxShadow: `0 0 0 9px ${c.replace('rgb', 'rgba').replace(')', ', 0.22)')}`, duration: 1.2, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+  });
+  gsap.from('#alarm-card [data-a]', { opacity: 0, x: -14, duration: .5, stagger: .12, ease: 'power2.out', delay: .2 });
+});
+
+/* ---------- A · paper-shaders（0.0.84：宿主元素 + uniforms 对象 + speed） ---------- */
+safe('paper-shaders', async () => {
+  const { ShaderMount, meshGradientFragmentShader } = await importAny('https://unpkg.com/@paper-design/shaders@0.0.84/dist/index.js', 'https://cdn.jsdelivr.net/npm/@paper-design/shaders@0.0.84/dist/index.js', 'https://esm.sh/@paper-design/shaders@0.0.84');
+  const host = document.getElementById('shader-host');
+  window.__shaderMount = new ShaderMount(host, meshGradientFragmentShader, {
+    u_colors: ['#0074c5', '#f9fcfe', '#e3f0fa', '#00274f'],
+    u_colorsCount: 4,
+    u_distortion: 0.35, u_swirl: 0.25, u_grainMixer: 0, u_grainOverlay: 0.12,
+  }, undefined, 0.14);
+});
+
+/* ---------- G · rive ---------- */
+safe('rive', () => {
+  if (!window.rive) throw new Error('rive CDN 未加载');
+  const r = new rive.Rive({
+    src: 'https://cdn.rive.app/animations/vehicles.riv',
+    canvas: document.getElementById('rive-canvas'),
+    autoplay: true, autoBind: true, stateMachines: 'bumpy',
+    onLoad: () => r.resizeDrawingSurfaceToCanvas(),
+  });
+  document.getElementById('rive-bump').onclick = () => {
+    const input = r.stateMachineInputs('bumpy')?.find(i => i.name === 'bump');
+    input?.fire();
+  };
+});
+
+/* ---------- H · sonner/vaul 等价（motion 驱动） ---------- */
+safe('toast-sheet', () => {
+  if (!window.Motion) throw new Error('motion UMD 未加载');
+  const { animate } = window.Motion;
+  const zone = document.getElementById('toast-zone');
+  function toast(kind, text) {
+    const t = document.createElement('div');
+    t.className = `toast ${kind}`; t.textContent = text;
+    zone.appendChild(t);
+    animate(t, { opacity: [0, 1], transform: ['translateY(14px)', 'translateY(0)'] }, { type: 'spring', stiffness: 380, damping: 28 });
+    const kill = () => animate(t, { opacity: 0, transform: 'translateY(10px)' }, { duration: .22 }).finished.then(() => t.remove());
+    t.onclick = kill; setTimeout(kill, 3600);
+  }
+  document.getElementById('t-ok').onclick = () => toast('ok', '设置已保存，正在重连…');
+  document.getElementById('t-err').onclick = () => toast('err', 'A12 电机温度超限 76.2℃');
+
+  /* vaul 式抽屉：把手/内容可拖拽下滑关闭 */
+  const sheet = document.getElementById('sheet'), mask = document.getElementById('sheet-mask');
+  let open = false, startY = 0, curY = 0, dragging = false;
+  const setY = y => sheet.style.transform = `translate(-50%, ${y}px)`;
+  async function setOpen(v) {
+    open = v; mask.classList.toggle('open', v);
+    animate(sheet, { transform: `translate(-50%, ${v ? 0 : sheet.offsetHeight + 40}px)` }, { type: 'spring', stiffness: 320, damping: 32 });
+  }
+  document.getElementById('s-open').onclick = () => setOpen(true);
+  mask.onclick = () => setOpen(false);
+  const grab = document.getElementById('sheet-grab');
+  grab.addEventListener('pointerdown', e => { dragging = true; startY = e.clientY; curY = 0; grab.setPointerCapture(e.pointerId); sheet.style.transition = 'none'; });
+  grab.addEventListener('pointermove', e => { if (!dragging) return; curY = Math.max(0, e.clientY - startY); setY(curY); });
+  grab.addEventListener('pointerup', async () => { dragging = false; if (curY > 90) { sheet.style.transition = ''; await animate(sheet, { transform: `translate(-50%, ${sheet.offsetHeight + 40}px)` }, { duration: .22 }).finished; setOpen(false); } else { sheet.style.transition = ''; setOpen(true); } });
+});
+</script>
+</body>
+</html>
