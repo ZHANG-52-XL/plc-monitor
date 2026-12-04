@@ -1,9 +1,9 @@
 /* plc功能监控 — Service Worker：缓存应用外壳，保证离线可打开 */
-const CACHE = 'plc-monitor-v9';
+const CACHE = 'plc-monitor-v10';
 const SHELL = [
   '/', '/index.html', '/css/style.css', '/js/app.js', '/js/lib.js',
-  '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
-  '/icons/icon-192-maskable.png', '/icons/icon-512-maskable.png',
+  '/manifest.webmanifest', '/icons/icon-192.png?v=9', '/icons/icon-512.png?v=9',
+  '/icons/icon-192-maskable.png?v=9', '/icons/icon-512-maskable.png?v=9',
 ];
 
 self.addEventListener('install', e => {

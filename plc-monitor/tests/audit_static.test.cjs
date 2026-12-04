@@ -61,7 +61,7 @@ test('审计: sw.js SHELL 清单中的文件在磁盘上存在', () => {
   assert.ok(files.includes('/index.html') && files.includes('/js/app.js') && files.includes('/js/lib.js'),
     'SHELL 必须包含外壳三件套');
   for (const f of files) {
-    const rel = f === '/' ? 'index.html' : f.replace(/^\//, '');
+    const rel = f === '/' ? 'index.html' : f.replace(/^\//, '').split('?')[0];
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `SHELL 引用的文件不存在: ${f}`);
   }
 });
@@ -70,7 +70,7 @@ test('审计: sw.js SHELL 清单中的文件在磁盘上存在', () => {
 test('审计: manifest 声明的图标文件在磁盘上存在', () => {
   assert.ok(manifest.icons.length >= 3, '应至少含 192/512 any + maskable 图标');
   for (const icon of manifest.icons) {
-    const rel = icon.src.replace(/^\//, '');
+    const rel = icon.src.split('?')[0].replace(/^\//, '');
     assert.ok(fs.existsSync(path.join(ROOT, rel)), `manifest 图标不存在: ${icon.src}`);
     assert.ok(icon.purpose, `图标缺 purpose 声明: ${icon.src}`);
   }
