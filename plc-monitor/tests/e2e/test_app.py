@@ -664,6 +664,14 @@ def t14_ipad_and_phone_viewports(browser):
         return { pos: s.position, top: s.top, bottom: s.bottom, width: s.width }; }""")
     check("iPad 横屏：rail 竖线直达屏幕最底端(fixed 上下贴边)",
           line['pos'] == 'fixed' and line['top'] == '0px' and line['bottom'] == '0px', str(line))
+    # 滚动右侧内容时左侧导航纹丝不动（guide 页内容较长，可产生滚动）
+    page.click('[data-tab="guide"]')
+    page.evaluate("window.scrollTo(0, 600)")
+    page.wait_for_timeout(200)
+    rail_y = page.locator('.siderail').bounding_box()['y']
+    check("iPad 横屏：滚动内容时导航纹丝不动", abs(rail_y) <= 1,
+          f"rail y={rail_y}（≤1px 亚像素容差）")
+    page.evaluate("window.scrollTo(0, 0)")
     ctx.close()
     # 手机竖屏 390×844（窄屏断点：shell 限宽 704px 居中，手机宽 < 704 → 容器即屏宽）
     ctx = browser.new_context(viewport={"width": 390, "height": 844})

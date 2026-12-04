@@ -61,6 +61,11 @@ body {
 .siderail {
   width: var(--rail-w); flex: none;
   position: sticky; top: 0;
+  /* 静态全高（svh/vh 均为固定值，不随 iOS 工具栏显隐跳）：滚动内容时
+     sticky 有充足滑动空间 → 导航纹丝不动；「设置」已独立 fixed 钉底，
+     当年全高方案的沉底跳动问题不复存在 */
+  height: 100vh;
+  height: 100svh;
   display: flex; flex-direction: column; gap: 6px;
   padding: 14px 10px calc(14px + env(safe-area-inset-bottom, 0px));
   z-index: 20;
