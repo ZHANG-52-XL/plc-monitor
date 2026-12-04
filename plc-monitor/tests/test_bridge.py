@@ -8,7 +8,8 @@
   4) 7×24 监控：客户端断开后仍判定报警并落盘，重连后同步报警历史；
   5) 刷新档位切换生效（PRD A3）；
   6) 访问口令：WS 无/错误口令被拒 401、正确口令放行、auth-check 三态；
-  7) 访问口令解析：--password 参数优先、password.txt 首行读取。
+  7) 访问口令解析：--password 参数优先、password.txt 首行读取；
+  8) S7 长连接会话：连接复用、失败断开、连续失败阈值重建、换址重建。
 
 运行：python tests/test_bridge.py
 """
@@ -94,6 +95,64 @@ def test_s7_decode():
     check("Word 无符号解码 = 65100", vals["计数"] == 65100, str(vals["计数"]))
     check("DInt 有符号解码 = -987654", vals["累计"] == -987654, str(vals["累计"]))
     check("Real 浮点解码 = 36.75", abs(vals["温度"] - 36.75) < 1e-6, str(vals["温度"]))
+
+
+# ================================================================ 8) S7 长连接会话
+def test_s7_session():
+    print("\n[8] S7 长连接会话（连接复用/失败断开/连续失败重建/换址重建）")
+    import bridge
+    calls = {"connect": 0, "disconnect": 0, "destroy": 0, "reads": 0}
+    state = {"fail_next": 0}   # >0 时接下来 N 次 db_read 失败
+
+    class FlakyClient:
+        def connect(self, *a):
+            calls["connect"] += 1
+        def disconnect(self):
+            calls["disconnect"] += 1
+        def destroy(self):
+            calls["destroy"] += 1
+        def db_read(self, db, off, size):
+            calls["reads"] += 1
+            if state["fail_next"] > 0:
+                state["fail_next"] -= 1
+                raise RuntimeError("模拟读失败")
+            return bytes([1])
+
+    bridge.snap7 = types.SimpleNamespace(client=types.SimpleNamespace(Client=FlakyClient))
+    K = ("1.2.3.4", 0, 1, 102)
+    VARS = [{"name": "b", "type": "Bool", "db": 1, "offset": 0, "bit": 0}]
+
+    s = bridge.S7Session()
+    v1 = s.read(K, VARS)
+    v2 = s.read(K, VARS)
+    check("连接复用：两次成功读取只 connect 一次", calls["connect"] == 1, str(calls))
+    check("复用读值正确", v1["b"] == 1 and v2["b"] == 1)
+
+    # 连续 5 次失败：前 4 次仅断开，第 5 次销毁重建（重置原生库状态）
+    state["fail_next"] = 5
+    errs = 0
+    for _ in range(5):
+        try:
+            s.read(K, VARS)
+        except RuntimeError:
+            errs += 1
+    check("连续失败逐次抛出", errs == 5, f"errs={errs}")
+    check("失败后断开会话（disconnect 被调用）", calls["disconnect"] >= 5, str(calls))
+    check("达到阈值后销毁重建（destroy=1）", calls["destroy"] == 1, str(calls))
+
+    # 重建后下一轮读取：新 connect，读值恢复
+    v3 = s.read(K, VARS)
+    check("重建后自动重连成功", v3["b"] == 1 and calls["connect"] == 2, str(calls))
+
+    # 换址（key 变化）→ 旧客户端销毁、新连接建立
+    s.read(("5.6.7.8", 0, 1, 102), VARS)
+    check("换址后旧连接销毁+新连接建立", calls["destroy"] == 2 and calls["connect"] == 3, str(calls))
+
+    # 清理：close 幂等
+    s.close()
+    n = calls["destroy"]
+    s.close()
+    check("close 幂等（重复调用不重复销毁）", calls["destroy"] == n)
 
 
 # ================================================================ 2) demo WS 协议
@@ -427,6 +486,7 @@ def test_password_resolve():
 def main():
     test_s7_decode()
     test_store_eval_alarms()
+    test_s7_session()
     test_ws_demo()
     test_always_on_alarm()
     test_interval_switch()

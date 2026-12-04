@@ -29,12 +29,16 @@ plc功能监控 — 桥接服务（单文件）
 """
 import argparse
 import asyncio
+import concurrent.futures
 import json
+import logging
 import math
 import random
 import socket
+import sys
 import time
 import uuid
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
@@ -51,6 +55,39 @@ DEMO = False
 ALARM_CAP = 2000        # 报警历史上限（滚动丢弃最旧）
 SYNC_ALARM_COUNT = 500  # 新客户端接入时同步的最近报警条数
 
+LOG = logging.getLogger("bridge")
+
+
+class _NoConnResetFilter(logging.Filter):
+    """ConnectionResetError（客户端强断）是局域网常态，不落盘不刷屏。"""
+    def filter(self, record):
+        exc = record.exc_info[1] if record.exc_info else None
+        return not isinstance(exc, ConnectionResetError)
+
+
+def setup_logging(data_dir: Path):
+    """桥接全程写 data 目录下 bridge.log（滚动 512KB×2）：
+    控制台窗口被误关/进程崩溃后，崩溃前的错误现场仍可追溯。"""
+    file_h = RotatingFileHandler(data_dir / "bridge.log",
+                                 maxBytes=512 * 1024, backupCount=2, encoding="utf-8")
+    file_h.addFilter(_NoConnResetFilter())
+    file_h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    console_h = logging.StreamHandler(sys.stdout)
+    console_h.setFormatter(logging.Formatter("%(message)s"))
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.addHandler(file_h)
+    root.addHandler(console_h)
+
+
+def _loop_exception_handler(loop, context):
+    """asyncio 异常兜底：客户端强断（ConnectionResetError）静默；其余异常落盘。"""
+    exc = context.get("exception")
+    if isinstance(exc, ConnectionResetError):
+        return
+    LOG.error("asyncio 事件循环异常: %s", context.get("message"),
+              exc_info=exc if exc is not None else None)
+
 
 def local_ip():
     """获取本机局域网 IP，用于启动提示。"""
@@ -65,41 +102,100 @@ def local_ip():
 
 
 # ---------------------------------------------------------------- S7 读取
+def _decode_values(client, variables):
+    """用已连接的 snap7 客户端逐个读变量，返回 {name: value}。任一变量失败都会抛异常。"""
+    values = {}
+    for v in variables:
+        vtype = v.get("type", "Real")
+        db = int(v.get("db", 1))
+        off = int(v.get("offset", 0))
+        if vtype == "Bool":
+            data = client.db_read(db, off, 1)
+            bit = int(v.get("bit", 0))
+            values[v["name"]] = 1 if (data[0] >> bit) & 1 else 0
+        elif vtype == "Int":
+            data = client.db_read(db, off, 2)
+            values[v["name"]] = s7util.get_int(bytearray(data), 0)
+        elif vtype == "Word":
+            data = client.db_read(db, off, 2)
+            values[v["name"]] = s7util.get_word(bytearray(data), 0)
+        elif vtype == "DInt":
+            data = client.db_read(db, off, 4)
+            values[v["name"]] = s7util.get_dint(bytearray(data), 0)
+        elif vtype == "Real":
+            data = client.db_read(db, off, 4)
+            values[v["name"]] = round(s7util.get_real(bytearray(data), 0), 3)
+        else:
+            values[v["name"]] = None
+    return values
+
+
 def read_variables(ip, rack, slot, port, variables):
-    """逐个读取变量，返回 {name: value}。任一变量失败都会抛异常。"""
+    """一次性读取（兼容接口，测试用）：新建客户端→读→销毁。
+    生产轮询路径请用 S7Session（长连接），避免高频建拆原生客户端。"""
     client = snap7.client.Client()
     try:
         client.connect(ip, rack, slot, port)
-        values = {}
-        for v in variables:
-            vtype = v.get("type", "Real")
-            db = int(v.get("db", 1))
-            off = int(v.get("offset", 0))
-            if vtype == "Bool":
-                data = client.db_read(db, off, 1)
-                bit = int(v.get("bit", 0))
-                values[v["name"]] = 1 if (data[0] >> bit) & 1 else 0
-            elif vtype == "Int":
-                data = client.db_read(db, off, 2)
-                values[v["name"]] = s7util.get_int(bytearray(data), 0)
-            elif vtype == "Word":
-                data = client.db_read(db, off, 2)
-                values[v["name"]] = s7util.get_word(bytearray(data), 0)
-            elif vtype == "DInt":
-                data = client.db_read(db, off, 4)
-                values[v["name"]] = s7util.get_dint(bytearray(data), 0)
-            elif vtype == "Real":
-                data = client.db_read(db, off, 4)
-                values[v["name"]] = round(s7util.get_real(bytearray(data), 0), 3)
-            else:
-                values[v["name"]] = None
-        return values
+        return _decode_values(client, variables)
     finally:
         try:
             client.disconnect()
             client.destroy()
         except Exception:
             pass
+
+
+class S7Session:
+    """设备长连接会话：复用 TCP 连接 + 连续失败达阈值后重建原生客户端。
+
+    背景：旧实现每个轮询周期新建/销毁 snap7 原生客户端（每设备每分钟约 30 次
+    TCP 建连+拆连），是 python-snap7 原生崩溃（无 traceback 闪退）的高危模式；
+    长连接既消除该风险，也大幅减少对 S7-1200 连接资源的占用。"""
+    MAX_FAILS_BEFORE_REBUILD = 5
+
+    def __init__(self):
+        self.client = None
+        self.key = None      # (ip, rack, slot, port)
+        self.fails = 0
+
+    def close(self):
+        """释放原生客户端（幂等）。"""
+        if self.client is not None:
+            try:
+                self.client.disconnect()
+            except Exception:
+                pass
+            try:
+                self.client.destroy()
+            except Exception:
+                pass
+            self.client = None
+
+    def read(self, key, variables):
+        """读取一轮变量。失败时断开会话并计数；连续失败达阈值则销毁重建
+        （重置原生库状态，防劣化），下个周期自动重连。"""
+        if self.key != key:
+            self.close()
+            self.key = key
+        try:
+            if self.client is None:
+                ip, rack, slot, port = key
+                self.client = snap7.client.Client()
+                self.client.connect(ip, rack, slot, port)
+            values = _decode_values(self.client, variables)
+            self.fails = 0
+            return values
+        except Exception:
+            self.fails += 1
+            if self.client is not None:
+                try:
+                    self.client.disconnect()
+                except Exception:
+                    pass
+                if self.fails >= self.MAX_FAILS_BEFORE_REBUILD:
+                    self.close()
+                    self.fails = 0
+            raise
 
 
 # ---------------------------------------------------------------- 模拟模式
@@ -154,12 +250,12 @@ class Store:
                 arr = json.loads(self.devices_file.read_text(encoding="utf-8"))
                 self.devices = {d["id"]: d for d in arr if d.get("id")}
             except Exception as e:
-                print(f"[警告] devices.json 读取失败（已忽略）: {e}")
+                LOG.warning("devices.json 读取失败（已忽略）: %s", e)
         if self.alarms_file.exists():
             try:
                 self.alarms = json.loads(self.alarms_file.read_text(encoding="utf-8"))
             except Exception as e:
-                print(f"[警告] alarms.json 读取失败（已忽略）: {e}")
+                LOG.warning("alarms.json 读取失败（已忽略）: %s", e)
 
     def save_devices(self):
         _atomic_write(self.devices_file, list(self.devices.values()))
@@ -204,6 +300,17 @@ class Monitor:
         self.tasks = {}             # device_id -> asyncio.Task
         self.prev_alarm = {}        # (device_id, varName) -> 0/1
         self.last_err = {}          # device_id -> 上次打印过的错误（避免刷屏）
+        self.sessions = {}          # device_id -> S7Session（真实模式长连接）
+        self.pools = {}             # device_id -> 单线程执行器（snap7 阻塞调用移出事件循环）
+
+    def _executor(self, dev_id):
+        """每设备一个单线程执行器：会话被固定在同一线程使用，且不会并发。"""
+        ex = self.pools.get(dev_id)
+        if ex is None:
+            ex = concurrent.futures.ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix=f"s7-{str(dev_id)[:6]}")
+            self.pools[dev_id] = ex
+        return ex
 
     def restore_alarm_state(self):
         """重启后从落盘的活动报警恢复报警位状态：报警位仍为 1 时不重复记录。"""
@@ -216,7 +323,7 @@ class Monitor:
         for dev_id in list(self.store.devices):
             self.ensure_task(dev_id)
         if self.store.devices:
-            print(f"[监控] 恢复 {len(self.store.devices)} 台设备的 7×24 监控")
+            LOG.info("[监控] 恢复 %d 台设备的 7×24 监控", len(self.store.devices))
 
     def ensure_task(self, dev_id):
         if dev_id not in self.tasks or self.tasks[dev_id].done():
@@ -226,6 +333,12 @@ class Monitor:
         t = self.tasks.pop(dev_id, None)
         if t:
             t.cancel()
+        sess = self.sessions.pop(dev_id, None)
+        if sess:
+            sess.close()
+        ex = self.pools.pop(dev_id, None)
+        if ex:
+            ex.shutdown(wait=False)
 
     async def broadcast(self, payload):
         dead = []
@@ -267,6 +380,7 @@ class Monitor:
         return events
 
     async def _monitor(self, dev_id):
+        loop = asyncio.get_running_loop()
         while dev_id in self.store.devices:
             cfg = self.store.devices[dev_id]
             interval = max(1.0, float(cfg.get("pollInterval") or 2))
@@ -274,20 +388,26 @@ class Monitor:
                 if DEMO:
                     values = demo_values(cfg)
                 else:
-                    values = read_variables(cfg["ip"], int(cfg.get("rack", 0)),
-                                            int(cfg.get("slot", 1)),
-                                            int(cfg.get("port", 102)),
-                                            cfg.get("variables", []))
+                    key = (cfg["ip"], int(cfg.get("rack", 0)),
+                           int(cfg.get("slot", 1)), int(cfg.get("port", 102)))
+                    sess = self.sessions.setdefault(dev_id, S7Session())
+                    # snap7 为阻塞原生调用（PLC 不可达时 connect 可能秒级超时），
+                    # 移入独立线程执行：事件循环不被拖住，WS 心跳与页面始终流畅
+                    values = await loop.run_in_executor(
+                        self._executor(dev_id), sess.read, key,
+                        cfg.get("variables", []))
                 ts = int(time.time() * 1000)
                 await self.broadcast({"type": "data", "deviceId": dev_id,
                                       "ts": ts, "values": values})
                 for rec in self.eval_alarms(cfg, values, ts):
                     await self.broadcast({"type": "alarm", "record": rec})
                 self.last_err.pop(dev_id, None)
+            except asyncio.CancelledError:
+                raise
             except Exception as e:
                 if self.last_err.get(dev_id) != str(e):
                     self.last_err[dev_id] = str(e)
-                    print(f"[警告] 设备 {cfg.get('name', dev_id)} 读取失败: {e}")
+                    LOG.warning("设备 %s 读取失败: %s", cfg.get("name", dev_id), e)
                 await self.broadcast({"type": "error", "deviceId": dev_id,
                                       "message": f"PLC 读取失败：{e}"})
             await asyncio.sleep(interval)
@@ -305,7 +425,7 @@ def resolve_password(cli_value, bridge_dir: Path):
         lines = f.read_text(encoding="utf-8-sig").splitlines()
         return lines[0].strip() if lines else ""
     except Exception as e:
-        print(f"[警告] password.txt 读取失败（本次启动未启用口令）: {e}")
+        LOG.warning("password.txt 读取失败（本次启动未启用口令）: %s", e)
         return ""
 
 
@@ -325,19 +445,19 @@ async def auth_check_handler(request):
         return web.json_response({"ok": True, "authRequired": False})
     if request.query.get("token", "") == pwd:
         return web.json_response({"ok": True, "authRequired": True})
-    print(f"[安全] 口令校验失败（auth-check，来源 {request.remote or '?'})")
+    LOG.warning("[安全] 口令校验失败（auth-check，来源 %s）", request.remote or "?")
     return web.json_response({"ok": False}, status=401)
 
 
 async def ws_handler(request):
     if not token_ok(request):
-        print(f"[安全] 口令校验失败，已拒绝 WebSocket 连接（来源 {request.remote or '?'})")
+        LOG.warning("[安全] 口令校验失败，已拒绝 WebSocket 连接（来源 %s）", request.remote or "?")
         return web.json_response({"ok": False, "error": "invalid token"}, status=401)
     ws = web.WebSocketResponse(heartbeat=25)
     await ws.prepare(request)
     monitor: Monitor = request.app["monitor"]
     monitor.clients.add(ws)
-    print("[连接] 新的客户端接入")
+    LOG.info("[连接] 新的客户端接入")
     try:
         # 连接建立即同步报警历史（与是否已注册设备无关，保证新手机也能拿到全部历史）
         await ws.send_json({"type": "alarms",
@@ -366,8 +486,8 @@ async def ws_handler(request):
                         dev.setdefault("pollInterval", 2)
                         monitor.store.register(dev)
                         monitor.ensure_task(dev["id"])
-                        print(f"[配置] 设备 {dev.get('name', '?')} 已注册"
-                              f"（{len(dev['variables'])} 个变量，7×24 监控中）")
+                        LOG.info("[配置] 设备 %s 已注册（%d 个变量，7×24 监控中）",
+                                 dev.get("name", "?"), len(dev["variables"]))
                         await ws.send_json({"type": "ack", "deviceId": dev["id"]})
                     else:
                         await ws.send_json({"type": "ack", "deviceId": ""})
@@ -376,12 +496,12 @@ async def ws_handler(request):
                     if dev_id in monitor.store.devices:
                         monitor.store.unregister(dev_id)
                         monitor.stop_task(dev_id)
-                        print(f"[配置] 设备 {dev_id} 已停止监控")
+                        LOG.info("[配置] 设备 %s 已停止监控", dev_id)
             elif msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE, WSMsgType.CLOSING):
                 break
     finally:
         monitor.clients.discard(ws)
-        print("[断开] 客户端离开")
+        LOG.info("[断开] 客户端离开")
     return ws
 
 
@@ -400,12 +520,13 @@ def main():
     DEMO = args.demo
 
     if not DEMO and not HAS_S7:
-        print("[错误] 未安装 python-snap7，无法连接真实 PLC。")
-        print("       执行: pip install python-snap7  或先用 --demo 模式调试。")
+        LOG.error("未安装 python-snap7，无法连接真实 PLC。")
+        LOG.error("       执行: pip install python-snap7  或先用 --demo 模式调试。")
         raise SystemExit(1)
 
     data_dir = (Path(args.data_dir) if args.data_dir
                 else FRONTEND_DIR / "bridge" / ("data-demo" if DEMO else "data"))
+    setup_logging(data_dir)
     store = Store(data_dir)
     monitor = Monitor(store)
     password = resolve_password(args.password, Path(__file__).resolve().parent)
@@ -415,6 +536,7 @@ def main():
     app["password"] = password
 
     async def on_start(app_):
+        asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
         await monitor.start_all()
 
     app.on_startup.append(on_start)
@@ -424,15 +546,35 @@ def main():
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
     ip = local_ip()
-    print("=" * 52)
-    print("  plc功能监控 — 桥接服务已启动" + ("（模拟模式）" if DEMO else ""))
-    print(f"  数据目录: {data_dir}")
-    print(f"  手机浏览器打开:  http://{ip}:{args.port}")
-    print(f"  访问口令: {'已启用（连接需携带口令）' if password else '未启用（局域网内任何人可查看数据）'}")
-    print(f"  按 Ctrl+C 停止")
-    print("=" * 52)
-    web.run_app(app, host=args.host, port=args.port, print=None)
+    LOG.info("=" * 52)
+    LOG.info("  plc功能监控 — 桥接服务已启动" + ("（模拟模式）" if DEMO else ""))
+    LOG.info("  数据目录: %s", data_dir)
+    LOG.info("  手机浏览器打开:  http://%s:%s", ip, args.port)
+    LOG.info("  访问口令: %s", "已启用（连接需携带口令）" if password else "未启用（局域网内任何人可查看数据）")
+    LOG.info("  日志文件: %s（崩溃后可从此追溯现场）", data_dir / "bridge.log")
+    LOG.info("  按 Ctrl+C 停止")
+    LOG.info("=" * 52)
+    try:
+        web.run_app(app, host=args.host, port=args.port, print=None)
+    except BaseException as e:
+        # EADDRINUSE：Windows WSAEADDRINUSE=10048（注意：异常对象的 winerror 为 None，
+        # 端口号在 errno 里）；POSIX: EADDRINUSE=48/98, EADDRNOTAVAIL=99
+        if isinstance(e, OSError) and getattr(e, "errno", None) in (48, 98, 99, 10048):
+            LOG.error("端口 %s 已被占用——可能已有一个桥接在运行（或被其他程序占用）。", args.port)
+            LOG.error("       处理：先关闭已在运行的桥接窗口；或用 --port 换端口启动。")
+            for ex in monitor.pools.values():
+                ex.shutdown(wait=False, cancel_futures=True)   # 加速退出（不等卡住的 PLC 连接）
+            raise SystemExit(3)
+        raise
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except SystemExit:
+        raise
+    except BaseException:
+        LOG.exception("桥接进程异常退出（详见上方堆栈）")
+        raise
