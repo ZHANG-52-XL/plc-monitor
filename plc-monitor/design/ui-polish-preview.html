@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI 打磨预览 · plc-monitor（原版未动）</title>
+<style>
+/* 预览稿复用产品现有令牌（读自 css/style.css 的 WorkBuddy 主题） */
+:root {
+  --bg: #f9fcfe; --card: #FFFFFF; --inset: #f2f7fb;
+  --accent: #0074c5; --accent-bg: #e6f4ff;
+  --text: #00274f;
+  /* BEFORE 用现值，AFTER 用提案值——通过作用域类区分 */
+  --text2-cur: #52708c; --text3-cur: #8aa3b8;
+  --text2-new: #4a6680; --text3-new: #5e7f9c;
+  --green: #34C759; --green-bg: #E8F7EE;
+  --red: #FF3B30; --red-bg: #FCEBEB;
+  --amber: #FF9500; --amber-bg: #FAEEDA;
+  --gray-bg: #f2f7fb; --sep: rgba(0, 39, 79, 0.08);
+  --border: #e3e7e9; --border-soft: #e5f2fb;
+  --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  --r-lg: 12px; --r-md: 10px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+  padding: 28px 20px 80px;
+}
+.wrap { max-width: 1120px; margin: 0 auto; }
+.head-note { background: var(--accent-bg); border: 1px solid var(--border-soft); border-radius: 12px; padding: 14px 18px; margin-bottom: 8px; font-size: 14px; color: var(--text); }
+.head-note b { color: var(--accent); }
+.head-note p { color: var(--text2-cur); font-size: 13px; margin-top: 4px; }
+h1 { font-size: 24px; margin: 18px 0 4px; letter-spacing: -.3px; }
+.sub { color: var(--text2-cur); font-size: 13.5px; margin-bottom: 6px; }
+.item { margin: 34px 0 10px; display: flex; align-items: baseline; gap: 10px; }
+.item .no { font-family: var(--mono); font-weight: 700; color: var(--accent); font-size: 15px; }
+.item h2 { font-size: 18px; letter-spacing: -.2px; }
+.item .why { font-size: 12.5px; color: var(--text2-cur); }
+.pair { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; }
+.demo { flex: 1 1 340px; max-width: 480px; min-width: 300px; }
+.demo-tag { font-size: 12px; font-weight: 700; letter-spacing: 1px; margin-bottom: 8px; }
+.demo-before .demo-tag { color: var(--text2-cur); }
+.demo-after .demo-tag { color: var(--accent); }
+.demo-body { background: var(--inset); border: 1px solid var(--border-soft); border-radius: 14px; padding: 14px; }
+.note { font-size: 12.5px; color: var(--text2-cur); margin-top: 10px; line-height: 1.7; max-width: 720px; }
+.note code { font-family: var(--mono); font-size: 11.5px; background: var(--inset); border: 1px solid var(--border-soft); border-radius: 5px; padding: 1px 5px; color: var(--text); }
+
+/* ===== 产品组件复刻（BEFORE = 现行值 / AFTER = 提案值） ===== */
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; margin-bottom: 12px; }
+/* 状态卡 */
+.status-card { position: relative; }
+.status-card::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--text3-cur); }
+.status-card.st-online::before { background: var(--green); }
+.status-card.st-warn::before { background: var(--amber); }
+.status-row { display: flex; align-items: center; gap: 9px; }
+.status-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.status-dot.online { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
+.status-dot.connecting { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.status-dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.status-text { font-size: 17px; font-weight: 600; }
+.status-meta { font-size: 13px; color: var(--text2-cur); margin-left: auto; font-family: var(--mono); }
+.status-sub { font-size: 13px; color: var(--text2-cur); margin-top: 7px; word-break: break-all; }
+.status-sub b { color: var(--text); font-weight: 600; }
+/* AFTER：状态卡主角化 */
+.after .status-card::before { width: 3px; top: 16px; bottom: 16px; }
+.after .status-text { font-size: 22px; font-weight: 650; letter-spacing: -.3px; }
+.after .status-dot { width: 13px; height: 13px; }
+.after .status-dot.online { box-shadow: 0 0 0 5px var(--green-bg); }
+.after .status-sub { font-size: 13.5px; margin-top: 9px; }
+.after .status-sub b { font-weight: 650; }
+/* AFTER：连接中呼吸点（整页唯一循环动效，reduced-motion 静止） */
+.after .status-dot.connecting { animation: breathe 2.6s ease-in-out infinite; }
+@keyframes breathe { 0%,100% { box-shadow: 0 0 0 4px var(--amber-bg); } 50% { box-shadow: 0 0 0 8px var(--amber-bg); } }
+@media (prefers-reduced-motion: reduce) { .after .status-dot.connecting { animation: none; } }
+
+/* 关键指标 */
+.key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.key-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px 16px; }
+.key-card .k-name { font-size: 13px; color: var(--text2-cur); display: flex; justify-content: space-between; align-items: center; }
+.key-card .k-value { font-size: 26px; font-weight: 700; letter-spacing: -.5px; margin-top: 6px; font-family: var(--mono); }
+.key-card .k-value .k-unit { font-size: 13px; font-weight: 500; color: var(--text2-cur); margin-left: 3px; font-family: -apple-system, "PingFang SC", sans-serif; }
+.after .k-name { color: var(--text2-new); }
+.after .k-value .k-unit { color: var(--text3-new); }
+
+/* 三级文字 */
+.type-sample { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px 16px; }
+.type-sample .row { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; }
+.type-sample .sw { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; color: #fff; flex: none; }
+.type-sample .hint { font-size: 12px; line-height: 1.6; }
+.before .t2 { color: var(--text2-cur); } .before .t3 { color: var(--text3-cur); }
+.after .t2 { color: var(--text2-new); } .after .t3 { color: var(--text3-new); }
+
+/* 报警卡 */
+.alarm-item { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px 16px; margin-bottom: 10px; display: flex; gap: 11px; align-items: flex-start; position: relative; }
+.alarm-item .a-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; }
+.alarm-item.active .a-dot { background: var(--red); box-shadow: 0 0 0 4px var(--red-bg); }
+.alarm-item.done .a-dot { background: var(--text3-cur); }
+.after .alarm-item.done .a-dot { background: var(--text3-new); }
+.alarm-item .a-body { flex: 1; min-width: 0; }
+.alarm-item .a-name { font-size: 15px; font-weight: 600; }
+.alarm-item .a-time { font-size: 13px; color: var(--text2-cur); margin-top: 3px; font-family: var(--mono); }
+.a-state { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; flex: none; margin-top: 2px; }
+.a-state.on { background: var(--red-bg); color: #A32D2D; }
+.a-state.off { background: var(--gray-bg); color: var(--text2-cur); }
+.after .alarm-item.active { border-left: 3px solid var(--red); padding-left: 14px; }
+.after .alarm-item.done { border-left: 3px solid var(--border-soft); padding-left: 14px; }
+
+/* 按钮与输入 */
+.primary-btn { background: var(--accent); color: #fff; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.mini-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.field-row { display: flex; gap: 8px; align-items: center; }
+.field-row input { flex: 1; min-width: 0; border: none; background: var(--gray-bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; }
+.field-hint { font-size: 12px; color: var(--text3-cur); margin-top: 8px; line-height: 1.6; }
+.after .field-hint { color: var(--text3-new); font-size: 12.5px; }
+.after .mini-btn { padding: 9px 14px; }
+.after .field-row input { padding: 11px 13px; }
+.after .primary-btn, .after .mini-btn { transition: transform .18s ease, filter .18s ease; }
+@media (hover: hover) {
+  .after .primary-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  .after .mini-btn:hover { filter: brightness(0.97); transform: translateY(-1px); }
+}
+.after .primary-btn:active, .after .mini-btn:active { transform: translateY(1px); }
+.after .focus-demo { box-shadow: 0 0 0 3px rgba(0, 116, 197, .35); outline: none; }
+
+/* segmented */
+.segmented { display: flex; background: var(--gray-bg); border-radius: 9px; padding: 2px; }
+.segmented button { border: none; background: transparent; padding: 5px 14px; border-radius: 7px; font-size: 13px; color: var(--text2-cur); cursor: pointer; font-weight: 500; font-family: inherit; }
+.segmented button.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,39,79,.08); }
+.after .segmented button { transition: background .18s ease, color .18s ease; }
+
+/* toast 演示 */
+.toast-demo-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.demo-toast { position: fixed; bottom: 24px; left: 50%; transform: translate(-50%, 16px); background: rgba(0, 39, 79, .92); color: #fff; font-size: 13.5px; padding: 10px 18px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; z-index: 99; }
+.demo-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 整页组合 mock */
+.page-mock { background: var(--bg); border: 1px solid var(--border-soft); border-radius: 16px; padding: 18px 16px 8px; max-width: 480px; }
+.page-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 12px; }
+.page-head h1 { font-size: 26px; margin: 0; }
+.device-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 7px 13px; font-size: 13px; color: var(--accent); font-weight: 600; }
+.section-title { font-size: 12px; font-weight: 600; color: var(--text2-new); padding: 10px 4px 7px; border-bottom: 1px solid var(--sep); margin: 4px 0 8px; }
+.alarm-summary-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; }
+.badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.badge-red { background: var(--red-bg); color: #A32D2D; }
+.badge-gray { background: var(--gray-bg); color: var(--text2-new); }
+.alarm-summary-count { flex: 1; font-size: 14px; color: var(--text2-new); }
+.chev { color: var(--text3-new); font-size: 17px; }
+.foot-list { margin-top: 26px; border-top: 1px solid var(--sep); padding-top: 16px; }
+.foot-list h3 { font-size: 14px; margin-bottom: 8px; }
+.foot-list li { font-size: 13px; color: var(--text2-cur); margin: 6px 0 6px 18px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head-note">
+    <b>UI 打磨预览 · 原版零改动</b>
+    <p>本页为独立预览稿（design/ui-polish-preview.html），<b>style.css / index.html 未做任何修改</b>。审查依据 design-taste-frontend 技能清单（信息层级 / 文字对比度 / 动效层 / 点击区域 / 一致系统）。所有数字均为示意数据。</p>
+  </div>
+  <h1>六项优化提案</h1>
+  <p class="sub">配色与整体结构不动（您已定版的 WorkBuddy 蓝 + 左侧导航保持原样），只动层级、对比度与微交互。</p>
+
+  <!-- 1 -->
+  <div class="item"><span class="no">01</span><h2>状态卡主角化</h2><span class="why">首屏最重要信息是「连接状态」，现在 17px 弱于页面标题 28px——层级倒挂</span></div>
+  <div class="pair">
+    <div class="demo demo-before"><div class="demo-tag">现状</div><div class="demo-body">
+      <div class="card status-card st-online"><div class="status-row"><span class="status-dot online"></span><span class="status-text">在线</span><span class="status-meta">最后更新 14:32:05</span></div><div class="status-sub"><b>1号机</b> · IP 192.168.1.112 · 机架 0 插槽 1</div></div>
+    </div></div>
+    <div class="demo demo-after"><div class="demo-tag">提案</div><div class="demo-body">
+      <div class="card status-card st-online"><div class="status-row"><span class="status-dot online"></span><span class="status-text">在线</span><span class="status-meta">最后更新 14:32:05</span></div><div class="status-sub"><b>1号机</b> · IP 192.168.1.112 · 机架 0 插槽 1</div></div>
+      <div class="card status-card st-warn"><div class="status-row"><span class="status-dot connecting"></span><span class="status-text">重连中</span><span class="status-meta">第 3 次尝试</span></div><div class="status-sub">桥接未响应 · 正在自动重连（呼吸点动画演示中）</div></div>
+    </div><p class="note">状态文字 17→22px / 650，圆点 11→13px，语义条与内容留白同步加大。「重连中」圆点加 2.6s 呼吸动画（整页唯一循环动效，<code>prefers-reduced-motion</code> 下静止）——这是本应用唯一的" dealt moment"，其余动效全部一次性。</p>
+    </div>
+  </div>
+
+  <!-- 2 -->
+  <div class="item"><span class="no">02</span><h2>三级文字对比度修正</h2><span class="why">技能清单 [text-contrast]：三级灰蓝 #8aa3b8 在浅蓝底上仅 ≈2.5:1，小字提示可读性不足</span></div>
+  <div class="pair">
+    <div class="demo demo-before"><div class="demo-tag">现状</div><div class="demo-body"><div class="type-sample">
+      <div class="row"><span class="sw" style="background:#52708c">#52708c</span><span class="hint t2">次级文字：仅当 App 不通过桥接电脑的地址打开时需要填写，≈4.9:1</span></div>
+      <div class="row"><span class="sw" style="background:#8aa3b8">#8aa3b8</span><span class="hint t3">三级文字：所有数据保存在本机浏览器存储，清除浏览器数据可能导致丢失，≈2.5:1</span></div>
+    </div></div></div>
+    <div class="demo demo-after"><div class="demo-tag">提案</div><div class="demo-body"><div class="type-sample">
+      <div class="row"><span class="sw" style="background:#4a6680">#4a6680</span><span class="hint t2">次级文字：仅当 App 不通过桥接电脑的地址打开时需要填写，≈5.7:1</span></div>
+      <div class="row"><span class="sw" style="background:#5e7f9c">#5e7f9c</span><span class="hint t3">三级文字：所有数据保存在本机浏览器存储，清除浏览器数据可能导致丢失，≈4.0:1</span></div>
+    </div></div><p class="note">只改两个变量值（<code>--text2</code> <code>--text3</code>），全部提示、时间戳、地址、页脚一并受益。层级关系不变（次级仍深于三级），深海军主文字不动。</p></div>
+  </div>
+
+  <!-- 3 -->
+  <div class="item"><span class="no">03</span><h2>报警卡语义条统一</h2><span class="why">状态卡有左侧语义条，报警卡没有——同页两套强调语言；统一后扫读更快</span></div>
+  <div class="pair">
+    <div class="demo demo-before"><div class="demo-tag">现状</div><div class="demo-body">
+      <div class="alarm-item active"><span class="a-dot"></span><div class="a-body"><div class="a-name">温度上限报警</div><div class="a-time">14:28:51</div></div><span class="a-state on">报警中</span></div>
+      <div class="alarm-item done"><span class="a-dot"></span><div class="a-body"><div class="a-name">压力上限报警</div><div class="a-time">13:02:17</div></div><span class="a-state off">已恢复</span></div>
+    </div></div>
+    <div class="demo demo-after"><div class="demo-tag">提案</div><div class="demo-body">
+      <div class="alarm-item active"><span class="a-dot"></span><div class="a-body"><div class="a-name">温度上限报警</div><div class="a-time">14:28:51</div></div><span class="a-state on">报警中</span></div>
+      <div class="alarm-item done"><span class="a-dot"></span><div class="a-body"><div class="a-name">压力上限报警</div><div class="a-time">13:02:17</div></div><span class="a-state off">已恢复</span></div>
+    </div><p class="note">报警中 = 左侧 3px 红条（与状态卡同语言），已恢复 = 浅灰条；时间戳改等宽字体。报警时间从手机时钟改为桥接落盘时间后此列已是真实时间。</p></div>
+  </div>
+
+  <!-- 4 -->
+  <div class="item"><span class="no">04</span><h2>微交互补全（动效层）</h2><span class="why">技能清单 [motion-layer]：按钮应有 hover 步进；键盘焦点环缺失（a11y）；分段控件切换生硬</span></div>
+  <div class="pair">
+    <div class="demo demo-before"><div class="demo-tag">现状</div><div class="demo-body">
+      <button class="primary-btn">导出备份文件（hover 无反馈）</button>
+      <div class="field-row" style="margin-top:10px"><input placeholder="桥接地址输入框"><button class="mini-btn">保存</button></div>
+      <div class="segmented" style="margin-top:10px; width:200px"><button type="button">1s</button><button class="active" type="button">2s</button><button type="button">5s</button></div>
+    </div></div>
+    <div class="demo demo-after"><div class="demo-tag">提案（鼠标悬停本列按钮试试）</div><div class="demo-body">
+      <button class="primary-btn focus-demo">导出备份文件（含键盘焦点环演示）</button>
+      <div class="field-row" style="margin-top:10px"><input placeholder="桥接地址输入框"><button class="mini-btn">保存</button></div>
+      <div class="segmented" style="margin-top:10px; width:200px"><button type="button">1s</button><button class="active" type="button">2s</button><button type="button">5s</button></div>
+      <div style="margin-top:12px"><button class="toast-demo-btn" onclick="demoToast()">演示 Toast 滑入</button></div>
+    </div><p class="note">新增：按钮 hover 步进 1px + 亮度（仅 <code>hover:hover</code> 设备）、全局 <code>:focus-visible</code> 3px 焦点环（键盘 Tab 可见）、分段控件背景过渡、Toast 滑入代替淡入。均为一次性的安静微交互，无 tilt/循环。</p></div>
+  </div>
+
+  <!-- 5 -->
+  <div class="item"><span class="no">05</span><h2>点击区域与表单细节</h2><span class="why">技能清单 [tap-size]：mini 按钮 ≈32px 高，低于 44px 触控标准；iPad 上点「保存」偏难命中</span></div>
+  <div class="pair">
+    <div class="demo demo-before"><div class="demo-tag">现状</div><div class="demo-body">
+      <div class="field-row"><input placeholder="ws://192.168.0.50:8080/ws"><button class="mini-btn">保存</button></div>
+      <div class="field-hint">仅当 App 不通过桥接电脑的地址打开时需要填写。按钮高度 ≈32px。</div>
+    </div></div>
+    <div class="demo demo-after"><div class="demo-tag">提案</div><div class="demo-body">
+      <div class="field-row"><input placeholder="ws://192.168.0.50:8080/ws"><button class="mini-btn">保存</button></div>
+      <div class="field-hint">仅当 App 不通过桥接电脑的地址打开时需要填写。按钮高度 ≈38px，输入框同步加高，提示字号 12→12.5px。</div>
+    </div></div>
+  </div>
+
+  <!-- 6 -->
+  <div class="item"><span class="no">06</span><h2>组合效果 · 应用全部提案后的总览页</h2><span class="why">把 01–05 组合起来看整体协调性（示意数据）</span></div>
+  <div class="pair">
+    <div class="demo demo-after"><div class="demo-tag">组合 mock</div>
+      <div class="page-mock">
+        <div class="page-head"><h1>总览</h1><span class="device-chip">1号机 ▾</span></div>
+        <div class="card status-card st-online" style="margin-bottom:12px"><div class="status-row"><span class="status-dot online" style="width:13px;height:13px;box-shadow:0 0 0 5px var(--green-bg)"></span><span class="status-text" style="font-size:22px;font-weight:650;letter-spacing:-.3px">在线</span><span class="status-meta">最后更新 14:32:05</span></div><div class="status-sub" style="font-size:13.5px;margin-top:9px"><b>1号机</b> · IP 192.168.1.112 · 机架 0 插槽 1</div></div>
+        <div class="section-title">关键指标</div>
+        <div class="key-grid">
+          <div class="key-card"><div class="k-name" style="color:var(--text2-new)"><span>主轴温度</span><span style="color:#F5B940">★</span></div><div class="k-value">36.8<span class="k-unit" style="color:var(--text3-new)">℃</span></div></div>
+          <div class="key-card"><div class="k-name" style="color:var(--text2-new)"><span>液压压力</span><span style="color:#F5B940">★</span></div><div class="k-value">6.2<span class="k-unit" style="color:var(--text3-new)">MPa</span></div></div>
+        </div>
+        <div class="section-title">报警摘要</div>
+        <div class="card"><div class="alarm-summary-row"><span class="badge badge-red">当前报警</span><span class="alarm-summary-count">0 条</span><span class="chev">›</span></div><div class="card-sep"></div><div class="alarm-summary-row"><span class="badge badge-gray">历史记录</span><span class="alarm-summary-count">2 条</span><span class="chev">›</span></div></div>
+      </div>
+    </div>
+    <div class="demo"><div class="demo-tag">清单映射</div><div class="demo-body" style="padding:16px 18px">
+      <div class="foot-list" style="border:none;padding:0;margin:0">
+        <h3>design-taste-frontend 检查项 → 提案</h3>
+        <li>[text-contrast] → 02 对比度修正</li>
+        <li>[motion-layer / hover / focus-ring] → 04 动效层补全</li>
+        <li>[tap-size] → 05 点击区域</li>
+        <li>首屏主角语义 → 01 状态卡层级</li>
+        <li>一致系统（one system）→ 03 语义条统一</li>
+        <li>已合规不动：卡片系统、等宽数字、tabular-nums、一次入场动画、抽屉/弹窗、空态「--」不造假数</li>
+      </div>
+    </div></div>
+  </div>
+
+  <p class="note" style="margin-top:26px">确认后我再把这些落到 css/style.css（必要时少量 index.html/js/app.js 配合，如 Toast 滑入与焦点环），按流程先跑 175 项全量测试再提交推送。</p>
+</div>
+
+<div class="demo-toast" id="demoToastEl">已保存，正在重连…</div>
+<script>
+function demoToast() {
+  const t = document.getElementById('demoToastEl');
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+</script>
+</body>
+</html>

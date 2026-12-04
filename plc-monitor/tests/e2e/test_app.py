@@ -751,6 +751,25 @@ def t15_cross_client_sync(browser):
     ctx_b.close()
 
 
+def t16_remote_guide(browser):
+    print("\n[T16] 远程访问指引（Tailscale）")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#status-text')
+    page.click('[data-tab="guide"]')
+    body = page.locator('#view-guide').inner_text()
+    check("指引页含远程访问步骤卡（第 5 步 Tailscale）",
+          "Tailscale" in body and "远程访问" in body)
+    check("指引页含 serve 命令示例", "tailscale serve --bg 8080" in body)
+    check("指引页常见问题含远程排查", "远程打不开" in body)
+    # 设置页桥接地址提示支持远程写法
+    page.click('[data-tab="settings"]')
+    hint = page.locator('#view-settings .bridge-card .field-hint').first.inner_text()
+    check("设置页地址提示含 wss/Tailscale 写法", "tailnet" in hint and "wss://" in hint)
+    ctx.close()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -772,6 +791,7 @@ def main():
             t13_backup_reminder(browser)
             t14_ipad_and_phone_viewports(browser)
             t15_cross_client_sync(browser)
+            t16_remote_guide(browser)
             browser.close()
     finally:
         bridge.stop()

@@ -128,6 +128,33 @@ test('authUrlFromBase: 空地址与非法地址回退同源', () => {
   assert.equal(Lib.authUrlFromBase('not a url', 'http://192.168.0.8:8080'), 'http://192.168.0.8:8080/auth-check');
 });
 
+/* ---------- 桥接地址规范化（Tailscale 远程） ---------- */
+test('normalizeBridgeBase: 空输入返回空串（同源连接）', () => {
+  assert.equal(Lib.normalizeBridgeBase('', true), '');
+  assert.equal(Lib.normalizeBridgeBase(null, false), '');
+  assert.equal(Lib.normalizeBridgeBase('   ', true), '');
+});
+test('normalizeBridgeBase: ws/wss 原样保留（去尾斜杠）', () => {
+  assert.equal(Lib.normalizeBridgeBase('ws://192.168.0.5:8080', false), 'ws://192.168.0.5:8080');
+  assert.equal(Lib.normalizeBridgeBase('wss://pc.tail123.ts.net/', true), 'wss://pc.tail123.ts.net');
+  assert.equal(Lib.normalizeBridgeBase('WS://H:8080///', false), 'WS://H:8080');
+});
+test('normalizeBridgeBase: http(s) 自动转 ws(s)（Tailscale serve 打印 https 地址可直接粘贴）', () => {
+  assert.equal(Lib.normalizeBridgeBase('https://pc.tail123.ts.net', true), 'wss://pc.tail123.ts.net');
+  assert.equal(Lib.normalizeBridgeBase('http://192.168.0.5:8080', false), 'ws://192.168.0.5:8080');
+});
+test('normalizeBridgeBase: 纯主机/IP 按页面协议补全 scheme', () => {
+  assert.equal(Lib.normalizeBridgeBase('192.168.0.5:8080', false), 'ws://192.168.0.5:8080');
+  assert.equal(Lib.normalizeBridgeBase('192.168.0.5:8080', true), 'wss://192.168.0.5:8080');
+  assert.equal(Lib.normalizeBridgeBase('pc.tail123.ts.net', true), 'wss://pc.tail123.ts.net');
+});
+test('normalizeBridgeBase: 保存值与 wsUrl 幂等（二次规范化不变形）', () => {
+  const once = Lib.normalizeBridgeBase('https://pc.tail123.ts.net/', true);
+  assert.equal(Lib.normalizeBridgeBase(once, true), once);
+  const once2 = Lib.normalizeBridgeBase('192.168.0.5:8080', false);
+  assert.equal(Lib.normalizeBridgeBase(once2, false), once2);
+});
+
 /* ---------- 在线状态细分 ---------- */
 test('statusView: WS 在线 → 在线 / PLC 异常', () => {
   assert.deepEqual(Lib.statusView({ ws: 'online', authDenied: false, unreachable: false, browserOffline: false, plcError: false }),

@@ -117,8 +117,9 @@ function saveSettings() {
   return dbSetKv('settings', { refreshSec: state.refreshSec, bridgeBase: state.bridgeBase, bridgeToken: state.bridgeToken });
 }
 function wsUrl() {
+  const base = Lib.normalizeBridgeBase(state.bridgeBase, location.protocol === 'https:');
   let url;
-  if (state.bridgeBase) url = state.bridgeBase.replace(/\/+$/, '');
+  if (base) url = base;
   else {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     url = `${proto}://${location.host}/ws`;
@@ -833,8 +834,10 @@ function bindEvents() {
   $('btn-reconnect').onclick = connectWS;
   $('btn-save-bridge').onclick = async () => {
     const v = $('bridge-url-input').value.trim();
-    if (v && !/^wss?:\/\/.+/.test(v)) { toast('地址需以 ws:// 或 wss:// 开头'); return; }
-    state.bridgeBase = v;
+    const norm = Lib.normalizeBridgeBase(v, location.protocol === 'https:');
+    if (v && !norm) { toast('地址无法识别，示例：ws://192.168.0.50:8080 或 wss://pc.tailnet123.ts.net'); return; }
+    state.bridgeBase = norm;
+    $('bridge-url-input').value = norm;   // 回显归一化结果，所见即所连
     await saveSettings();
     toast('已保存，正在重连…');
     connectWS();

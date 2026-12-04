@@ -171,7 +171,7 @@
         <input id="bridge-url-input" type="text" placeholder="留空 = 自动（与页面同地址）" spellcheck="false" autocomplete="off">
         <button id="btn-save-bridge" class="mini-btn" type="button">保存</button>
       </div>
-      <div class="field-hint">仅当 App 不通过桥接电脑的地址打开时需要填写，例如 ws://192.168.0.50:8080/ws</div>
+      <div class="field-hint">仅当 App 不通过桥接电脑的地址打开时需要填写。局域网填 ws://192.168.0.50:8080；Tailscale 远程填 wss://电脑名.tailnet名.ts.net（也支持粘贴 https:// 地址或直接填 IP:端口，自动补全）。</div>
     </div>
 
     <div class="section-title">桥接访问口令</div>
@@ -236,9 +236,22 @@ python bridge.py</pre>
           <p>DB 块号（如 10）、字节偏移（如 0）、类型（Bool/Int/Real/DInt/Word）、单位。Bool 型还需填写位号；勾选「★关键」显示在总览，勾选「⚠报警」作为报警位（为 1 时报警）。</p>
         </div>
       </div>
+      <div class="card guide-step">
+        <div class="guide-no">5</div>
+        <div class="guide-body">
+          <h3>外出远程访问（可选，Tailscale 组网）</h3>
+          <p>出差或回家后也想看数据？用 <b>Tailscale</b> 把手机和桥接电脑组成一个加密虚拟局域网，<b>不开放任何公网端口</b>，PLC 数据不出内网：</p>
+          <p>① 电脑与手机/iPad 都安装 Tailscale（tailscale.com），登录<b>同一个账号</b>；<br>
+          ② 按提示在管理后台启用 MagicDNS 与 HTTPS 证书（一次性）；<br>
+          ③ 电脑上执行：<pre>tailscale serve --bg 8080</pre>命令会打印访问地址，如 https://电脑名.tailnet名.ts.net；<br>
+          ④ 外出时手机保持 Tailscale 开启，浏览器打开上面的地址即可，体验与局域网完全一致（报警、设备同步都正常）。</p>
+          <p>也可以继续用 Cloudflare 在线版入口：「设置 → 桥接服务地址」填 <b>wss://电脑名.tailnet名.ts.net</b>（serve 打印的 https 地址直接粘贴也可以）。</p>
+          <p class="guide-note">流量经 WireGuard 端对端加密；--bg 配置在电脑重启后自动恢复，一次配置长期有效。免费个人版 3 用户 100 台设备足够。详细步骤见项目内 TAILSCALE_SETUP.md。</p>
+        </div>
+      </div>
       <div class="card guide-note-card">
         <b>常见问题</b>
-        <p>· 连不上 PLC：确认 IP、机架/插槽（S7-1200 通常为 0/1），确认已开启 PUT/GET。<br>· 手机打不开页面：确认与电脑同网段、防火墙放行。<br>· 提示口令错误：核对「设置 → 桥接访问口令」与电脑 bridge/password.txt 是否一致。<br>· 页面开了但无数据：状态卡片会显示具体错误原因。</p>
+        <p>· 连不上 PLC：确认 IP、机架/插槽（S7-1200 通常为 0/1），确认已开启 PUT/GET。<br>· 手机打不开页面：确认与电脑同网段、防火墙放行。<br>· 远程打不开：确认手机 Tailscale 已连接、电脑 Tailscale 在线，电脑上运行 tailscale serve status 查看转发是否正常。<br>· 提示口令错误：核对「设置 → 桥接访问口令」与电脑 bridge/password.txt 是否一致。<br>· 页面开了但无数据：状态卡片会显示具体错误原因。</p>
       </div>
     </div>
   </section>

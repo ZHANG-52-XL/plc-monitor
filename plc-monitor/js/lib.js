@@ -106,6 +106,24 @@ const Lib = {
     return null;
   },
 
+  /* ---------- 桥接地址规范化（局域网 / Tailscale 远程通用） ---------- */
+  /* 把用户输入的桥接地址统一为 ws:// 或 wss:// 完整地址，无法识别返回 null。
+   * 支持：
+   *   ''                      → ''（留空 = 同源连接）
+   *   ws://…  wss://…         → 原样（去尾斜杠）
+   *   http://… https://…      → ws://… wss://…（Tailscale serve 打印的是 https 地址，可直接粘贴）
+   *   主机[:端口][/路径]      → 按页面协议补全：https 页面 → wss（避免混合内容被浏览器拦截） */
+  normalizeBridgeBase(input, pageHttps) {
+    let v = String(input == null ? '' : input).trim().replace(/\/+$/, '');
+    if (!v) return '';
+    if (/^wss?:\/\//i.test(v)) return v;
+    if (/^https:\/\//i.test(v)) return 'wss://' + v.slice(8);
+    if (/^http:\/\//i.test(v)) return 'ws://' + v.slice(7);
+    v = v.replace(/^\/+/, '');
+    if (!v) return '';
+    return (pageHttps ? 'wss://' : 'ws://') + v;
+  },
+
   /* ---------- 桥接访问口令 ---------- */
   /* 给 WS 地址追加 token 参数（口令为空时原样返回） */
   wsTokenUrl(url, token) {
