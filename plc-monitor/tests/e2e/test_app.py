@@ -650,6 +650,16 @@ def t14_ipad_and_phone_viewports(browser):
     check("iPad 横屏：窄轨贴屏幕最左", rail_x == 0, f"rail x={rail_x}")
     body_w = page.evaluate("document.body.scrollWidth")
     check("iPad 横屏：无水平溢出", body_w <= 1180, f"scrollWidth={body_w}")
+    # 品牌区：Logo + 加粗中心名称（位于总览正上方，rail 加宽容纳）
+    rail_w = page.locator('.siderail').bounding_box()['width']
+    check("iPad 横屏：rail 加宽至 140px", int(rail_w) == 140, f"w={rail_w}")
+    title = page.locator('.rail-brand .rail-title')
+    check("iPad 横屏：品牌标题可见且加粗(font-weight 700)",
+          title.is_visible() and title.evaluate("el => getComputedStyle(el).fontWeight") == '700')
+    check("iPad 横屏：品牌标题文字正确",
+          title.inner_text().replace("\n", "") == "厂区设备全流程数据反馈中心")
+    logo_ok = page.evaluate("() => { const i = document.querySelector('.rail-logo'); return i.complete && i.naturalWidth > 0; }")
+    check("iPad 横屏：Logo 图片加载成功", logo_ok)
     # 设置按钮位置稳定性：切换导航不得跳动（iOS dvh 跳动回归）
     y1 = page.locator('.siderail .rail-sink').bounding_box()['y']
     page.click('[data-tab="data"]'); page.wait_for_timeout(300)
@@ -681,6 +691,12 @@ def t14_ipad_and_phone_viewports(browser):
     rail_x = page.locator('.siderail').bounding_box()['x']
     check("手机竖屏：窄轨贴屏幕最左", rail_x == 0, f"rail x={rail_x}")
     check("手机竖屏：无水平溢出", page.evaluate("document.body.scrollWidth") <= 390)
+    # 窄屏品牌区：rail 保持 80px 不被标题挤压，仅显示 Logo
+    rail_w = page.locator('.siderail').bounding_box()['width']
+    check("手机竖屏：rail 保持 80px", int(rail_w) == 80, f"w={rail_w}")
+    check("手机竖屏：标题隐藏、仅显 Logo",
+          not page.locator('.rail-brand .rail-title').is_visible()
+          and page.locator('.rail-logo').is_visible())
     ctx.close()
 
 

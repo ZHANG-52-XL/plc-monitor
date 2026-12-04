@@ -84,6 +84,20 @@ body {
    （宽屏 ≥760px 时设置用 fixed 钉死屏幕最下方，见下方断点块） */
 .rail-sep { margin: 4px 10px; height: 1px; background: var(--border-soft); flex: none; }
 
+/* ---------- 品牌区（Logo + 中心名称，位于「总览」正上方） ----------
+ * 窄屏（<760px）rail 保持 80px：仅显示 Logo，不放文字；
+ * 宽屏断点内显示加粗标题并把 rail 加宽，见下方 @media 块。 */
+.rail-brand {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 7px; flex: none; padding: 0 0 4px;
+}
+.rail-logo { width: 36px; height: 36px; border-radius: 9px; display: block; }
+.rail-title {
+  display: none;   /* 窄屏隐藏，避免挤压 80px 窄轨 */
+  font-size: 13px; font-weight: 700; color: var(--text);
+  text-align: center; line-height: 1.45; letter-spacing: .5px;
+}
+
 /* ---------- 视图切换 ---------- */
 .view, .subview { display: none; padding: 0 16px 24px; }
 .view.active { display: block; animation: pagein .14s ease; }   /* 每次切换入场一次，无逐卡 fade */
@@ -97,9 +111,20 @@ body {
  * 宽屏若仍居中收窄，窄轨会悬在屏幕中间——解除收窄让导航贴屏幕最左，
  * 内容区改为独立居中限宽，保证长文本可读。 */
 @media (min-width: 760px) {
+  /* rail 加宽 80→140px：容纳品牌区（Logo + 加粗标题），不挤压导航与内容；
+     #shell::before 竖线与 fixed 设置按钮宽度均走 --rail-w 变量自动适配 */
+  :root { --rail-w: 140px; }
   #shell { max-width: none; }
   #app { max-width: 720px; margin: 0 auto; }
   .subview { max-width: 720px; }
+  /* 品牌区完整展示：Logo 48px + 两行加粗标题，居中对齐 */
+  .rail-brand { gap: 9px; padding-bottom: 8px; }
+  .rail-logo { width: 48px; height: 48px; }
+  .rail-title { display: block; }
+  /* rail 加宽后导航项改横排（图标左 + 文字右），对齐 WorkBuddy 侧栏语言 */
+  .siderail .tab-btn { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 11px 12px; }
+  .siderail .tab-btn svg { width: 20px; height: 20px; }
+  .siderail .tab-btn span { font-size: 12.5px; }
   /* 设置钉在屏幕最下方：fixed 相对布局视口，点击导航时位置恒定
      （滚动致地址栏收起时会平滑落底一次，属 iOS 通病，可接受）。
      rail 流内预留按钮空间防重叠；窄屏（<760px）保持流内固定顺序。 */
