@@ -75,7 +75,9 @@ body {
 .siderail .tab-btn span { font-size: 10px; font-weight: 500; }
 .siderail .tab-btn:active { transform: translateY(1px); }
 .siderail .tab-btn.active { color: var(--accent); background: var(--accent-bg); }
-/* rail-sink（设置沉底）已废弃：iOS dvh 跳动会让沉底元素乱跑，导航项改为固定顺序 */
+/* rail-sink（设置沉底）已废弃：iOS dvh 跳动会让沉底元素乱跑，导航项改为固定顺序
+   （宽屏 ≥760px 时设置用 fixed 钉死屏幕最下方，见下方断点块） */
+.rail-sep { margin: 4px 10px; height: 1px; background: var(--border-soft); flex: none; }
 
 /* ---------- 视图切换 ---------- */
 .view, .subview { display: none; padding: 0 16px 24px; }
@@ -228,6 +230,7 @@ body {
 .sub-head { display: flex; align-items: center; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 10px; position: sticky; top: 0; background: rgba(249, 252, 254, .92); backdrop-filter: blur(14px); z-index: 5; }
 .back-btn { background: none; border: none; color: var(--accent); font-size: 15px; cursor: pointer; padding: 6px 8px; font-family: inherit; }
 .sub-title { flex: 1; text-align: center; font-size: 16px; font-weight: 600; }
+.sub-count { flex: none; font-size: 12px; color: var(--text2); margin: 0 8px; }
 .head-spacer { width: 60px; }
 
 /* ---------- 设备列表 ---------- */

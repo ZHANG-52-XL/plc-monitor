@@ -472,7 +472,8 @@ function renderAlarms() {
 /* ---------- 设置 ---------- */
 const BACKUP_REMIND_DAYS = 30;
 function renderSettingsMeta() {
-  $('setting-device-count').textContent = `${state.devices.length} 台设备`;
+  const dc = $('setting-device-count');
+  if (dc) dc.textContent = `${state.devices.length} 台设备`;
   let bytes = 0;
   try { bytes = JSON.stringify({ d: state.devices, a: state.alarms, s: state.snapshot, t: state.trends }).length; } catch (e) {}
   const el = $('storage-size');

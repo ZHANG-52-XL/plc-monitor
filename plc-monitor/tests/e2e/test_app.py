@@ -142,7 +142,8 @@ def t1_empty_states(browser):
     st = page.locator('#status-text').inner_text()
     check("状态卡显示连接状态(桥接在线则'在线')", st in ("在线", "未连接", "重连中"), st)
     check("总览状态卡渲染正常", True)
-    check("左侧窄轨渲染 4 个导航项", page.locator('.siderail .tab-btn').count() == 4)
+    check("左侧窄轨渲染 4 个主导航项", page.locator('.siderail .tab-btn[data-tab]').count() == 4)
+    check("独立板块：设备/指引 2 个入口", page.locator('.siderail .tab-btn[data-open]').count() == 2)
     check("窄轨激活态在总览上", 'active' in page.locator('.siderail .tab-btn[data-tab="overview"]').get_attribute('class'))
     # 宽屏断点（≥760px，Playwright 默认 1280 宽即命中）：窄轨必须贴屏幕最左
     # （iPad 横屏回归：曾因 #shell 限宽居中导致窄轨悬在屏幕中间）
@@ -612,7 +613,10 @@ def t13_backup_reminder(browser):
     page.wait_for_timeout(400)
     check("无设备时不显示备份角标", page.locator('#backup-badge').is_hidden())
     # 添加设备后仍未导出 → 提醒
+    # （rail 独立入口后，add_device 从总览直接进设备管理、返回仍落在总览；
+    #   角标挂在设置入口上，先切到设置标签再断言可见性）
     add_device(page, "备份提醒设备", var_name="温度")
+    page.click('[data-tab="settings"]')
     page.wait_for_selector('#backup-badge:not([hidden])', timeout=5000)
     check("有设备且从未导出时显示提醒角标", True)
     page.click('[data-tab="settings"]')
