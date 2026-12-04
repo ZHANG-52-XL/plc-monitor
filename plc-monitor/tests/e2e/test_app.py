@@ -94,7 +94,7 @@ def add_device(page, name, ip="192.168.0.1", var_name="温度", var_type="Real",
     """通过 UI 添加一台设备（含一个变量行），返回 None。"""
     page.goto(url)
     page.click('[data-tab="settings"]')
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.click('#btn-add-device')
     page.fill('#f-name', name)
     page.fill('#f-ip', ip)
@@ -119,10 +119,6 @@ def add_device(page, name, ip="192.168.0.1", var_name="温度", var_type="Real",
             item2.locator('.ve-alarm').check()
     page.click('#editor-save')
     page.wait_for_timeout(300)
-    page.click('#sub-devices .back-btn')  # 独立界面：关闭后回总览
-    page.wait_for_timeout(200)
-    check("设备子页关闭后回总览（独立界面，不回设置）",
-          'active' in page.locator('.tab-btn[data-tab="overview"]').get_attribute('class'))
 
 
 def goto_data(page):
@@ -144,8 +140,8 @@ def t1_empty_states(browser):
     st = page.locator('#status-text').inner_text()
     check("状态卡显示连接状态(桥接在线则'在线')", st in ("在线", "未连接", "重连中"), st)
     check("总览状态卡渲染正常", True)
-    check("左侧窄轨渲染 4 个主导航项", page.locator('.siderail .tab-btn[data-tab]').count() == 4)
-    check("独立板块：设备/指引 2 个入口", page.locator('.siderail .tab-btn[data-open]').count() == 2)
+    check("左侧窄轨渲染 6 个平级标签(总览/数据/报警/设备/指引/设置)",
+          page.locator('.siderail .tab-btn[data-tab]').count() == 6)
     check("窄轨激活态在总览上", 'active' in page.locator('.siderail .tab-btn[data-tab="overview"]').get_attribute('class'))
     # 宽屏断点（≥760px，Playwright 默认 1280 宽即命中）：窄轨必须贴屏幕最左
     # （iPad 横屏回归：曾因 #shell 限宽居中导致窄轨悬在屏幕中间）
@@ -166,7 +162,7 @@ def t2_validation(browser):
     page = ctx.new_page()
     page.goto(URL)
     page.click('[data-tab="settings"]')
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.click('#btn-add-device')
     # 名称与 IP 都为空 → 拦截
     page.click('#editor-save')
@@ -204,7 +200,7 @@ def t3_persistence_and_delete_confirm(browser):
     page.reload()
     page.wait_for_selector('#status-text')
     page.click('[data-tab="settings"]')
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.wait_for_selector('.device-row')
     check("重开后设备仍存在(A1)", "测试设备A" in page.locator('.device-row').first.inner_text())
     # 删除确认：取消 → 设备保留
@@ -244,10 +240,9 @@ def t4_device_switch(browser):
     check("数据页联动", "二号机" in page.locator('#data-device-name').inner_text())
     # 通过设备管理页行点击切回
     page.click('[data-tab="settings"]')
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.locator('.device-row').first.click()
     page.wait_for_timeout(400)
-    page.click('#sub-devices .back-btn')
     page.wait_for_timeout(300)
     page.click('[data-tab="overview"]')
     check("行点击切回一号机", "一号机" in page.locator('#quick-device-name').inner_text())
@@ -373,7 +368,7 @@ def t7_backup_roundtrip(browser):
     page.wait_for_timeout(600)
     page.click('#sub-backup .back-btn')  # 关闭备份子页
     page.wait_for_timeout(300)
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.wait_for_selector('.device-row')
     check("导入覆盖后设备名为恢复测试机", "恢复测试机" in page.locator('.device-row').first.inner_text())
     ctx.close()
@@ -478,7 +473,7 @@ def t10_edge_cases(browser):
     dlg["mode"] = "accept"  # 先改回避免后续误判，但 confirm 已 dismiss
     page.click('#sub-backup .back-btn')
     page.wait_for_timeout(300)
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.wait_for_selector('.device-row')
     check("取消导入后原设备保留", "边界设备" in page.locator('.device-row').first.inner_text())
     check("取消导入未写入导入源设备", page.locator('.device-row').count() == 1)
@@ -493,7 +488,7 @@ def t10_edge_cases(browser):
     page.reload()
     page.wait_for_selector('#status-text')
     page.click('[data-tab="settings"]')
-    page.click('[data-open="sub-devices"]')
+    page.click('[data-tab="devices"]')
     page.wait_for_selector('.device-row')
     check("改名刷新后仍保留", "改名后设备" in page.locator('.device-row').first.inner_text())
     # 6) 清空报警历史：取消 → 保留（无报警时按钮隐藏，先注入一条历史）
@@ -504,7 +499,6 @@ def t10_edge_cases(browser):
         dbPut('alarms', rec);
         renderAlarms();
     }""")
-    page.click('#sub-devices .back-btn')
     page.click('[data-tab="alarms"]')
     page.click('#alarm-seg [data-tab="history"]')
     page.wait_for_selector('#clear-history-wrap:not([hidden])')

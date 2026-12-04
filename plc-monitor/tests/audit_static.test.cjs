@@ -49,8 +49,12 @@ test('审计: data-open/data-close 引用的子页 id 存在', () => {
   // app.js 中 data-open 的处理是 $(b.dataset.open).classList…，同样要求 id 存在
   const missing = [...dynTargets].filter(id => !htmlIds.has(id));
   assert.deepEqual(missing, [], `data-open/close 指向不存在的 id: ${missing.join(', ')}`);
-  assert.ok(dynTargets.has('sub-devices') && dynTargets.has('sub-guide') && dynTargets.has('sub-backup'),
-    '三个设置子页入口应齐全');
+  // 设备管理/连接指引已升级为平级标签页（data-tab），子页入口仅剩备份（隶属设置板块）
+  assert.ok(dynTargets.has('sub-backup') && !dynTargets.has('sub-devices') && !dynTargets.has('sub-guide'),
+    '备份子页应为唯一 data-open 入口（设备/指引已平级化）');
+  for (const t of ['devices', 'guide']) {
+    assert.ok(htmlIds.has('view-' + t), `平级标签页 view-${t} 应存在`);
+  }
 });
 
 /* ---------- 4) SW 缓存外壳清单与磁盘一致 ---------- */

@@ -32,11 +32,11 @@
       <span id="alarm-tab-badge" class="tab-badge" hidden>0</span>
     </button>
     <div class="rail-sep"></div>
-    <button class="tab-btn" data-open="sub-devices" type="button">
+    <button class="tab-btn" data-tab="devices" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="9" rx="2"/><rect x="2" y="15" width="20" height="5" rx="2"/><circle cx="6.5" cy="8.5" r="1"/><circle cx="6.5" cy="17.5" r="1"/></svg>
       <span>设备</span>
     </button>
-    <button class="tab-btn" data-open="sub-guide" type="button">
+    <button class="tab-btn" data-tab="guide" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8.5v.01"/></svg>
       <span>指引</span>
     </button>
@@ -175,10 +175,9 @@
   </section>
 
   <!-- ========== 子页：设备管理 ========== -->
-  <section id="sub-devices" class="subview">
-    <header class="sub-head">
-      <button class="back-btn" data-close="sub-devices" data-return="overview" type="button">‹ 返回</button>
-      <span class="sub-title">设备管理</span>
+  <section id="view-devices" class="view">
+    <header class="page-head">
+      <h1>设备管理</h1>
       <span class="sub-count" id="setting-device-count">0 台设备</span>
       <button id="btn-add-device" class="text-btn accent" type="button">+ 添加</button>
     </header>
@@ -187,12 +186,8 @@
   </section>
 
   <!-- ========== 子页：连接指引 ========== -->
-  <section id="sub-guide" class="subview">
-    <header class="sub-head">
-      <button class="back-btn" data-close="sub-guide" data-return="overview" type="button">‹ 返回</button>
-      <span class="sub-title">连接指引</span>
-      <span class="head-spacer"></span>
-    </header>
+  <section id="view-guide" class="view">
+    <header class="page-head"><h1>连接指引</h1></header>
     <div class="guide-content">
       <div class="card guide-step">
         <div class="guide-no">1</div>
