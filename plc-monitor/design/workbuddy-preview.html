@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plc-monitor · WorkBuddy 主题版预览（示意数据）</title>
+<style>
+/* ============ 预览页骨架 ============ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #ECECF1; color: #1C1C1E; padding: 28px 20px 60px;
+  font-variant-numeric: tabular-nums;
+}
+.preview-head { max-width: 820px; margin: 0 auto 22px; }
+.preview-head h1 { font-size: 22px; letter-spacing: -.3px; }
+.preview-head p { font-size: 13px; color: #6b6b70; margin-top: 6px; line-height: 1.7; }
+.preview-head b { color: #0074c5; }
+.mock-tag { display: inline-block; background: #e6f4ff; color: #00274f; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; margin-top: 8px; }
+.token-table { background: #fff; border-radius: 12px; padding: 14px 16px; margin-top: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); font-size: 12.5px; line-height: 1.9; color: #444; }
+.token-table code { background: #f2f7fb; border-radius: 5px; padding: 1px 7px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #00274f; }
+.grid { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; max-width: 860px; margin: 26px auto 0; }
+.col { width: 356px; flex: none; }
+.col-note { background: #fff; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.col-note h2 { font-size: 15px; margin-bottom: 6px; }
+.col-note p { font-size: 12.5px; color: #55555a; line-height: 1.75; }
+.phone { width: 356px; border-radius: 34px; padding: 12px; background: #111; box-shadow: 0 12px 34px rgba(0,0,0,.18); }
+.screen { border-radius: 24px; overflow: hidden; height: 720px; overflow-y: auto; position: relative; scrollbar-width: none; }
+.screen::-webkit-scrollbar { width: 0; }
+
+/* ================================================================
+   版W · WorkBuddy 主题版 —— 令牌全部读自 WorkBuddy 当前生效皮肤
+   (skin.v2.css, touwaq 浅蓝主题)：
+   accent #0074c5 · 画布 #f9fcfe · 内嵌面 #f2f7fb · 卡白 #ffffff
+   选中 #e6f4ff/#b9ddf7 · 软边框 #e5f2fb · 卡边框 #e3e7e9
+   文字 #00274f/#244960 · 极软阴影 0 12px 24px -8px #00000005
+   状态语义色（在线绿/异常橙/报警红）不随主题漂移
+   ================================================================ */
+.vW {
+  --wb-bg: #f9fcfe;        /* ui-canvas */
+  --wb-inset: #f2f7fb;     /* ui-inset：侧栏/输入面 */
+  --wb-card: #ffffff;      /* ui-card */
+  --wb-accent: #0074c5;    /* ui-accent */
+  --wb-accent-bg: #e6f4ff; /* 选中底 */
+  --wb-selected: #b9ddf7;  /* 强选中 */
+  --wb-hover: #e2f1fc;     /* ui-hover */
+  --wb-border: #e3e7e9;    /* 资源卡描边 */
+  --wb-border-soft: #e5f2fb;
+  --wb-text: #00274f;
+  --wb-text2: #244960;
+  --wb-shadow: 0 1px 2px rgba(0,0,0,.02), 0 12px 24px -12px rgba(0,0,0,.05);
+  background: var(--wb-bg);
+  color: var(--wb-text);
+  display: flex;
+}
+.vW .rail {
+  width: 64px; flex: none; height: 100%;
+  background: var(--wb-inset); border-right: 1px solid var(--wb-border-soft);
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 8px;
+}
+.vW .rail .rb {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 9px 0; border: none; border-radius: 10px; background: none;
+  color: var(--wb-text2); font-size: 10px; font-weight: 500; font-family: inherit; cursor: pointer;
+}
+.vW .rail .rb .ic { width: 21px; height: 21px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.vW .rail .rb.on { background: var(--wb-accent-bg); color: var(--wb-accent); font-weight: 600; }
+.vW .rail .rb.sink { margin-top: auto; }
+.vW .rail .rb .nbadge { position: absolute; margin: -22px 0 0 22px; background: var(--red); color: #fff; font-size: 9px; font-weight: 700; border-radius: 999px; min-width: 15px; height: 15px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.vW .rail .rb { position: relative; }
+.vW .content { flex: 1; min-width: 0; padding: 0 12px 20px; }
+.vW .page-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 2px 10px; }
+.vW .page-head h3 { font-size: 23px; font-weight: 700; letter-spacing: -.3px; color: var(--wb-text); }
+.vW .chip { font-size: 12px; font-weight: 600; color: var(--wb-accent); background: var(--wb-card); border: 1px solid var(--wb-border-soft); border-radius: 999px; padding: 6px 12px; }
+.vW .section-title { font-size: 12px; font-weight: 600; color: var(--wb-text2); padding: 8px 2px 7px; border-bottom: 1px solid var(--wb-border-soft); margin-bottom: 8px; }
+.vW .card { background: var(--wb-card); border: 1px solid var(--wb-border); border-radius: 12px; box-shadow: var(--wb-shadow); padding: 14px; margin-bottom: 10px; }
+.vW .status-card { position: relative; }
+.vW .status-card::before { content: ""; position: absolute; left: -1px; top: 13px; bottom: 13px; width: 3px; border-radius: 2px; background: var(--amber); }
+.vW .status-row { display: flex; align-items: center; gap: 8px; }
+.vW .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.vW .dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.vW .status-text { font-size: 16px; font-weight: 600; }
+.vW .status-meta { margin-left: auto; font-size: 12px; color: var(--wb-text2); font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vW .status-sub { font-size: 12px; color: var(--wb-text2); margin-top: 7px; line-height: 1.6; }
+.vW .status-sub b { color: var(--wb-text); }
+.vW .key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+.vW .key-card { background: var(--wb-card); border: 1px solid var(--wb-border); border-radius: 12px; box-shadow: var(--wb-shadow); padding: 12px 13px; }
+.vW .k-name { font-size: 12px; color: var(--wb-text2); display: flex; justify-content: space-between; }
+.vW .k-star { color: #F5B940; font-size: 11px; }
+.vW .k-value { font-size: 25px; font-weight: 700; margin-top: 5px; font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: -.3px; }
+.vW .k-unit { font-size: 12px; color: var(--wb-text2); font-weight: 500; margin-left: 2px; font-family: -apple-system, "PingFang SC", sans-serif; }
+.vW .alarm-on { color: var(--red) !important; }
+.vW .sum-card, .vW .var-card, .vW .set-card { padding: 2px 13px; }
+.vW .sum-row, .vW .var-row, .vW .set-row { display: flex; align-items: center; gap: 9px; padding: 11px 0; }
+.vW .sum-row + .sum-row, .vW .var-row + .var-row, .vW .set-row + .set-row { border-top: 1px solid var(--wb-border-soft); }
+.vW .badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.vW .badge-red { background: var(--red-bg); color: #A32D2D; }
+.vW .badge-gray { background: #eef4f8; color: var(--wb-text2); }
+.vW .sum-count { flex: 1; color: var(--wb-text2); font-size: 13px; }
+.vW .chev { color: var(--wb-text2); opacity: .5; }
+.vW .a-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; }
+.vW .a-dot.off { background: transparent; }
+.vW .v-info { flex: 1; min-width: 0; }
+.vW .v-name { font-size: 14px; font-weight: 500; }
+.vW .v-addr { font-size: 11px; color: var(--wb-text2); opacity: .75; margin-top: 1px; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vW .v-value { font-size: 16px; font-weight: 600; white-space: nowrap; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vW .v-value .u { font-size: 11px; color: var(--wb-text2); font-weight: 500; font-family: -apple-system, "PingFang SC", sans-serif; }
+.vW .stale { color: var(--wb-text2); opacity: .5; }
+.vW .set-ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+.vW .set-body { flex: 1; font-size: 14px; }
+.vW .set-sub { font-size: 11px; color: var(--wb-text2); margin-top: 1px; }
+.vW .row-badge { font-size: 10px; font-weight: 600; background: var(--red-bg); color: #A32D2D; border-radius: 999px; padding: 2px 8px; }
+.vW .foot { text-align: center; font-size: 11px; color: var(--wb-text2); opacity: .6; padding: 12px 0 4px; }
+
+/* ================================================================
+   对照列 · 现行版（B+C 混合绿，当前线上）
+   ================================================================ */
+.vG {
+  --bg: #F2F2F7; --card: #FFFFFF; --text: #1C1C1E; --text2: #8E8E93; --text3: #AEAEB2;
+  --green-deep: #0E8345; --green-bg: #E8F7EE; --red: #FF3B30; --red-bg: #FCEBEB;
+  --amber: #FF9500; --amber-bg: #FAEEDA; --gray-bg: #EFEFF4; --sep: rgba(60,60,67,.12);
+  --border: #E3E3E8;
+  background: var(--bg); color: var(--text); display: flex;
+}
+.vG .rail { width: 64px; flex: none; height: 100%; background: var(--card); border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; padding: 12px 8px; }
+.vG .rail .rb { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 9px 0; border: none; border-radius: 10px; background: none; color: var(--text2); font-size: 10px; font-weight: 500; cursor: pointer; }
+.vG .rail .rb .ic { width: 21px; height: 21px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.vG .rail .rb.on { background: var(--green-bg); color: var(--green-deep); font-weight: 600; }
+.vG .rail .rb.sink { margin-top: auto; }
+.vG .rail .rb .nbadge { position: absolute; margin: -22px 0 0 22px; background: var(--red); color: #fff; font-size: 9px; font-weight: 700; border-radius: 999px; min-width: 15px; height: 15px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.vG .content { flex: 1; min-width: 0; padding: 0 12px 20px; }
+.vG .page-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 2px 10px; }
+.vG .page-head h3 { font-size: 23px; font-weight: 700; letter-spacing: -.3px; }
+.vG .chip { font-size: 12px; font-weight: 600; color: var(--green-deep); background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; }
+.vG .section-title { font-size: 12px; font-weight: 600; color: var(--text2); padding: 8px 2px 7px; border-bottom: 1px solid var(--sep); margin-bottom: 8px; }
+.vG .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+.vG .status-card { position: relative; }
+.vG .status-card::before { content: ""; position: absolute; left: -1px; top: 13px; bottom: 13px; width: 3px; border-radius: 2px; background: var(--amber); }
+.vG .status-row { display: flex; align-items: center; gap: 8px; }
+.vG .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.vG .dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.vG .status-text { font-size: 16px; font-weight: 600; }
+.vG .status-meta { margin-left: auto; font-size: 12px; color: var(--text2); font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vG .status-sub { font-size: 12px; color: var(--text2); margin-top: 7px; line-height: 1.6; }
+.vG .status-sub b { color: var(--text); }
+.vG .key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px; }
+.vG .key-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 13px; }
+.vG .k-name { font-size: 12px; color: var(--text2); display: flex; justify-content: space-between; }
+.vG .k-star { color: #F5B940; font-size: 11px; }
+.vG .k-value { font-size: 25px; font-weight: 700; margin-top: 5px; font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: -.3px; }
+.vG .k-unit { font-size: 12px; color: var(--text2); font-weight: 500; margin-left: 2px; font-family: -apple-system, "PingFang SC", sans-serif; }
+.vG .alarm-on { color: var(--red) !important; }
+.vG .sum-card, .vG .var-card, .vG .set-card { padding: 2px 13px; }
+.vG .sum-row, .vG .var-row, .vG .set-row { display: flex; align-items: center; gap: 9px; padding: 11px 0; }
+.vG .sum-row + .sum-row, .vG .var-row + .var-row, .vG .set-row + .set-row { border-top: 1px solid var(--sep); }
+.vG .badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
+.vG .badge-red { background: var(--red-bg); color: #A32D2D; }
+.vG .badge-gray { background: var(--gray-bg); color: var(--text2); }
+.vG .sum-count { flex: 1; color: var(--text2); font-size: 13px; }
+.vG .chev { color: var(--text3); }
+.vG .a-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; }
+.vG .a-dot.off { background: transparent; }
+.vG .v-info { flex: 1; min-width: 0; }
+.vG .v-name { font-size: 14px; font-weight: 500; }
+.vG .v-addr { font-size: 11px; color: var(--text3); margin-top: 1px; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vG .v-value { font-size: 16px; font-weight: 600; white-space: nowrap; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+.vG .v-value .u { font-size: 11px; color: var(--text2); font-weight: 500; font-family: -apple-system, "PingFang SC", sans-serif; }
+.vG .stale { color: var(--text3); }
+.vG .set-ic { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex: none; }
+.vG .set-body { flex: 1; font-size: 14px; }
+.vG .set-sub { font-size: 11px; color: var(--text2); margin-top: 1px; }
+.vG .row-badge { font-size: 10px; font-weight: 600; background: var(--red-bg); color: #A32D2D; border-radius: 999px; padding: 2px 8px; }
+.vG .foot { text-align: center; font-size: 11px; color: var(--text3); padding: 12px 0 4px; }
+</style>
+</head>
+<body>
+
+<div class="preview-head">
+  <h1>plc-monitor · WorkBuddy 主题版</h1>
+  <p>设计令牌全部读自 <b>WorkBuddy 当前生效皮肤</b>（skin.v2.css · touwaq 浅蓝主题），非猜测：品牌蓝 <b>#0074c5</b>、画布 #f9fcfe、内嵌面 #f2f7fb、卡片白 + 资源卡描边、极软投影。左列 = WorkBuddy 主题版，右列 = 现行绿版对照。<b>状态语义色不随主题漂移</b>：在线绿、异常橙、报警红在两版中一致。</p>
+  <span class="mock-tag">示意数据 · 非真实 PLC 读数</span>
+  <div class="token-table">
+    <b>令牌对照</b>（左：WorkBuddy 值，右：现行值）——
+    强调色 <code>#0074c5</code> ↔ <code>#0E8345</code> ·
+    页面底 <code>#f9fcfe</code> ↔ <code>#F2F2F7</code> ·
+    侧栏底 <code>#f2f7fb</code> ↔ <code>#FFFFFF</code> ·
+    激活底 <code>#e6f4ff</code> ↔ <code>#E8F7EE</code> ·
+    文字 <code>#00274f</code> ↔ <code>#1C1C1E</code> ·
+    卡片圆角 <code>12px</code> ↔ <code>10px</code>（WorkBuddy 组件层圆角略大）
+  </div>
+</div>
+
+<div class="grid">
+
+  <!-- ============ 版W：WorkBuddy 主题 ============ -->
+  <div class="col">
+    <div class="col-note">
+      <h2>版W · WorkBuddy 主题版（推荐）</h2>
+      <p>与 WorkBuddy 本体同一套浅蓝语言：品牌蓝只用于「交互态」（激活导航/链接/主按钮），设备状态色独立。侧栏用内嵌面底色，卡片白底软影。</p>
+    </div>
+    <div class="phone"><div class="screen"><div class="vW">
+      <div class="rail">
+        <button class="rb on"><span class="ic">⌂</span>总览</button>
+        <button class="rb"><span class="ic">◷</span>数据</button>
+        <button class="rb"><span class="ic">☢</span>报警<span class="nbadge">1</span></button>
+        <button class="rb sink"><span class="ic">⚙</span>设置</button>
+      </div>
+      <div class="content">
+        <div class="page-head"><h3>总览</h3><span class="chip">1号线 注塑机 ▾</span></div>
+        <div class="card status-card">
+          <div class="status-row"><span class="dot warn"></span><span class="status-text">PLC 异常</span><span class="status-meta">12-04 21:20</span></div>
+          <div class="status-sub"><b>1号线 注塑机</b> PLC 读取失败：连接超时——请检查 PLC 电源/网线，或是否需要到场处理</div>
+        </div>
+        <div class="section-title">关键指标</div>
+        <div class="key-grid">
+          <div class="key-card"><div class="k-name"><span>料筒温度</span><span class="k-star">★</span></div><div class="k-value">186.50<span class="k-unit">℃</span></div></div>
+          <div class="key-card"><div class="k-name"><span>电机电流</span><span class="k-star">★</span></div><div class="k-value alarm-on">12.80<span class="k-unit">A</span></div></div>
+        </div>
+        <div class="section-title">报警摘要</div>
+        <div class="card sum-card">
+          <div class="sum-row"><span class="badge badge-red">当前报警</span><span class="sum-count">1 条进行中</span><span class="chev">›</span></div>
+          <div class="sum-row"><span class="badge badge-gray">历史记录</span><span class="sum-count">23 条已恢复</span><span class="chev">›</span></div>
+        </div>
+        <div class="section-title">实时数据（节选）</div>
+        <div class="card var-card">
+          <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">料筒温度</div><div class="v-addr">DB10.DBB0 · Real</div></div><div class="v-value">186.50<span class="u">℃</span></div></div>
+          <div class="var-row"><span class="a-dot"></span><div class="v-info"><div class="v-name">电机过载</div><div class="v-addr">DB10.DBB8.0 · Bool</div></div><div class="v-value alarm-on">1</div></div>
+          <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">循环计数</div><div class="v-addr">DB10.DBB4 · Int</div></div><div class="v-value stale">--</div></div>
+        </div>
+        <div class="section-title">设置</div>
+        <div class="card set-card">
+          <div class="set-row"><span class="set-ic" style="background:#e6f4ff">⚙</span><div class="set-body">设备管理<div class="set-sub">1 台设备</div></div><span class="chev">›</span></div>
+          <div class="set-row"><span class="set-ic" style="background:#e6f4ff">⭳</span><div class="set-body">备份与恢复<div class="set-sub">本地存储</div></div><span class="row-badge">提醒</span><span class="chev">›</span></div>
+        </div>
+        <div class="foot">plc功能监控 v1.1 · 示意数据</div>
+      </div>
+    </div></div></div>
+  </div>
+
+  <!-- ============ 对照：现行绿版 ============ -->
+  <div class="col">
+    <div class="col-note">
+      <h2>对照 · 现行版（B+C 混合绿）</h2>
+      <p>当前线上版本：结构完全相同，仅配色体系不同（绿强调 + 灰白面层）。两版结构、布局、状态语义一致，可直接对比配色气质。</p>
+    </div>
+    <div class="phone"><div class="screen"><div class="vG">
+      <div class="rail">
+        <button class="rb on"><span class="ic">⌂</span>总览</button>
+        <button class="rb"><span class="ic">◷</span>数据</button>
+        <button class="rb"><span class="ic">☢</span>报警<span class="nbadge">1</span></button>
+        <button class="rb sink"><span class="ic">⚙</span>设置</button>
+      </div>
+      <div class="content">
+        <div class="page-head"><h3>总览</h3><span class="chip">1号线 注塑机 ▾</span></div>
+        <div class="card status-card">
+          <div class="status-row"><span class="dot warn"></span><span class="status-text">PLC 异常</span><span class="status-meta">12-04 21:20</span></div>
+          <div class="status-sub"><b>1号线 注塑机</b> PLC 读取失败：连接超时——请检查 PLC 电源/网线，或是否需要到场处理</div>
+        </div>
+        <div class="section-title">关键指标</div>
+        <div class="key-grid">
+          <div class="key-card"><div class="k-name"><span>料筒温度</span><span class="k-star">★</span></div><div class="k-value">186.50<span class="k-unit">℃</span></div></div>
+          <div class="key-card"><div class="k-name"><span>电机电流</span><span class="k-star">★</span></div><div class="k-value alarm-on">12.80<span class="k-unit">A</span></div></div>
+        </div>
+        <div class="section-title">报警摘要</div>
+        <div class="card sum-card">
+          <div class="sum-row"><span class="badge badge-red">当前报警</span><span class="sum-count">1 条进行中</span><span class="chev">›</span></div>
+          <div class="sum-row"><span class="badge badge-gray">历史记录</span><span class="sum-count">23 条已恢复</span><span class="chev">›</span></div>
+        </div>
+        <div class="section-title">实时数据（节选）</div>
+        <div class="card var-card">
+          <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">料筒温度</div><div class="v-addr">DB10.DBB0 · Real</div></div><div class="v-value">186.50<span class="u">℃</span></div></div>
+          <div class="var-row"><span class="a-dot"></span><div class="v-info"><div class="v-name">电机过载</div><div class="v-addr">DB10.DBB8.0 · Bool</div></div><div class="v-value alarm-on">1</div></div>
+          <div class="var-row"><span class="a-dot off"></span><div class="v-info"><div class="v-name">循环计数</div><div class="v-addr">DB10.DBB4 · Int</div></div><div class="v-value stale">--</div></div>
+        </div>
+        <div class="section-title">设置</div>
+        <div class="card set-card">
+          <div class="set-row"><span class="set-ic" style="background:#E8F7EE">⚙</span><div class="set-body">设备管理<div class="set-sub">1 台设备</div></div><span class="chev">›</span></div>
+          <div class="set-row"><span class="set-ic" style="background:#FAEEDA">⭳</span><div class="set-body">备份与恢复<div class="set-sub">本地存储</div></div><span class="row-badge">提醒</span><span class="chev">›</span></div>
+        </div>
+        <div class="foot">plc功能监控 v1.1 · 示意数据</div>
+      </div>
+    </div></div></div>
+  </div>
+
+</div>
+
+<p style="text-align:center;color:#8E8E93;font-size:12px;margin-top:26px;max-width:760px;margin-left:auto;margin-right:auto;line-height:1.8">
+  说明：微交互（hover 抬升/按压下沉/焦点环）在真实 App 中生效。选版确认后我把令牌映射进 style.css，<br>
+  状态语义色（在线绿/异常橙/报警红）在任何一版中都保持不变。
+</p>
+
+</body>
+</html>
