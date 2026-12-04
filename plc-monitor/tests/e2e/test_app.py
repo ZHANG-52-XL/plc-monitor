@@ -657,6 +657,9 @@ def t14_ipad_and_phone_viewports(browser):
     page.click('[data-tab="overview"]'); page.wait_for_timeout(300)
     y3 = page.locator('.siderail .rail-sink').bounding_box()['y']
     check("iPad 横屏：切换导航时设置按钮位置稳定", y1 == y2 == y3, f"y={y1},{y2},{y3}")
+    sink = page.locator('.siderail .rail-sink').bounding_box()
+    check("iPad 横屏：设置按钮钉在屏幕最下方", sink['y'] + sink['height'] >= 820 - 12,
+          f"按钮底缘={sink['y'] + sink['height']}, 视口=820")
     ctx.close()
     # 手机竖屏 390×844（窄屏断点：shell 限宽 704px 居中，手机宽 < 704 → 容器即屏宽）
     ctx = browser.new_context(viewport={"width": 390, "height": 844})

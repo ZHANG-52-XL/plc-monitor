@@ -91,6 +91,15 @@ body {
   #shell { max-width: none; }
   #app { max-width: 720px; margin: 0 auto; }
   .subview { max-width: 720px; }
+  /* 设置钉在屏幕最下方：fixed 相对布局视口，点击导航时位置恒定
+     （滚动致地址栏收起时会平滑落底一次，属 iOS 通病，可接受）。
+     rail 流内预留按钮空间防重叠；窄屏（<760px）保持流内固定顺序。 */
+  .siderail { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .siderail .rail-sink {
+    position: fixed; left: 8px;
+    bottom: env(safe-area-inset-bottom, 0px);
+    width: calc(var(--rail-w) - 16px);
+  }
 }
 
 .page-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 4px 12px; }
