@@ -243,8 +243,10 @@ class Store:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.devices_file = self.dir / "devices.json"
         self.alarms_file = self.dir / "alarms.json"
+        self.deleted_file = self.dir / "deleted.json"   # 软删除墓碑：防止离线端重连时复活已删设备
         self.devices = {}   # id -> device cfg
         self.alarms = []    # 报警记录列表，新的在前
+        self.deleted = []   # 已删除的设备 id（墓碑）
         self._load()
 
     def _load(self):
@@ -259,14 +261,25 @@ class Store:
                 self.alarms = json.loads(self.alarms_file.read_text(encoding="utf-8"))
             except Exception as e:
                 LOG.warning("alarms.json 读取失败（已忽略）: %s", e)
+        if self.deleted_file.exists():
+            try:
+                self.deleted = json.loads(self.deleted_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                LOG.warning("deleted.json 读取失败（已忽略）: %s", e)
 
     def save_devices(self):
         _atomic_write(self.devices_file, list(self.devices.values()))
+
+    def save_deleted(self):
+        _atomic_write(self.deleted_file, self.deleted)
 
     def save_alarms(self):
         _atomic_write(self.alarms_file, self.alarms)
 
     def register(self, dev):
+        if dev["id"] in self.deleted:
+            self.deleted.remove(dev["id"])   # 删除后重新添加 → 撤销墓碑
+            self.save_deleted()
         self.devices[dev["id"]] = dev
         self.save_devices()
 
@@ -274,6 +287,9 @@ class Store:
         if dev_id in self.devices:
             del self.devices[dev_id]
             self.save_devices()
+            if dev_id not in self.deleted:
+                self.deleted.append(dev_id)   # 立墓碑：其他离线端重连提交该设备时将被过滤
+                self.save_deleted()
 
     def recent_alarms(self, n):
         return self.alarms[:n]
@@ -343,6 +359,11 @@ class Monitor:
         ex = self.pools.pop(dev_id, None)
         if ex:
             ex.shutdown(wait=False)
+
+    async def broadcast_devices(self):
+        """把权威设备列表 + 删除墓碑广播给所有在线客户端（跨端配置实时同步）。"""
+        await self.broadcast({"type": "devices", "devices": list(self.store.devices.values()),
+                              "deleted": list(self.store.deleted)})
 
     async def broadcast(self, payload):
         dead = []
@@ -474,6 +495,9 @@ async def ws_handler(request):
         # 连接建立即同步报警历史（与是否已注册设备无关，保证新手机也能拿到全部历史）
         await ws.send_json({"type": "alarms",
                             "records": monitor.store.recent_alarms(SYNC_ALARM_COUNT)})
+        # 并推送权威设备列表与墓碑：新端连上即可看到其他端添加的设备（跨端同步）
+        await ws.send_json({"type": "devices", "devices": list(monitor.store.devices.values()),
+                            "deleted": list(monitor.store.deleted)})
     except Exception:
         pass
     try:
@@ -501,6 +525,7 @@ async def ws_handler(request):
                         LOG.info("[配置] 设备 %s 已注册（%d 个变量，7×24 监控中）",
                                  dev.get("name", "?"), len(dev["variables"]))
                         await ws.send_json({"type": "ack", "deviceId": dev["id"]})
+                        await monitor.broadcast_devices()   # 跨端同步：其他在线客户端即时收到
                     else:
                         await ws.send_json({"type": "ack", "deviceId": ""})
                 elif mtype == "unregister":
@@ -509,6 +534,21 @@ async def ws_handler(request):
                         monitor.store.unregister(dev_id)
                         monitor.stop_task(dev_id)
                         LOG.info("[配置] 设备 %s 已停止监控", dev_id)
+                        await monitor.broadcast_devices()   # 跨端同步：其他在线客户端即时移除
+                elif mtype == "sync-devices":
+                    # 客户端连上后提交本地设备（离线期间新增的）；已立墓碑的过滤，防止复活
+                    added = 0
+                    for dev in (data.get("devices") or []):
+                        if not dev.get("id") or dev["id"] in monitor.store.deleted:
+                            continue
+                        dev["variables"] = dev.get("variables", []) or []
+                        dev.setdefault("pollInterval", 2)
+                        monitor.store.register(dev)
+                        monitor.ensure_task(dev["id"])
+                        added += 1
+                    if added:
+                        LOG.info("[同步] 客户端提交 %d 台设备已并入监控", added)
+                    await monitor.broadcast_devices()
             elif msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE, WSMsgType.CLOSING):
                 break
     finally:

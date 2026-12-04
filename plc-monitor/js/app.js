@@ -145,12 +145,14 @@ function connectWS() {
     state.connected = true;
     renderStatus();
     sendConfig();
+    syncLocalDevices();   // 提交本地离线期间新增的设备（桥接墓碑过滤已删项）
   };
   ws.onmessage = ev => {
     let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
     if (msg.type === 'data') onData(msg);
     else if (msg.type === 'alarms') (msg.records || []).forEach(mergeAlarmRecord);
     else if (msg.type === 'alarm') mergeAlarmRecord(msg.record);
+    else if (msg.type === 'devices') mergeDevices(msg.devices || [], msg.deleted || []);
     else if (msg.type === 'error') {
       const dev = curDevice();
       const id = msg.deviceId || (dev ? dev.id : null);
@@ -199,6 +201,59 @@ function sendConfig() {
     type: 'config',
     interval: state.refreshSec,
     device: dev ? { id: dev.id, name: dev.name, ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables } : null,
+  }));
+}
+/* ---------- 跨端配置同步（桥接权威 + 软删除墓碑） ----------
+ * 桥接广播 = 权威列表 + 删除墓碑。合并规则：
+ * 1) 墓碑内的设备 → 本地删除（其他端删的会传播过来）；
+ * 2) 桥接列表内的 → 权威覆盖本地同 id；
+ * 3) 本地独有（本端离线期间新增、桥接还不知道）→ 保留并回传桥接，
+ *    桥接纳入后下一轮广播收敛（不会循环）。
+ * 广播由「用户动作」触发（本端新增/修改/删除），不会形成消息风暴。 */
+async function mergeDevices(list, deletedIds) {
+  const incoming = (list || []).filter(d => d && d.id).map(d => ({ ...d, variables: d.variables || [] }));
+  const tombs = new Set(deletedIds || []);
+  const removed = state.devices.filter(d => tombs.has(d.id));   // 其他端删除 → 本地同步移除
+  const byId = new Map(incoming.map(d => [d.id, d]));
+  const localOnly = [];
+  for (const d of state.devices) {
+    if (tombs.has(d.id) || byId.has(d.id)) continue;
+    localOnly.push(d);   // 本端离线新增，桥接还没有
+  }
+  const merged = [...incoming, ...localOnly];
+  const ids = new Set(merged.map(d => d.id));
+  state.devices = merged;
+  await dbClear('devices');
+  for (const d of merged) await dbPut('devices', d);
+  if (state.currentDeviceId && !ids.has(state.currentDeviceId)) {
+    // 当前设备在其他端被删除 → 取消选择
+    state.currentDeviceId = null;
+    await dbSetKv('currentDeviceId', null);
+    state.snapshot = {}; state.trends = {}; state.deviceError = {};
+  } else if (!state.currentDeviceId && merged.length) {
+    // 本地尚未选择设备（如电脑端首次收到同步）→ 自动选中第一台
+    state.currentDeviceId = merged[0].id;
+    await dbSetKv('currentDeviceId', state.currentDeviceId);
+    sendConfig();
+  }
+  renderAll();
+  if (removed.length) toast(`已同步：${removed.length} 台设备在其他端被删除`);
+  if (localOnly.length) syncLocalDevices();   // 把离线新增提交给桥接
+}
+function syncLocalDevices() {
+  if (!ws || ws.readyState !== 1 || !state.devices.length) return;
+  ws.send(JSON.stringify({
+    type: 'sync-devices',
+    devices: state.devices.map(d => ({ id: d.id, name: d.name, ip: d.ip, rack: d.rack, slot: d.slot, port: d.port, pollInterval: d.pollInterval || state.refreshSec, variables: d.variables })),
+  }));
+}
+/* 向桥接注册/更新一台指定设备（保存后立即让其他端看到，不必等它被选中） */
+function sendDeviceConfig(dev) {
+  if (!ws || ws.readyState !== 1 || !dev) return;
+  ws.send(JSON.stringify({
+    type: 'config',
+    interval: dev.pollInterval || state.refreshSec,
+    device: { id: dev.id, name: dev.name, ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables },
   }));
 }
 function onData(msg) {
@@ -609,7 +664,7 @@ async function saveEditor() {
   if (isNew && !state.currentDeviceId) await switchDevice(dev.id);
   $('editor-modal').hidden = true;
   toast('已保存');
-  sendConfig();
+  sendDeviceConfig(dev);   // 立即注册到桥接 → 广播给其他端（不等被选中）
   renderAll();
 }
 async function deleteEditing() {
@@ -680,6 +735,7 @@ async function importBackup(file) {
   $('bridge-token-input').value = state.bridgeToken;
   setSegmented('interval-seg', String(state.refreshSec));
   sendConfig();
+  syncLocalDevices();   // 导入的设备也推给桥接 → 其他端实时看到
   renderAll();
   toast('导入完成');
 }

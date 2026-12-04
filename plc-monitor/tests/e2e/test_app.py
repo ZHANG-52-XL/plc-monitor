@@ -119,6 +119,10 @@ def add_device(page, name, ip="192.168.0.1", var_name="温度", var_type="Real",
             item2.locator('.ve-alarm').check()
     page.click('#editor-save')
     page.wait_for_timeout(300)
+    # 同步时代：新端可能从桥接收到了其他端的历史设备并自动选中第一台——
+    # 显式切换到刚添加的设备，保证后续断言针对的就是它（行点击 = switchDevice）
+    page.locator('.device-row', has_text=name).first.locator('.dev-name').click()
+    page.wait_for_timeout(300)
 
 
 def goto_data(page):
@@ -344,7 +348,8 @@ def t7_backup_roundtrip(browser):
           download.suggested_filename)
     download.save_as(str(out_file))
     data = json.loads(out_file.read_text(encoding="utf-8"))
-    check("备份含设备配置", len(data.get("devices", [])) == 1 and data["devices"][0]["name"] == "备份前设备")
+    check("备份含设备配置", any(d.get("name") == "备份前设备" for d in data.get("devices", [])),
+          f"devices={[d.get('name') for d in data.get('devices', [])]}")
     check("备份含设置/快照字段", "settings" in data and "lastSnapshot" in data)
     # 修改备份后导入 → 全量覆盖
     data["devices"][0]["name"] = "恢复测试机"
@@ -370,7 +375,7 @@ def t7_backup_roundtrip(browser):
     page.wait_for_timeout(300)
     page.click('[data-tab="devices"]')
     page.wait_for_selector('.device-row')
-    check("导入覆盖后设备名为恢复测试机", "恢复测试机" in page.locator('.device-row').first.inner_text())
+    check("导入覆盖后设备名为恢复测试机", page.locator('.device-row', has_text="恢复测试机").count() >= 1)
     ctx.close()
 
 
@@ -427,6 +432,11 @@ def t9_offline_alarm_sync(browser):
     page2.reload()
     page2.wait_for_function("state.alarms.length > 0", timeout=15000)
     check("刷新后报警历史仍保留", page2.evaluate("state.alarms.length") > 0)
+    # 报警页按当前设备过滤（设备中心设计）：同步后本端可能自动选中了别的设备，
+    # 先切回常驻设备再断言历史列表
+    page2.click('[data-tab="devices"]')
+    page2.locator('.device-row', has_text="常驻设备").first.locator('.dev-name').click()
+    page2.wait_for_timeout(300)
     open_alarm_page(page2, "history")
     check("报警页可见历史记录", page2.locator('.alarm-item').count() >= 1)
     ctx2.close()
@@ -475,8 +485,8 @@ def t10_edge_cases(browser):
     page.wait_for_timeout(300)
     page.click('[data-tab="devices"]')
     page.wait_for_selector('.device-row')
-    check("取消导入后原设备保留", "边界设备" in page.locator('.device-row').first.inner_text())
-    check("取消导入未写入导入源设备", page.locator('.device-row').count() == 1)
+    check("取消导入后原设备保留", page.locator('.device-row', has_text="边界设备").count() >= 1)
+    check("取消导入未写入导入源设备", page.locator('.device-row', has_text="导入源设备").count() == 0)
     # 4) 编辑设备改名（修改路径）
     dlg2 = setup_dialogs(page, mode="accept")
     page.click('.device-row .dev-edit')
@@ -493,7 +503,7 @@ def t10_edge_cases(browser):
     check("改名刷新后仍保留", "改名后设备" in page.locator('.device-row').first.inner_text())
     # 6) 清空报警历史：取消 → 保留（无报警时按钮隐藏，先注入一条历史）
     page.evaluate("""() => {
-        const rec = {id: 'e2e-a1', deviceId: state.devices[0].id, deviceName: '改名后设备',
+        const rec = {id: 'e2e-a1', deviceId: state.currentDeviceId, deviceName: '改名后设备',
                      name: '温度越限', triggeredAt: Date.now() - 60000, restoredAt: Date.now()};
         state.alarms.unshift(rec);
         dbPut('alarms', rec);
@@ -571,15 +581,17 @@ def t12_status_breakdown(browser):
     page = ctx.new_page()
     add_device(page, "异常设备", var_name="温度")
     page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
-    # 先注销桥接侧监控，停止真实数据流（避免注入的错误态被实时数据立即清除）
+    # 拉长轮询间隔到 60s 制造"无数据窗口"，让注入的异常态稳定。
+    # （同步时代 unregister 会作为删除广播到所有端并立墓碑，不能再用于"只停监控"）
     page.evaluate("""() => {
-        const dev = state.devices[0];
-        if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: 'unregister', deviceId: dev.id}));
+        const dev = state.devices.find(d => d.id === state.currentDeviceId);
+        dev.pollInterval = 60;
+        sendDeviceConfig(dev);
     }""")
-    page.wait_for_timeout(2600)   # 等桥接侧轮询任务停止（默认间隔 2s）
+    page.wait_for_timeout(3000)   # 等在途的最后一个周期数据落地，下一周期按 60s 排程
     # 注入桥接 error 广播的最终效果（与真实消息走同一 state.deviceError 通道）
     page.evaluate("""() => {
-        const dev = state.devices[0];
+        const dev = state.devices.find(d => d.id === state.currentDeviceId);
         state.deviceError[dev.id] = 'PLC 读取失败：连接超时';
         renderStatus();
     }""")
@@ -591,7 +603,7 @@ def t12_status_breakdown(browser):
     check("状态卡左侧语义条随状态变色", 'state-warn' in page.locator('#status-card').get_attribute('class'))
     # 数据恢复到达（真实 onData 入口）→ 自动回到在线
     page.evaluate("""() => {
-        const dev = state.devices[0];
+        const dev = state.devices.find(d => d.id === state.currentDeviceId);
         onData({type: 'data', deviceId: dev.id, ts: Date.now(), values: {温度: 36.5}});
     }""")
     page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=5000)
@@ -713,6 +725,32 @@ def t14_ipad_and_phone_viewports(browser):
     ctx.close()
 
 
+def t15_cross_client_sync(browser):
+    """T15 跨端配置实时同步：A 端添加/删除设备，B 端实时出现/消失（桥接中枢广播）。"""
+    print("\n[T15] 跨端配置实时同步")
+    ctx_a = browser.new_context(viewport={"width": 390, "height": 844})
+    ctx_b = browser.new_context(viewport={"width": 1180, "height": 820})
+    pa, pb = ctx_a.new_page(), ctx_b.new_page()
+    pa.goto(URL)
+    pa.wait_for_selector('#status-text')
+    pb.goto(URL)
+    pb.wait_for_selector('#status-text')
+    # A 端添加设备 → 桥接广播 → B 端实时出现
+    add_device(pa, "同步测试设备", var_name="温度")
+    pb.click('[data-tab="devices"]')
+    pb.wait_for_selector('text=同步测试设备', timeout=8000)
+    check("A 添加设备 → B 实时出现", True)
+    # A 端删除该设备（编辑器 → 删除 → 确认）→ B 端实时消失
+    dlg = setup_dialogs(pa, mode="accept")
+    pa.locator('.device-row', has_text="同步测试设备").locator('.dev-edit').click()
+    pa.click('#editor-delete')
+    pa.wait_for_timeout(600)
+    pb.wait_for_selector('text=同步测试设备', state='detached', timeout=8000)
+    check("A 删除设备 → B 实时消失", True)
+    ctx_a.close()
+    ctx_b.close()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -733,6 +771,7 @@ def main():
             t12_status_breakdown(browser)
             t13_backup_reminder(browser)
             t14_ipad_and_phone_viewports(browser)
+            t15_cross_client_sync(browser)
             browser.close()
     finally:
         bridge.stop()

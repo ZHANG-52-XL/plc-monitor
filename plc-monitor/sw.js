@@ -1,5 +1,5 @@
 /* plc功能监控 — Service Worker：缓存应用外壳，保证离线可打开 */
-const CACHE = 'plc-monitor-v22';
+const CACHE = 'plc-monitor-v23';
 const SHELL = [
   '/', '/index.html', '/css/style.css', '/js/app.js', '/js/lib.js',
   '/manifest.webmanifest', '/icons/icon-192.png?v=9', '/icons/icon-512.png?v=9',

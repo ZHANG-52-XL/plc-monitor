@@ -9,7 +9,8 @@
   5) 刷新档位切换生效（PRD A3）；
   6) 访问口令：WS 无/错误口令被拒 401、正确口令放行、auth-check 三态；
   7) 访问口令解析：--password 参数优先、password.txt 首行读取；
-  8) S7 长连接会话：连接复用、失败断开、连续失败阈值重建、换址重建。
+  8) S7 长连接会话：连接复用、失败断开、连续失败阈值重建、换址重建；
+  9) 跨端配置实时同步：devices 快照/广播、注销同步、软删除墓碑过滤与持久化。
 
 运行：python tests/test_bridge.py
 """
@@ -483,6 +484,79 @@ def test_password_resolve():
         check("password.txt 不存在（空目录）→ 空口令", bridge.resolve_password("", empty) == "")
 
 
+async def _wait_msg(ws, pred, timeout=8):
+    """在 WebSocket 上等待第一条满足条件的文本消息（超时返回 None）。"""
+    end = asyncio.get_event_loop().time() + timeout
+    while True:
+        left = end - asyncio.get_event_loop().time()
+        if left <= 0:
+            return None
+        try:
+            msg = await ws.receive(timeout=left)
+        except asyncio.TimeoutError:
+            return None
+        if msg.type != aiohttp.WSMsgType.TEXT:
+            continue
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            continue
+        if pred(data):
+            return data
+
+
+def test_device_sync():
+    print("\n[9] 跨端配置实时同步（devices 广播 + 软删除墓碑，独立端口 8091）")
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo", "--port", str(PORT),
+             "--data-dir", td],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                async with aiohttp.ClientSession() as ses:
+                    async with ses.ws_connect(f"ws://127.0.0.1:{PORT}/ws") as wa:
+                        # 1) 连接即收到权威设备快照（空仓库 → 空列表）
+                        first = await _wait_msg(wa, lambda m: m.get("type") == "devices")
+                        check("连接即收到 devices 快照", first is not None and first.get("devices") == [],
+                              str(first)[:120] if first else "未收到")
+                        async with ses.ws_connect(f"ws://127.0.0.1:{PORT}/ws") as wb:
+                            # 2) A 注册设备 → B 实时收到
+                            await wa.send_json({"type": "config", "interval": 2, "device": {
+                                "id": "dev-sync", "name": "同步设备", "ip": "1.2.3.4",
+                                "rack": 0, "slot": 1, "port": 102,
+                                "variables": [{"name": "温度", "type": "Real", "db": 1, "offset": 0}]}})
+                            got = await _wait_msg(wb, lambda m: m.get("type") == "devices"
+                                                  and any(d.get("id") == "dev-sync" for d in m.get("devices", [])))
+                            check("A 注册设备 → B 实时收到设备列表", got is not None)
+                            # 3) A 注销 → B 实时移除
+                            await wa.send_json({"type": "unregister", "deviceId": "dev-sync"})
+                            gone = await _wait_msg(wb, lambda m: m.get("type") == "devices"
+                                                   and all(d.get("id") != "dev-sync" for d in m.get("devices", [])))
+                            check("A 注销设备 → B 实时移除", gone is not None)
+                            # 4) 墓碑过滤：B 提交本地残留的 dev-sync → 不得复活
+                            await wb.send_json({"type": "sync-devices", "devices": [{
+                                "id": "dev-sync", "name": "同步设备", "ip": "1.2.3.4",
+                                "rack": 0, "slot": 1, "port": 102, "variables": []}]})
+                            back = await _wait_msg(wb, lambda m: m.get("type") == "devices"
+                                                   and all(d.get("id") != "dev-sync" for d in m.get("devices", [])))
+                            check("墓碑过滤：已删设备不得经 sync-devices 复活", back is not None)
+                            check("广播携带墓碑列表（供端侧同步删除）", back is not None and "dev-sync" in (back.get("deleted") or []),
+                                  str((back or {}).get("deleted")))
+                    # 5) 墓碑持久化（重启桥接后仍生效）
+                    deleted_file = Path(td) / "deleted.json"
+                    ok = deleted_file.exists() and "dev-sync" in deleted_file.read_text(encoding="utf-8")
+                    check("墓碑持久化到 deleted.json", ok)
+            asyncio.run(run())
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 def main():
     test_s7_decode()
     test_store_eval_alarms()
@@ -492,6 +566,7 @@ def main():
     test_interval_switch()
     test_auth_password()
     test_password_resolve()
+    test_device_sync()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
