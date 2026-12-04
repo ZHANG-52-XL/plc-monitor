@@ -660,6 +660,10 @@ def t14_ipad_and_phone_viewports(browser):
     sink = page.locator('.siderail .rail-sink').bounding_box()
     check("iPad 横屏：设置按钮钉在屏幕最下方", sink['y'] + sink['height'] >= 820 - 12,
           f"按钮底缘={sink['y'] + sink['height']}, 视口=820")
+    line = page.evaluate("""() => { const s = getComputedStyle(document.querySelector('#shell'), '::before');
+        return { pos: s.position, top: s.top, bottom: s.bottom, width: s.width }; }""")
+    check("iPad 横屏：rail 竖线直达屏幕最底端(fixed 上下贴边)",
+          line['pos'] == 'fixed' and line['top'] == '0px' and line['bottom'] == '0px', str(line))
     ctx.close()
     # 手机竖屏 390×844（窄屏断点：shell 限宽 704px 居中，手机宽 < 704 → 容器即屏宽）
     ctx = browser.new_context(viewport={"width": 390, "height": 844})

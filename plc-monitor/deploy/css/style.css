@@ -42,13 +42,15 @@ body {
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;   /* 数字等宽：实时刷新时数值不抖动 */
 }
-#shell { display: flex; max-width: 704px; margin: 0 auto; min-height: 100dvh; align-items: stretch;
-  /* 左侧 rail 区的 inset 底色 + 1px 分隔线画在 shell 渐变里：跟随内容高度，
-     不随 iOS Safari 工具栏显隐产生视口高度缺口 */
-  background: linear-gradient(90deg,
-    var(--inset) 0 var(--rail-w),
-    var(--border-soft) var(--rail-w) calc(var(--rail-w) + 1px),
-    var(--bg) calc(var(--rail-w) + 1px));
+#shell { display: flex; max-width: 704px; margin: 0 auto; min-height: 100dvh; align-items: stretch; }
+/* rail 区底色与分隔线：fixed 直达屏幕最底端（top:0/bottom:0 相对布局视口，
+   点击导航、切换内容高度均恒定满屏；iOS 地址栏收起时平滑伸长一次属通病）。
+   z-index:-1 垫在全部内容之下、页面底色之上。 */
+#shell::before {
+  content: ''; position: fixed; left: 0; top: 0; bottom: 0;
+  width: var(--rail-w); background: var(--inset);
+  border-right: 1px solid var(--border-soft);
+  z-index: -1;
 }
 #app { flex: 1; min-width: 0; position: relative; }
 
