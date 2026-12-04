@@ -1,27 +1,31 @@
-/* plc功能监控 — 设计语言：工作台「Quiet Confidence」收敛版 + 工控数字语言（B+C 混合）
- * 描边扁平卡替代阴影 / 10px 圆角 / 等宽数值字体 / 状态卡左侧语义条；
- * 配色不变：工业绿 + 状态红黄语义。 */
+/* plc功能监控 — 设计语言：WorkBuddy 主题（touwaq 浅蓝）× 工控数字语言
+ * 令牌来源：WorkBuddy skin.v2.css 实际值（accent #0074c5 / 画布 #f9fcfe /
+ * 内嵌面 #f2f7fb / 卡描边 #e3e7e9 / 文字 #00274f / 极软投影）。
+ * 品牌蓝只用于交互态；状态语义色（在线绿/异常橙/报警红）不随主题漂移。 */
 :root {
-  --bg: #F2F2F7;
+  --bg: #f9fcfe;
   --card: #FFFFFF;
-  --text: #1C1C1E;
-  --text2: #8E8E93;
-  --text3: #AEAEB2;
-  --green: #34C759;
-  --green-deep: #0E8345;
+  --inset: #f2f7fb;          /* ui-inset：侧栏/输入面 */
+  --accent: #0074c5;         /* ui-accent：品牌蓝，仅交互态 */
+  --accent-bg: #e6f4ff;      /* 选中/激活底 */
+  --text: #00274f;
+  --text2: #52708c;
+  --text3: #8aa3b8;
+  --green: #34C759;          /* 语义色：在线 */
   --green-bg: #E8F7EE;
-  --red: #FF3B30;
+  --red: #FF3B30;            /* 语义色：报警/断连 */
   --red-bg: #FCEBEB;
-  --amber: #FF9500;
+  --amber: #FF9500;          /* 语义色：异常/重连 */
   --amber-bg: #FAEEDA;
-  --gray-bg: #EFEFF4;
-  --sep: rgba(60, 60, 67, 0.12);
-  --border: #E3E3E8;          /* 扁平卡描边 */
+  --gray-bg: #f2f7fb;
+  --sep: rgba(0, 39, 79, 0.08);
+  --border: #e3e7e9;         /* WorkBuddy 资源卡描边 */
+  --border-soft: #e5f2fb;
   --mono: ui-monospace, "SF Mono", Consolas, monospace;
-  --r-lg: 10px;
-  --r-md: 12px;
-  --shadow: 0 1px 2px rgba(0,0,0,0.04);
-  --shadow-lift: 0 3px 10px rgba(0,0,0,0.07);
+  --r-lg: 12px;
+  --r-md: 10px;
+  --shadow: 0 1px 2px rgba(0, 39, 79, 0.04);
+  --shadow-lift: 0 6px 16px -8px rgba(0, 39, 79, 0.16);
   --tr: .18s ease;
   --rail-w: 64px;
 }
@@ -45,7 +49,7 @@ body {
 .siderail {
   width: var(--rail-w); flex: none;
   position: sticky; top: 0; height: 100dvh;
-  background: var(--card); border-right: 1px solid var(--border);
+  background: var(--inset); border-right: 1px solid var(--border-soft);
   display: flex; flex-direction: column; gap: 6px;
   padding: 12px 8px calc(12px + env(safe-area-inset-bottom, 0px));
   z-index: 20;
@@ -59,7 +63,7 @@ body {
 .siderail .tab-btn svg { width: 21px; height: 21px; }
 .siderail .tab-btn span { font-size: 10px; font-weight: 500; }
 .siderail .tab-btn:active { transform: translateY(1px); }
-.siderail .tab-btn.active { color: var(--green-deep); background: var(--green-bg); }
+.siderail .tab-btn.active { color: var(--accent); background: var(--accent-bg); }
 .siderail .rail-sink { margin-top: auto; }   /* 设置沉底 */
 
 /* ---------- 视图切换 ---------- */
@@ -75,7 +79,7 @@ body {
 .device-chip {
   display: inline-flex; align-items: center; gap: 5px;
   background: var(--card); border: 1px solid var(--border); border-radius: 999px;
-  padding: 7px 13px; font-size: 13px; color: var(--green-deep);
+  padding: 7px 13px; font-size: 13px; color: var(--accent);
   font-weight: 600; cursor: pointer; max-width: 210px;
 }
 .device-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -95,7 +99,7 @@ body {
 .status-row { display: flex; align-items: center; gap: 9px; }
 .status-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
 .status-dot.online { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
-.status-dot.offline { background: var(--text3); box-shadow: 0 0 0 4px #E9E9EC; }
+.status-dot.offline { background: var(--text3); box-shadow: 0 0 0 4px #e8f0f7; }
 .status-dot.connecting { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
 .status-dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }   /* PLC 异常：可重试的警示，区别于断连的红 */
 .status-dot.error { background: var(--red); box-shadow: 0 0 0 4px var(--red-bg); }
@@ -119,7 +123,7 @@ body {
 .badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; }
 .badge-red { background: var(--red-bg); color: #A32D2D; }
 .badge-gray { background: var(--gray-bg); color: var(--text2); }
-.badge-green { background: var(--green-bg); color: var(--green-deep); }
+.badge-green { background: var(--green-bg); color: var(--accent); }
 .alarm-summary-count { flex: 1; font-size: 14px; color: var(--text2); }
 .chev { color: var(--text3); font-size: 17px; }
 
@@ -132,7 +136,7 @@ body {
   border: none; background: transparent; padding: 5px 14px; border-radius: 7px;
   font-size: 13px; color: var(--text2); cursor: pointer; font-weight: 500; font-family: inherit;
 }
-.segmented button.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.segmented button.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 39, 79, .08); }
 .segmented.wide { width: 100%; margin-bottom: 14px; }
 .segmented.wide button { flex: 1; padding: 8px 0; font-size: 14px; }
 
@@ -156,7 +160,7 @@ body {
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .trend-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
 .trend-name { font-size: 15px; font-weight: 600; }
-.trend-value { font-size: 15px; font-weight: 600; color: var(--green-deep); font-family: var(--mono); }
+.trend-value { font-size: 15px; font-weight: 600; color: var(--accent); font-family: var(--mono); }
 #trend-canvas { width: 100%; height: 150px; display: block; }
 .trend-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); margin-top: 6px; }
 
@@ -187,12 +191,12 @@ body {
 .row-badge { font-size: 11px; font-weight: 600; background: var(--red-bg); color: #A32D2D; border-radius: 999px; padding: 2px 8px; flex: none; }
 .bridge-card .field-row { display: flex; gap: 8px; }
 .bridge-card input { flex: 1; min-width: 0; border: none; background: var(--gray-bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; transition: box-shadow var(--tr); }
-.bridge-card input:focus { box-shadow: 0 0 0 3px rgba(14, 131, 69, .28); }
+.bridge-card input:focus { box-shadow: 0 0 0 3px rgba(0, 116, 197, .28); }
 .app-foot { text-align: center; font-size: 12px; color: var(--text3); padding: 18px 0 6px; }
 
 /* ---------- 子页头部 ---------- */
-.sub-head { display: flex; align-items: center; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 10px; position: sticky; top: 0; background: rgba(242,242,247,.92); backdrop-filter: blur(14px); z-index: 5; }
-.back-btn { background: none; border: none; color: var(--green-deep); font-size: 15px; cursor: pointer; padding: 6px 8px; font-family: inherit; }
+.sub-head { display: flex; align-items: center; padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px 10px; position: sticky; top: 0; background: rgba(249, 252, 254, .92); backdrop-filter: blur(14px); z-index: 5; }
+.back-btn { background: none; border: none; color: var(--accent); font-size: 15px; cursor: pointer; padding: 6px 8px; font-family: inherit; }
 .sub-title { flex: 1; text-align: center; font-size: 16px; font-weight: 600; }
 .head-spacer { width: 60px; }
 
@@ -205,20 +209,20 @@ body {
 .dev-dot.idle { background: var(--text3); }
 .dev-body { flex: 1; min-width: 0; }
 .dev-name { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
-.dev-cur-badge { font-size: 11px; font-weight: 600; background: var(--green-bg); color: var(--green-deep); border-radius: 999px; padding: 2px 8px; }
+.dev-cur-badge { font-size: 11px; font-weight: 600; background: var(--accent-bg); color: var(--accent); border-radius: 999px; padding: 2px 8px; }
 .dev-ip { font-size: 12px; color: var(--text2); margin-top: 2px; font-family: ui-monospace, "SF Mono", Consolas, monospace; }
-.dev-edit { font-size: 13px; color: var(--green-deep); background: none; border: none; cursor: pointer; padding: 6px; font-family: inherit; }
+.dev-edit { font-size: 13px; color: var(--accent); background: none; border: none; cursor: pointer; padding: 6px; font-family: inherit; }
 
 /* ---------- 引导 ---------- */
 .guide-content { padding-top: 4px; }
 .guide-step { display: flex; gap: 13px; }
-.guide-no { width: 26px; height: 26px; border-radius: 50%; background: var(--green-deep); color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; }
+.guide-no { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; }
 .guide-body { flex: 1; }
 .guide-body h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .guide-body p { font-size: 13.5px; color: var(--text2); margin-bottom: 6px; }
 .guide-body b { color: var(--text); }
 .guide-note { font-size: 12.5px !important; color: var(--text3) !important; }
-.guide-body pre { background: #F6F6F8; border-radius: 9px; padding: 9px 12px; font-size: 12.5px; font-family: ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); overflow-x: auto; margin: 6px 0; }
+.guide-body pre { background: var(--inset); border-radius: 9px; padding: 9px 12px; font-size: 12.5px; font-family: ui-monospace, "SF Mono", Consolas, monospace; color: var(--text); overflow-x: auto; margin: 6px 0; }
 .guide-note-card { padding: 14px 16px; }
 .guide-note-card b { font-size: 14px; }
 .guide-note-card p { font-size: 13px; color: var(--text2); margin-top: 6px; line-height: 1.8; }
@@ -232,7 +236,7 @@ body {
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; flex: 1; }
 .field label { font-size: 12.5px; color: var(--text2); font-weight: 500; }
 .field input { border: none; background: var(--gray-bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; width: 100%; }
-.field input:focus { box-shadow: 0 0 0 2px var(--green); }
+.field input:focus { box-shadow: 0 0 0 3px rgba(0, 116, 197, .25); }
 .field-hint { font-size: 12px; color: var(--text3); margin-top: 8px; line-height: 1.6; }
 .field-row2 { display: flex; gap: 10px; }
 .field-row3 { display: flex; gap: 10px; }
@@ -246,7 +250,7 @@ body {
 .ve-name { flex: 1.4; } .ve-db { flex: 1; } .ve-off { flex: 1; } .ve-bit { flex: 1; } .ve-unit { flex: 1; } .ve-type { flex: 1; }
 .ve-flags { display: flex; gap: 16px; align-items: center; }
 .ve-flag { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text2); cursor: pointer; }
-.ve-flag input { accent-color: var(--green-deep); width: 15px; height: 15px; }
+.ve-flag input { accent-color: var(--accent); width: 15px; height: 15px; }
 .ve-del { margin-left: auto; background: none; border: none; color: var(--red); font-size: 13px; cursor: pointer; padding: 2px 4px; font-family: inherit; }
 
 /* ---------- 弹层 ---------- */
@@ -267,17 +271,17 @@ body {
 .modal-foot .primary-btn, .modal-foot .danger-btn { flex: 1; }
 
 /* ---------- 按钮 ---------- */
-.primary-btn { background: var(--green-deep); color: #fff; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; font-family: inherit; transition: transform var(--tr), opacity var(--tr); }
+.primary-btn { background: var(--accent); color: #fff; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; font-family: inherit; transition: transform var(--tr), opacity var(--tr); }
 .primary-btn:active { opacity: .85; transform: translateY(1px); }
-.primary-btn.plain { background: var(--green-bg); color: var(--green-deep); }
+.primary-btn.plain { background: var(--accent-bg); color: var(--accent); }
 .danger-btn { background: var(--red-bg); color: #A32D2D; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform var(--tr); }
 .danger-btn:active { transform: translateY(1px); }
-.ghost-btn { display: block; width: 100%; background: none; border: none; color: var(--green-deep); font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer; font-family: inherit; transition: transform var(--tr); }
+.ghost-btn { display: block; width: 100%; background: none; border: none; color: var(--accent); font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer; font-family: inherit; transition: transform var(--tr); }
 .ghost-btn:active { transform: translateY(1px); }
 .ghost-btn.danger { color: var(--red); }
 .text-btn { background: none; border: none; color: var(--text2); font-size: 14px; cursor: pointer; font-family: inherit; }
-.text-btn.accent { color: var(--green-deep); font-weight: 600; }
-.mini-btn { background: var(--green-bg); color: var(--green-deep); border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; transition: transform var(--tr); }
+.text-btn.accent { color: var(--accent); font-weight: 600; }
+.mini-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; transition: transform var(--tr); }
 .mini-btn:active { transform: translateY(1px); }
 .device-chip { transition: transform var(--tr); }
 .device-chip:active { transform: translateY(1px); }

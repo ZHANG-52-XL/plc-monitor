@@ -419,14 +419,14 @@ function drawTrend(devId, varName) {
   arr.forEach((p, i) => { const x = X(p.t), y = Y(p.v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
   const last = arr[arr.length - 1];
   ctx.lineTo(X(last.t), h - 14); ctx.lineTo(X(arr[0].t), h - 14); ctx.closePath();
-  ctx.fillStyle = 'rgba(52,199,89,0.12)'; ctx.fill();
+  ctx.fillStyle = 'rgba(0, 116, 197, 0.10)'; ctx.fill();
   // 线
   ctx.beginPath();
   arr.forEach((p, i) => { const x = X(p.t), y = Y(p.v); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.strokeStyle = '#0E8345'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.strokeStyle = '#0074c5'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
   // 最新点
   ctx.beginPath(); ctx.arc(X(last.t), Y(last.v), 3.5, 0, Math.PI * 2);
-  ctx.fillStyle = '#0E8345'; ctx.fill();
+  ctx.fillStyle = '#0074c5'; ctx.fill();
   $('trend-value').textContent = fmtNum(last.v);
 }
 window.addEventListener('resize', () => {
