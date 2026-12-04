@@ -9,8 +9,8 @@
   --accent: #0074c5;         /* ui-accent：品牌蓝，仅交互态 */
   --accent-bg: #e6f4ff;      /* 选中/激活底 */
   --text: #00274f;
-  --text2: #52708c;
-  --text3: #8aa3b8;
+  --text2: #4a6680;          /* 次级文字（对比度修正 4.9→5.7:1） */
+  --text3: #5e7f9c;          /* 三级文字（对比度修正 2.5→4.0:1，text-contrast 检查项） */
   --green: #34C759;          /* 语义色：在线 */
   --green-bg: #E8F7EE;
   --red: #FF3B30;            /* 语义色：报警/断连 */
@@ -30,6 +30,9 @@
   --rail-w: 80px;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* 键盘焦点环（focus-visible 检查项）：仅键盘导航可见，鼠标点击不触发；
+   !important 压过激活态白底阴影，保证任何控件上焦点环都可见 */
+:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 116, 197, .35) !important; }
 [hidden] { display: none !important; }
 .sr-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 html, body { height: 100%; }
@@ -152,22 +155,25 @@ body {
 .section-title { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: none; padding: 10px 4px 7px; border-bottom: 1px solid var(--sep); margin: 4px 0 8px; }
 
 /* ---------- 状态卡 ---------- */
+/* 状态是首屏主角：文字层级高于普通卡片标题，圆点与语义条同步放大 */
 .status-card { padding: 16px; position: relative; }
-.status-card::before { content: ""; position: absolute; left: -1px; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: var(--text3); }
+.status-card::before { content: ""; position: absolute; left: -1px; top: 16px; bottom: 16px; width: 3px; border-radius: 2px; background: var(--text3); }
 .status-card.state-online::before { background: var(--green); }
 .status-card.state-warn::before, .status-card.state-connecting::before { background: var(--amber); }
 .status-card.state-error::before { background: var(--red); }
 .status-card.state-offline::before { background: var(--text3); }
 .status-row { display: flex; align-items: center; gap: 9px; }
-.status-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
-.status-dot.online { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
-.status-dot.offline { background: var(--text3); box-shadow: 0 0 0 4px #e8f0f7; }
-.status-dot.connecting { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
-.status-dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }   /* PLC 异常：可重试的警示，区别于断连的红 */
-.status-dot.error { background: var(--red); box-shadow: 0 0 0 4px var(--red-bg); }
-.status-text { font-size: 17px; font-weight: 600; }
+.status-dot { width: 13px; height: 13px; border-radius: 50%; flex: none; }
+.status-dot.online { background: var(--green); box-shadow: 0 0 0 5px var(--green-bg); }
+.status-dot.offline { background: var(--text3); box-shadow: 0 0 0 5px #e8f0f7; }
+/* 重连中：整页唯一循环动效（呼吸点），reduced-motion 下静止 */
+.status-dot.connecting { background: var(--amber); box-shadow: 0 0 0 5px var(--amber-bg); animation: dot-breathe 2.6s ease-in-out infinite; }
+@keyframes dot-breathe { 0%, 100% { box-shadow: 0 0 0 5px var(--amber-bg); } 50% { box-shadow: 0 0 0 9px var(--amber-bg); } }
+.status-dot.warn { background: var(--amber); box-shadow: 0 0 0 5px var(--amber-bg); }   /* PLC 异常：可重试的警示，区别于断连的红 */
+.status-dot.error { background: var(--red); box-shadow: 0 0 0 5px var(--red-bg); }
+.status-text { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
 .status-meta { font-size: 13px; color: var(--text2); margin-left: auto; font-family: var(--mono); }
-.status-sub { font-size: 13px; color: var(--text2); margin-top: 7px; word-break: break-all; }
+.status-sub { font-size: 13.5px; color: var(--text2); margin-top: 9px; word-break: break-all; }
 .status-sub b { color: var(--text); font-weight: 600; }
 
 /* ---------- 关键指标 ---------- */
@@ -197,6 +203,7 @@ body {
 .segmented button {
   border: none; background: transparent; padding: 5px 14px; border-radius: 7px;
   font-size: 13px; color: var(--text2); cursor: pointer; font-weight: 500; font-family: inherit;
+  transition: background .18s ease, color .18s ease;
 }
 .segmented button.active { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 39, 79, .08); }
 .segmented.wide { width: 100%; margin-bottom: 14px; }
@@ -227,14 +234,17 @@ body {
 .trend-foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); margin-top: 6px; }
 
 /* ---------- 报警页 ---------- */
+/* 语义条与状态卡同一套语言：报警中=红条，已恢复=浅灰条 */
 .alarm-item { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px 16px; margin-bottom: 10px; display: flex; gap: 11px; align-items: flex-start; }
+.alarm-item.active { border-left: 3px solid var(--red); padding-left: 14px; }
+.alarm-item.done { border-left: 3px solid var(--border-soft); padding-left: 14px; }
 .alarm-item .a-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; }
 .alarm-item.active .a-dot { background: var(--red); box-shadow: 0 0 0 4px var(--red-bg); }
 .alarm-item.done .a-dot { background: var(--text3); }
 .alarm-item .a-body { flex: 1; min-width: 0; }
 .alarm-item .a-name { font-size: 15px; font-weight: 600; }
 .alarm-item.done .a-name { color: var(--text2); }
-.alarm-item .a-time { font-size: 13px; color: var(--text2); margin-top: 3px; }
+.alarm-item .a-time { font-size: 13px; color: var(--text2); margin-top: 3px; font-family: var(--mono); }
 .alarm-item .a-device { font-size: 12px; color: var(--text3); margin-top: 2px; }
 .a-state { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; flex: none; margin-top: 2px; }
 .a-state.on { background: var(--red-bg); color: #A32D2D; }
@@ -252,7 +262,7 @@ body {
 .setting-sub { font-size: 12px; color: var(--text2); margin-top: 1px; }
 .row-badge { font-size: 11px; font-weight: 600; background: var(--red-bg); color: #A32D2D; border-radius: 999px; padding: 2px 8px; flex: none; }
 .bridge-card .field-row { display: flex; gap: 8px; }
-.bridge-card input { flex: 1; min-width: 0; border: none; background: var(--gray-bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; transition: box-shadow var(--tr); }
+.bridge-card input { flex: 1; min-width: 0; border: none; background: var(--gray-bg); border-radius: 10px; padding: 11px 13px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; transition: box-shadow var(--tr); }
 .bridge-card input:focus { box-shadow: 0 0 0 3px rgba(0, 116, 197, .28); }
 .app-foot { text-align: center; font-size: 12px; color: var(--text3); padding: 18px 0 6px; }
 
@@ -298,9 +308,9 @@ body {
 /* ---------- 表单 ---------- */
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; flex: 1; }
 .field label { font-size: 12.5px; color: var(--text2); font-weight: 500; }
-.field input { border: none; background: var(--gray-bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; width: 100%; }
+.field input { border: none; background: var(--gray-bg); border-radius: 10px; padding: 11px 13px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; width: 100%; }
 .field input:focus { box-shadow: 0 0 0 3px rgba(0, 116, 197, .25); }
-.field-hint { font-size: 12px; color: var(--text3); margin-top: 8px; line-height: 1.6; }
+.field-hint { font-size: 12.5px; color: var(--text3); margin-top: 8px; line-height: 1.6; }
 .field-row2 { display: flex; gap: 10px; }
 .field-row3 { display: flex; gap: 10px; }
 
@@ -344,7 +354,7 @@ body {
 .ghost-btn.danger { color: var(--red); }
 .text-btn { background: none; border: none; color: var(--text2); font-size: 14px; cursor: pointer; font-family: inherit; }
 .text-btn.accent { color: var(--accent); font-weight: 600; }
-.mini-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; transition: transform var(--tr); }
+.mini-btn { background: var(--accent-bg); color: var(--accent); border: none; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; transition: transform var(--tr); }
 .mini-btn:active { transform: translateY(1px); }
 .device-chip { transition: transform var(--tr); }
 .device-chip:active { transform: translateY(1px); }
@@ -353,13 +363,23 @@ body {
 @media (hover: hover) {
   .card, .key-card, .alarm-item { transition: transform var(--tr), box-shadow var(--tr); }
   .card:hover, .key-card:hover, .alarm-item:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+  /* 按钮步进：hover 抬起、press 下沉（motion-layer 检查项） */
+  .primary-btn, .mini-btn, .ghost-btn { transition: transform var(--tr), filter var(--tr); }
+  .primary-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
+  .mini-btn:hover, .ghost-btn:hover { filter: brightness(.97); }
 }
 
 /* ---------- 报警角标（窄轨定位） ---------- */
 .tab-badge { position: absolute; top: 4px; right: 9px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; min-width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
 
 /* ---------- Toast ---------- */
-.toast { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: rgba(28,28,30,.92); color: #fff; font-size: 13.5px; padding: 10px 18px; border-radius: 999px; z-index: 99; animation: fadein .2s ease; max-width: 82vw; text-align: center; }
+@keyframes toastin { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.toast { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translate(-50%, 0); background: rgba(0, 39, 79, .92); color: #fff; font-size: 13.5px; padding: 10px 18px; border-radius: 999px; z-index: 99; animation: toastin .22s ease; max-width: 82vw; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* 呼吸点是唯一循环动效：偏好减少动效时静止 */
+  .status-dot.connecting { animation: none; }
+}
 
 @media (min-width: 700px) {
   body { font-size: 15.5px; }
