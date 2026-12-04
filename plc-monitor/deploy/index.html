@@ -74,23 +74,29 @@
       <div class="status-sub" id="status-sub">等待建立连接…</div>
     </div>
 
-    <div class="section-title">关键指标</div>
-    <div id="key-cards" class="key-grid">
-      <div class="empty-hint">在「实时数据」页点击变量右侧 ★，可将其设为关键指标显示在这里。</div>
-    </div>
-
-    <div class="section-title">报警摘要</div>
-    <div class="card alarm-summary" id="alarm-summary">
-      <div class="alarm-summary-row" id="alarm-summary-active">
-        <span class="badge badge-red">当前报警</span>
-        <span class="alarm-summary-count" id="alarm-active-count">0 条</span>
-        <span class="chev">›</span>
+    <!-- 总览仪表盘：桌面 ≥1200px 两栏（关键指标居左 2×2、报警摘要靠右），窄屏按原顺序堆叠 -->
+    <div class="ov-grid">
+      <div class="ov-main">
+        <div class="section-title">关键指标</div>
+        <div id="key-cards" class="key-grid">
+          <div class="empty-hint">在「实时数据」页点击变量右侧 ★，可将其设为关键指标显示在这里。</div>
+        </div>
       </div>
-      <div class="card-sep"></div>
-      <div class="alarm-summary-row" id="alarm-summary-history">
-        <span class="badge badge-gray">历史记录</span>
-        <span class="alarm-summary-count" id="alarm-history-count">0 条</span>
-        <span class="chev">›</span>
+      <div class="ov-side">
+        <div class="section-title">报警摘要</div>
+        <div class="card alarm-summary" id="alarm-summary">
+          <div class="alarm-summary-row" id="alarm-summary-active">
+            <span class="badge badge-red">当前报警</span>
+            <span class="alarm-summary-count" id="alarm-active-count">0 条</span>
+            <span class="chev">›</span>
+          </div>
+          <div class="card-sep"></div>
+          <div class="alarm-summary-row" id="alarm-summary-history">
+            <span class="badge badge-gray">历史记录</span>
+            <span class="alarm-summary-count" id="alarm-history-count">0 条</span>
+            <span class="chev">›</span>
+          </div>
+        </div>
       </div>
     </div>
   </section>

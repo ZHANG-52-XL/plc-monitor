@@ -139,6 +139,21 @@ body {
   }
 }
 
+/* ---------- 桌面宽屏（≥1200px）：总览仪表盘两栏 + 内容区加宽 ----------
+ * iPad（760~1199px）保持 720px 居中不变；桌面显示器上 720px 列
+ * 两侧留白过大且内容纵向过短，显得空旷——加宽内容区并把总览
+ * 排成仪表盘（状态卡整行，关键指标居左 2×2，报警摘要靠右栏）。 */
+@media (min-width: 1200px) {
+  #app { max-width: 1100px; }
+  .ov-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+    column-gap: 18px; align-items: start;
+  }
+  .ov-main .key-grid { grid-template-columns: 1fr 1fr; }
+  /* 其余视图适度加宽并居中，保持舒适行宽（阅读/表单不拉满） */
+  #view-data, #view-alarms, #view-devices, #view-settings, #view-guide { max-width: 840px; margin: 0 auto; }
+}
+
 .page-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 4px 12px; }
 .page-head h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.3px; }
 .device-chip {
@@ -178,6 +193,7 @@ body {
 
 /* ---------- 关键指标 ---------- */
 .key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.key-grid .empty-hint { grid-column: 1 / -1; }   /* 空态提示占满整行，不缩在半格 */
 .key-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 14px 16px; }
 .key-card .k-name { font-size: 13px; color: var(--text2); display: flex; justify-content: space-between; align-items: center; }
 .key-card .k-star { color: #F5B940; font-size: 12px; }

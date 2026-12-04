@@ -698,6 +698,19 @@ def t14_ipad_and_phone_viewports(browser):
           not page.locator('.rail-brand .rail-title').is_visible()
           and page.locator('.rail-logo').is_visible())
     ctx.close()
+    # 桌面 1440×900（≥1200 断点：内容区加宽 + 总览仪表盘两栏）
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#status-text')
+    app_w = page.locator('#app').bounding_box()['width']
+    check("桌面宽屏：内容区加宽至 1100px", int(app_w) == 1100, f"w={app_w}")
+    keys_box = page.locator('#key-cards').bounding_box()
+    sum_box = page.locator('#alarm-summary').bounding_box()
+    check("桌面宽屏：报警摘要位于关键指标右侧（仪表盘两栏）",
+          sum_box['x'] > keys_box['x'] + keys_box['width'], f"keys_x={keys_box['x']}, sum_x={sum_box['x']}")
+    check("桌面宽屏：无水平溢出", page.evaluate("document.body.scrollWidth") <= 1440)
+    ctx.close()
 
 
 def main():
