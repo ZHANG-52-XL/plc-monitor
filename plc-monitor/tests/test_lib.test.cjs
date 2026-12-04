@@ -127,3 +127,47 @@ test('authUrlFromBase: 空地址与非法地址回退同源', () => {
   assert.equal(Lib.authUrlFromBase('', 'http://192.168.0.8:8080'), 'http://192.168.0.8:8080/auth-check');
   assert.equal(Lib.authUrlFromBase('not a url', 'http://192.168.0.8:8080'), 'http://192.168.0.8:8080/auth-check');
 });
+
+/* ---------- 在线状态细分 ---------- */
+test('statusView: WS 在线 → 在线 / PLC 异常', () => {
+  assert.deepEqual(Lib.statusView({ ws: 'online', authDenied: false, unreachable: false, browserOffline: false, plcError: false }),
+    { label: '在线', cls: 'online' });
+  assert.deepEqual(Lib.statusView({ ws: 'online', authDenied: false, unreachable: false, browserOffline: false, plcError: true }),
+    { label: 'PLC 异常', cls: 'warn' });
+});
+test('statusView: 重连中与连接失败', () => {
+  assert.deepEqual(Lib.statusView({ ws: 'connecting', authDenied: false, unreachable: false, browserOffline: false, plcError: false }),
+    { label: '重连中', cls: 'connecting' });
+  assert.deepEqual(Lib.statusView({ ws: 'error', authDenied: false, unreachable: false, browserOffline: false, plcError: false }),
+    { label: '连接失败', cls: 'error' });
+});
+test('statusView: WS 断开 + 口令被拒 → 口令错误优先于网络判定', () => {
+  assert.deepEqual(Lib.statusView({ ws: 'offline', authDenied: true, unreachable: false, browserOffline: false, plcError: false }),
+    { label: '口令错误', cls: 'error' });
+});
+test('statusView: WS 断开 + 电脑不可达 → 按浏览器联网状态细分', () => {
+  assert.deepEqual(Lib.statusView({ ws: 'offline', authDenied: false, unreachable: true, browserOffline: false, plcError: false }),
+    { label: '桥接未响应', cls: 'error' });
+  assert.deepEqual(Lib.statusView({ ws: 'offline', authDenied: false, unreachable: true, browserOffline: true, plcError: false }),
+    { label: '网络不通', cls: 'error' });
+});
+test('statusView: WS 断开 + 可达/未知 → 未连接', () => {
+  assert.deepEqual(Lib.statusView({ ws: 'offline', authDenied: false, unreachable: false, browserOffline: false, plcError: false }),
+    { label: '未连接', cls: 'offline' });
+  assert.deepEqual(Lib.statusView({ ws: 'idle', authDenied: false, unreachable: false, browserOffline: false, plcError: false }),
+    { label: '未连接', cls: 'offline' });
+});
+
+/* ---------- 备份提醒 ---------- */
+test('backupDue: 无数据不提醒（即使从未导出）', () => {
+  assert.equal(Lib.backupDue(0, Date.now(), false), false);
+});
+test('backupDue: 有数据 + 从未导出 → 提醒', () => {
+  assert.equal(Lib.backupDue(0, Date.now(), true), true);
+});
+test('backupDue: 30 天阈值边界（29 天不提醒 / 31 天提醒）', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(Lib.backupDue(now - 29 * 86400000, now, true), false);
+  assert.equal(Lib.backupDue(now - 31 * 86400000, now, true), true);
+  assert.equal(Lib.backupDue(now - 30 * 86400000 - 1000, now, true), true);
+});

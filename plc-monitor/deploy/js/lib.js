@@ -122,6 +122,37 @@ const Lib = {
     }
     return `${origin}/auth-check`;
   },
+
+  /* ---------- 在线状态细分（v1.1-④） ---------- */
+  /* 输入手机侧可观测的全部事实，输出状态卡展示（label + 圆点色）。
+   * 细分目标：区分 PLC 异常 / 桥接未响应 / 网络不通 / 口令错误，远程时判断是否需要到场。
+   * s: { ws, authDenied, unreachable, browserOffline, plcError }
+   *   ws: idle | connecting | online | offline | error
+   *   authDenied: auth-check 返回 401（口令问题）
+   *   unreachable: auth-check fetch 失败（电脑侧不可达）
+   *   browserOffline: navigator.onLine === false（手机无网）
+   *   plcError: 当前设备存在桥接广播的读取错误（WS 在线但 PLC 读不到） */
+  statusView(s) {
+    if (s.ws === 'online') {
+      return s.plcError ? { label: 'PLC 异常', cls: 'warn' } : { label: '在线', cls: 'online' };
+    }
+    if (s.ws === 'connecting') return { label: '重连中', cls: 'connecting' };
+    if (s.ws === 'error') return { label: '连接失败', cls: 'error' };
+    if (s.authDenied) return { label: '口令错误', cls: 'error' };
+    if (s.unreachable) {
+      return s.browserOffline ? { label: '网络不通', cls: 'error' } : { label: '桥接未响应', cls: 'error' };
+    }
+    return { label: '未连接', cls: 'offline' };
+  },
+
+  /* ---------- 备份提醒（v1.1-③） ---------- */
+  /* 距上次导出超过 days 天（或从未导出）且有设备数据时提醒。
+   * 无设备 = 无可备份内容，不提醒。lastExportTs 为 0/undefined 视为从未导出。 */
+  backupDue(lastExportTs, now, hasData, days = 30) {
+    if (!hasData) return false;
+    if (!lastExportTs) return true;
+    return (now - lastExportTs) > days * 86400000;
+  },
 };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = Lib;

@@ -132,6 +132,7 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#854F0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
         </span>
         <span class="setting-body"><span class="setting-name">备份与恢复</span><span class="setting-sub" id="setting-storage-info">本地存储</span></span>
+        <span id="backup-badge" class="row-badge" hidden>提醒</span>
         <span class="chev">›</span>
       </button>
     </div>
@@ -229,6 +230,7 @@ python bridge.py</pre>
       <div class="card backup-card">
         <h3>导出备份</h3>
         <p>将设备配置、报警历史和最后快照导出为一个 JSON 文件。清除浏览器数据或更换手机前，请先导出。</p>
+        <p id="backup-due-hint" class="backup-due-hint" hidden>距上次导出已超过 30 天（或从未导出），建议立即备份一份。</p>
         <button id="btn-export" class="primary-btn" type="button">导出备份文件</button>
         <p class="field-hint" id="export-last">尚未导出过</p>
       </div>

@@ -305,9 +305,14 @@ def t6_offline_reconnect(browser, bridge):
     # 断开桥接
     b2.stop()
     page.wait_for_function(
-        "() => ['重连中','未连接','连接失败'].includes(document.getElementById('status-text').textContent)",
+        "() => ['重连中','未连接','连接失败','桥接未响应','网络不通','口令错误'].includes(document.getElementById('status-text').textContent)",
         timeout=15000)
     check("桥接停止后状态离开'在线'", True)
+    # v1.1-④：手机有网但电脑侧不可达 → 细分状态应显示「桥接未响应」
+    page.wait_for_function(
+        "() => document.getElementById('status-text').textContent === '桥接未响应'",
+        timeout=15000)
+    check("细分状态显示'桥接未响应'", True)
     page.wait_for_timeout(2500)
     snap_ts = page.locator('#status-meta').inner_text()
     check("显示最后更新快照时间", "最后更新" in snap_ts, snap_ts)
@@ -377,7 +382,13 @@ def t8_sw_offline_shell(browser):
         page.reload()
         page.wait_for_selector('#status-text', timeout=8000)
         check("离线时页面外壳仍可打开", True)
-        check("离线时显示未连接/离线状态", page.locator('#status-text').inner_text() in ("未连接", "连接失败"))
+        # v1.1-④：断网 reload → WS/auth-check 全失败 + 浏览器离线 → 应显示「网络不通」
+        page.wait_for_function(
+            "() => ['未连接','连接失败','网络不通','桥接未响应'].includes(document.getElementById('status-text').textContent)",
+            timeout=8000)
+        check("离线时显示断连类状态(细分含'网络不通')",
+              page.locator('#status-text').inner_text() in ("未连接", "连接失败", "网络不通", "桥接未响应"),
+              page.locator('#status-text').inner_text())
     except Exception:
         check("离线时页面外壳仍可打开", False, "离线 reload 失败")
     ctx.set_offline(False)
@@ -550,6 +561,76 @@ def t11_bridge_password(browser):
         b4.stop()
 
 
+def t12_status_breakdown(browser):
+    """v1.1-④ 在线状态细分：WS 在线但 PLC 读取失败 → 「PLC 异常」；数据恢复 → 自动回「在线」。"""
+    print("\n[T12] 状态细分：PLC 异常显示与自动恢复（独立桥接进程 8092）")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    add_device(page, "异常设备", var_name="温度")
+    page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=15000)
+    # 先注销桥接侧监控，停止真实数据流（避免注入的错误态被实时数据立即清除）
+    page.evaluate("""() => {
+        const dev = state.devices[0];
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: 'unregister', deviceId: dev.id}));
+    }""")
+    page.wait_for_timeout(2600)   # 等桥接侧轮询任务停止（默认间隔 2s）
+    # 注入桥接 error 广播的最终效果（与真实消息走同一 state.deviceError 通道）
+    page.evaluate("""() => {
+        const dev = state.devices[0];
+        state.deviceError[dev.id] = 'PLC 读取失败：连接超时';
+        renderStatus();
+    }""")
+    page.wait_for_function("document.getElementById('status-text').textContent === 'PLC 异常'", timeout=5000)
+    check("PLC 读取失败时状态卡显示'PLC 异常'", True)
+    check("异常提示含检查/到场建议", "检查 PLC" in page.locator('#status-sub').inner_text(),
+          page.locator('#status-sub').inner_text())
+    check("PLC 异常圆点为警示色(warn)", 'warn' in page.locator('#status-dot').get_attribute('class'))
+    # 数据恢复到达（真实 onData 入口）→ 自动回到在线
+    page.evaluate("""() => {
+        const dev = state.devices[0];
+        onData({type: 'data', deviceId: dev.id, ts: Date.now(), values: {温度: 36.5}});
+    }""")
+    page.wait_for_function("document.getElementById('status-text').textContent === '在线'", timeout=5000)
+    check("数据恢复后状态卡自动回到在线", True)
+    ctx.close()
+
+
+def t13_backup_reminder(browser):
+    """v1.1-③ 备份提醒：有设备未导出 → 角标；导出 → 消失；超 30 天 → 重现。"""
+    print("\n[T13] 备份提醒角标（独立桥接进程 8092）")
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    page.goto(URL)
+    page.wait_for_selector('#status-text')
+    page.wait_for_timeout(400)
+    check("无设备时不显示备份角标", page.locator('#backup-badge').is_hidden())
+    # 添加设备后仍未导出 → 提醒
+    add_device(page, "备份提醒设备", var_name="温度")
+    page.wait_for_selector('#backup-badge:not([hidden])', timeout=5000)
+    check("有设备且从未导出时显示提醒角标", True)
+    page.click('[data-tab="settings"]')
+    page.click('[data-open="sub-backup"]')
+    page.wait_for_selector('#backup-due-hint:not([hidden])', timeout=5000)
+    check("备份子页显示超期提示", True)
+    # 导出 → 角标与提示消失
+    with page.expect_download() as dl:
+        page.click('#btn-export')
+    dl.value.save_as(str(TMP / "t13_export.json"))
+    page.wait_for_selector('#backup-badge', state='hidden', timeout=5000)
+    check("导出后角标消失", True)
+    page.wait_for_selector('#backup-due-hint', state='hidden', timeout=5000)
+    check("导出后超期提示消失", True)
+    # 模拟距上次导出 31 天 → 重现
+    # （reload 后 App 停在总览标签，角标在设置视图内需先切过去才可断言可见性）
+    page.evaluate("() => localStorage.setItem('lastExportAtTs', String(Date.now() - 31 * 86400000))")
+    page.reload()
+    page.wait_for_selector('#status-text')
+    page.click('[data-tab="settings"]')
+    page.wait_for_selector('#backup-badge:not([hidden])', timeout=8000)
+    check("距上次导出超 31 天角标重现", True)
+    ctx.close()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -567,6 +648,8 @@ def main():
             t9_offline_alarm_sync(browser)
             t10_edge_cases(browser)
             t11_bridge_password(browser)
+            t12_status_breakdown(browser)
+            t13_backup_reminder(browser)
             browser.close()
     finally:
         bridge.stop()

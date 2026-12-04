@@ -52,7 +52,10 @@ const state = {
   bridgeToken: '',           // 桥接访问口令（桥接侧 --password / password.txt）
   connected: false,
   wsStatus: 'idle',          // idle | connecting | online | offline | error
-  wsError: '',
+  wsError: '',               // 口令类错误文案（auth-check 鉴别）
+  authDenied: false,         // auth-check 401 → 口令错误
+  netState: 'unknown',       // unknown | reachable | unreachable（auth-check 探测电脑侧可达性）
+  deviceError: {},           // deviceId -> PLC 读取失败原因（WS 在线但 PLC 读不到 → PLC 异常）
   snapshot: {},              // devId -> { ts, values:{name:v} }
   activeAlarms: {},          // devId+':'+varName -> alarm record
   alarms: [],
@@ -130,6 +133,8 @@ function connectWS() {
   if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} ws = null; }
   state.wsStatus = 'connecting';
   state.wsError = '';
+  state.authDenied = false;
+  state.netState = 'unknown';
   renderStatus();
   try { ws = new WebSocket(wsUrl()); } catch (e) {
     state.wsStatus = 'error'; state.wsError = String(e.message || e); renderStatus();
@@ -148,9 +153,8 @@ function connectWS() {
     else if (msg.type === 'alarm') mergeAlarmRecord(msg.record);
     else if (msg.type === 'error') {
       const dev = curDevice();
-      if (!msg.deviceId || !dev || msg.deviceId === dev.id) {
-        state.wsError = msg.message || 'PLC 读取错误'; renderStatus();
-      }
+      const id = msg.deviceId || (dev ? dev.id : null);
+      if (id) { state.deviceError[id] = msg.message || 'PLC 读取错误'; renderStatus(); }
     }
   };
   ws.onclose = () => {
@@ -162,20 +166,27 @@ function connectWS() {
   };
   ws.onerror = () => { /* onclose 会跟随 */ };
 }
-/* 口令失败鉴别：WS 被拒时用 auth-check 的 401 区分「口令问题」与「桥接断开」 */
+/* 断线原因鉴别：用 auth-check 的结果区分「口令错误 / 桥接未响应 / 网络不通」 */
 async function checkAuthReason() {
   try {
     const q = state.bridgeToken ? `?token=${encodeURIComponent(state.bridgeToken)}` : '';
     const r = await fetch(authCheckUrl() + q, { cache: 'no-store' });
+    state.netState = 'reachable';
     if (r.status === 401) {
+      state.authDenied = true;
       state.wsError = state.bridgeToken
         ? '桥接访问口令不正确，请在「设置 → 桥接访问口令」中核对'
         : '桥接服务已启用口令保护，请在「设置 → 桥接访问口令」中填写';
     } else {
+      state.authDenied = false;
       state.wsError = '';
     }
-    renderStatus();
-  } catch (e) { /* 桥接不可达：保持默认离线展示 */ }
+  } catch (e) {
+    state.netState = 'unreachable';   // fetch 失败：电脑侧不可达（配合浏览器联网状态细分）
+    state.authDenied = false;
+    state.wsError = '';
+  }
+  renderStatus();
 }
 function scheduleReconnect() {
   clearTimeout(wsTimer);
@@ -195,7 +206,7 @@ function onData(msg) {
   if (!dev || !msg.deviceId || msg.deviceId !== dev.id) return;
   state.lastDataTs = msg.ts || Date.now();
   state.snapshot[dev.id] = { ts: state.lastDataTs, values: msg.values };
-  state.wsError = '';
+  delete state.deviceError[dev.id];   // 数据恢复到达 → 清除 PLC 异常态
 
   // 趋势缓冲
   const tr = (state.trends[dev.id] = state.trends[dev.id] || {});
@@ -264,15 +275,21 @@ function renderStatus() {
   const dev = curDevice();
   const snap = dev ? state.snapshot[dev.id] : null;
   const stale = snap && (Date.now() - snap.ts > 15000);
-  let cls = 'offline', label = '未连接';
-  if (state.wsStatus === 'online') { cls = 'online'; label = '在线'; }
-  else if (state.wsStatus === 'connecting') { cls = 'connecting'; label = '重连中'; }
-  else if (state.wsStatus === 'error') { cls = 'error'; label = '连接失败'; }
-  dot.className = `status-dot ${cls}`;
-  txt.textContent = label;
+  const plcErr = dev ? state.deviceError[dev.id] : null;
+  const v = Lib.statusView({
+    ws: state.wsStatus,
+    authDenied: state.authDenied,
+    unreachable: state.netState === 'unreachable',
+    browserOffline: navigator.onLine === false,
+    plcError: !!plcErr,
+  });
+  dot.className = `status-dot ${v.cls}`;
+  txt.textContent = v.label;
   btn.hidden = state.wsStatus === 'online' || state.wsStatus === 'connecting';
   meta.textContent = snap ? `最后更新 ${fmtTs(snap.ts)}` : '';
-  if (state.wsError) {
+  if (plcErr) {
+    sub.innerHTML = `<b>${esc(dev.name)}</b> ${esc(plcErr)}——请检查 PLC 电源/网线，或是否需要到场处理`;
+  } else if (state.wsError) {
     sub.innerHTML = `<b>${esc(dev ? dev.name : '设备')}</b> 通信异常：${esc(state.wsError)}`;
   } else if (!dev) {
     sub.textContent = '请先在「设置 → 设备管理」添加并选择设备';
@@ -449,6 +466,7 @@ function renderAlarms() {
 }
 
 /* ---------- 设置 ---------- */
+const BACKUP_REMIND_DAYS = 30;
 function renderSettingsMeta() {
   $('setting-device-count').textContent = `${state.devices.length} 台设备`;
   let bytes = 0;
@@ -457,6 +475,13 @@ function renderSettingsMeta() {
   if (el) el.textContent = bytes > 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes} B`;
   const ex = $('export-last');
   if (ex) ex.textContent = localStorage.getItem('lastExportAt') ? `上次导出：${localStorage.getItem('lastExportAt')}` : '尚未导出过';
+  // 备份提醒（v1.1-③）：有设备数据且（从未导出或距上次导出超 30 天）时，入口显示角标
+  const lastTs = parseInt(localStorage.getItem('lastExportAtTs') || '0', 10);
+  const due = Lib.backupDue(lastTs, Date.now(), state.devices.length > 0, BACKUP_REMIND_DAYS);
+  const badge = $('backup-badge');
+  if (badge) badge.hidden = !due;
+  const hint = $('backup-due-hint');
+  if (hint) hint.hidden = !due;
 }
 
 /* ---------- 设备列表 / 切换 ---------- */
@@ -622,6 +647,7 @@ async function exportBackup() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   localStorage.setItem('lastExportAt', `${fmtTs(Date.now())}`);
+  localStorage.setItem('lastExportAtTs', String(Date.now()));
   toast('备份文件已生成');
   renderSettingsMeta();
 }

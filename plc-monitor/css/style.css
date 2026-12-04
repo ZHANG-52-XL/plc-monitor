@@ -1,4 +1,6 @@
-/* plc功能监控 — Apple Health 风格：白底 + 绿色点缀 + 圆角卡片 */
+/* plc功能监控 — Apple Health 风格：白底 + 绿色点缀 + 圆角卡片
+ * 微交互语言参考个人工作台 v3「Quiet Confidence」：quiet micro-interactions、
+ * tabular 数字、一次入场动画、3px focus ring；配色保留工业绿语义不动。 */
 :root {
   --bg: #F2F2F7;
   --card: #FFFFFF;
@@ -17,6 +19,8 @@
   --r-lg: 16px;
   --r-md: 12px;
   --shadow: 0 1px 2px rgba(0,0,0,0.04);
+  --shadow-lift: 0 3px 10px rgba(0,0,0,0.07);
+  --tr: .18s ease;
   --tabbar-h: calc(56px + env(safe-area-inset-bottom, 0px));
 }
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -30,12 +34,14 @@ body {
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;   /* 数字等宽：实时刷新时数值不抖动 */
 }
 #app { max-width: 640px; margin: 0 auto; min-height: 100%; position: relative; }
 
 /* ---------- 视图切换 ---------- */
 .view, .subview { display: none; padding: 0 16px calc(var(--tabbar-h) + 20px); }
-.view.active { display: block; }
+.view.active { display: block; animation: pagein .14s ease; }   /* 每次切换入场一次，无逐卡 fade */
+@keyframes pagein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .subview { position: fixed; inset: 0; background: var(--bg); z-index: 40; max-width: 640px; margin: 0 auto; overflow-y: auto; padding-top: 0; }
 .subview.open { display: block; animation: slidein .25s ease; }
 @keyframes slidein { from { transform: translateX(24px); opacity: .4; } to { transform: none; opacity: 1; } }
@@ -62,6 +68,7 @@ body {
 .status-dot.online { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
 .status-dot.offline { background: var(--text3); box-shadow: 0 0 0 4px #E9E9EC; }
 .status-dot.connecting { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }
+.status-dot.warn { background: var(--amber); box-shadow: 0 0 0 4px var(--amber-bg); }   /* PLC 异常：可重试的警示，区别于断连的红 */
 .status-dot.error { background: var(--red); box-shadow: 0 0 0 4px var(--red-bg); }
 .status-text { font-size: 17px; font-weight: 600; }
 .status-meta { font-size: 13px; color: var(--text2); margin-left: auto; }
@@ -148,8 +155,10 @@ body {
 .setting-body { flex: 1; display: flex; flex-direction: column; }
 .setting-name { font-size: 15px; font-weight: 500; color: var(--text); }
 .setting-sub { font-size: 12px; color: var(--text2); margin-top: 1px; }
+.row-badge { font-size: 11px; font-weight: 600; background: var(--red-bg); color: #A32D2D; border-radius: 999px; padding: 2px 8px; flex: none; }
 .bridge-card .field-row { display: flex; gap: 8px; }
-.bridge-card input { flex: 1; min-width: 0; }
+.bridge-card input { flex: 1; min-width: 0; border: none; background: var(--gray-bg); border-radius: 10px; padding: 10px 12px; font-size: 15px; font-family: inherit; color: var(--text); outline: none; transition: box-shadow var(--tr); }
+.bridge-card input:focus { box-shadow: 0 0 0 3px rgba(14, 131, 69, .28); }
 .app-foot { text-align: center; font-size: 12px; color: var(--text3); padding: 18px 0 6px; }
 
 /* ---------- 子页头部 ---------- */
@@ -188,6 +197,7 @@ body {
 /* ---------- 备份 ---------- */
 .backup-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .backup-card p { font-size: 13.5px; color: var(--text2); margin-bottom: 12px; }
+.backup-due-hint { font-size: 13px !important; color: #A32D2D !important; background: var(--red-bg); border-radius: 9px; padding: 8px 12px; margin-bottom: 12px; }
 
 /* ---------- 表单 ---------- */
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; flex: 1; }
@@ -228,15 +238,26 @@ body {
 .modal-foot .primary-btn, .modal-foot .danger-btn { flex: 1; }
 
 /* ---------- 按钮 ---------- */
-.primary-btn { background: var(--green-deep); color: #fff; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; font-family: inherit; }
-.primary-btn:active { opacity: .85; }
+.primary-btn { background: var(--green-deep); color: #fff; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%; font-family: inherit; transition: transform var(--tr), opacity var(--tr); }
+.primary-btn:active { opacity: .85; transform: translateY(1px); }
 .primary-btn.plain { background: var(--green-bg); color: var(--green-deep); }
-.danger-btn { background: var(--red-bg); color: #A32D2D; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; }
-.ghost-btn { display: block; width: 100%; background: none; border: none; color: var(--green-deep); font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer; font-family: inherit; }
+.danger-btn { background: var(--red-bg); color: #A32D2D; border: none; border-radius: var(--r-md); padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform var(--tr); }
+.danger-btn:active { transform: translateY(1px); }
+.ghost-btn { display: block; width: 100%; background: none; border: none; color: var(--green-deep); font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer; font-family: inherit; transition: transform var(--tr); }
+.ghost-btn:active { transform: translateY(1px); }
 .ghost-btn.danger { color: var(--red); }
 .text-btn { background: none; border: none; color: var(--text2); font-size: 14px; cursor: pointer; font-family: inherit; }
 .text-btn.accent { color: var(--green-deep); font-weight: 600; }
-.mini-btn { background: var(--green-bg); color: var(--green-deep); border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; }
+.mini-btn { background: var(--green-bg); color: var(--green-deep); border: none; border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit; transition: transform var(--tr); }
+.mini-btn:active { transform: translateY(1px); }
+.device-chip { transition: transform var(--tr); }
+.device-chip:active { transform: translateY(1px); }
+
+/* ---------- 卡片 hover 抬升（仅限有指针设备，触屏不启用） ---------- */
+@media (hover: hover) {
+  .card, .key-card, .alarm-item { transition: transform var(--tr), box-shadow var(--tr); }
+  .card:hover, .key-card:hover, .alarm-item:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+}
 
 /* ---------- 标签栏 ---------- */
 .tabbar {
