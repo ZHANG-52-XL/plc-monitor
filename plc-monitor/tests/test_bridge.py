@@ -1049,8 +1049,11 @@ def test_llm():
     check("LLM 上下文含活跃报警/值/限值/设备/对策",
           all(x in ctx for x in ("炉温", "85.6", "80", "1号机", "急停按钮触发")))
     check("LLM 上下文不含已恢复报警", "急停（报警位" not in ctx)
-    cfg = bridge.resolve_llm_config("", Path(__file__).resolve().parent.parent / "bridge")
-    check("LLM 默认关闭且端点可配置", cfg["enabled"] is False and cfg["endpoint"].startswith("https://"))
+    # 默认关闭须用「空目录」验证：真实 bridge/ 下可能已有用户显式开启的 llm-config.json，
+    # 那是运行态配置，不应让测试因用户开启功能而误报失败。
+    with tempfile.TemporaryDirectory() as td:
+        cfg_default = bridge.resolve_llm_config("", Path(td))
+    check("LLM 默认关闭且端点可配置", cfg_default["enabled"] is False and cfg_default["endpoint"].startswith("https://"))
 
     # —— HTTP 接口（mock server 替代真实端点）——
     mock_server, mock_port, mock_state = _mock_llm_server(8102)

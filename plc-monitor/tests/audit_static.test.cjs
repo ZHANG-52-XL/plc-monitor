@@ -15,6 +15,13 @@ function read(p) { return fs.readFileSync(path.join(ROOT, p), 'utf-8'); }
 const html = read('index.html');
 const appjs = read('js/app.js');
 const swjs = read('sw.js');
+
+/* SW 版本比较：提取 sw.js 中的 plc-monitor-vN，判断是否 >= 目标版本。
+   版本只增不减，断言应对后续版本前向兼容（v31、v32… 都满足「不低于 v30」）。 */
+function swAtLeast(min) {
+  const m = swjs.match(/plc-monitor-v(\d+)/);
+  return !!m && Number(m[1]) >= min;
+}
 const manifest = JSON.parse(read('manifest.webmanifest'));
 
 /* 提取 index.html 中声明的全部 id（含动态拼接前的静态 id） */
@@ -130,7 +137,7 @@ test('审计: 语音播报接口/消息前后端契约一致且 SW 已升版', (
   }
   assert.ok(appjs.includes("msg.type === 'tts'"), '前端未处理桥接下发的 tts 消息');
   assert.ok(html.includes('id="tts-card"') && html.includes('id="tts-enabled"'), '智能体页缺少语音播报设置卡片');
-  assert.ok(/plc-monitor-v(2[89]|30)/.test(swjs), 'SW 版本应不低于切片四的 v28');
+  assert.ok(swAtLeast(28), 'SW 版本应不低于切片四的 v28');
 });
 
 /* ---------- 10) 本地搜索 / 快捷指令契约（切片五） ---------- */
@@ -142,7 +149,7 @@ test('审计: 本地搜索与快捷指令前端自洽且 SW 已升 v29', () => {
   for (const k of ['todayAlarms', 'todayOutput', 'activeAlarms', 'aiSearch']) {
     assert.ok(html.includes(`data-quick="${k}"`), `缺少快捷指令入口: ${k}`);
   }
-  assert.ok(/plc-monitor-v2[9]|plc-monitor-v30/.test(swjs), 'SW 版本应不低于切片五的 v29');
+  assert.ok(swAtLeast(29), 'SW 版本应不低于切片五的 v29');
 });
 
 /* ---------- 11) AI 兜底接口与诚实降级契约（切片六） ---------- */
@@ -159,5 +166,5 @@ test('审计: AI 兜底前后端契约一致、凭据不下发、SW 已升 v30',
   // 诚实降级：失败必须有 notice/error，不编造答案
   assert.ok(bridge.includes('notice') && bridge.includes('AI 生成仅供参考'), '桥接未附带 AI 免责声明');
   assert.ok(html.includes('id="ai-sheet"') && html.includes('id="ai-send"'), '智能体页缺少 AI 问答面板');
-  assert.ok(swjs.includes('plc-monitor-v30'), 'SW 版本应随切片六升级到 v30');
+  assert.ok(swAtLeast(30), 'SW 版本应不低于切片六的 v30');
 });
