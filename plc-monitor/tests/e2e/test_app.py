@@ -144,8 +144,8 @@ def t1_empty_states(browser):
     st = page.locator('#status-text').inner_text()
     check("状态卡显示连接状态(桥接在线则'在线')", st in ("在线", "未连接", "重连中"), st)
     check("总览状态卡渲染正常", True)
-    check("左侧窄轨渲染 6 个平级标签(总览/数据/报警/设备/指引/设置)",
-          page.locator('.siderail .tab-btn[data-tab]').count() == 6)
+    check("左侧窄轨渲染 7 个平级标签(总览/数据/报警/智能体/设备/指引/设置)",
+          page.locator('.siderail .tab-btn[data-tab]').count() == 7)
     check("窄轨激活态在总览上", 'active' in page.locator('.siderail .tab-btn[data-tab="overview"]').get_attribute('class'))
     # 宽屏断点（≥760px，Playwright 默认 1280 宽即命中）：窄轨必须贴屏幕最左
     # （iPad 横屏回归：曾因 #shell 限宽居中导致窄轨悬在屏幕中间）
@@ -770,6 +770,76 @@ def t16_remote_guide(browser):
     ctx.close()
 
 
+def t17_kb_ui(browser):
+    """[T17] 对策库三态：只读（未设口令）→ 只读+可解锁（设口令）→ 解锁后编辑生效。"""
+    print("\n[T17] 智能体对策库：只读 / 解锁 / 编辑")
+    # —— 第一段：未配置编辑口令的桥接（端口 8096）→ 完全只读 ——
+    b1 = Bridge(8096)
+    b1.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto(f"http://127.0.0.1:8096/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.wait_for_selector('#kb-list .kb-item')
+        cards = page.locator('#kb-list .kb-item').count()
+        check("对策库初始模板渲染（5 条卡片）", cards == 5, f"cards={cards}")
+        check("锁条显示只读（未配置口令）", "只读" in page.locator('#kb-lock-state').inner_text())
+        check("解锁按钮隐藏（未配置口令）", not page.locator('#kb-unlock-btn').is_visible())
+        check("新增按钮禁用", page.locator('#kb-add-btn').is_disabled())
+        check("卡片编辑按钮全部禁用", all(page.locator('.kb-edit-one').nth(i).is_disabled()
+                                          for i in range(page.locator('.kb-edit-one').count())))
+        ctx.close()
+    finally:
+        b1.stop()
+    # —— 第二段：配置编辑口令的桥接（端口 8097）→ 解锁 → 编辑 ——
+    b2 = Bridge(8097, extra_args=["--kb-password", "e2e-kb-123"])
+    b2.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto(f"http://127.0.0.1:8097/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.wait_for_selector('#kb-list .kb-item')
+        check("锁条显示可解锁", "只读" in page.locator('#kb-lock-state').inner_text())
+        check("解锁按钮可见", page.locator('#kb-unlock-btn').is_visible())
+        # 错口令 → 提示错误
+        page.click('#kb-unlock-btn')
+        page.fill('#kb-unlock-pwd', 'wrong-pass')
+        page.click('#kb-unlock-submit')
+        page.wait_for_selector('#kb-unlock-hint:has-text("不正确")', timeout=5000)
+        check("错口令提示不正确", "不正确" in page.locator('#kb-unlock-hint').inner_text())
+        check("错误后仍为只读", page.locator('#kb-add-btn').is_disabled())
+        # 正确口令 → 解锁（编辑按钮可用、倒计时显示）
+        page.fill('#kb-unlock-pwd', 'e2e-kb-123')
+        page.click('#kb-unlock-submit')
+        page.wait_for_selector('#kb-lock-state.unlocked', timeout=5000)
+        check("解锁后状态条变为已解锁", "已解锁" in page.locator('#kb-lock-state').inner_text())
+        check("解锁后显示剩余时间", page.locator('#kb-lock-timer').is_visible())
+        check("新增按钮启用", not page.locator('#kb-add-btn').is_disabled())
+        check("卡片编辑按钮启用", not page.locator('.kb-edit-one').first.is_disabled())
+        # 编辑一条对策 → 保存 → 列表即时更新
+        page.locator('.kb-edit-one').first.click()
+        page.wait_for_selector('#kb-edit-sheet:not([hidden])')
+        page.fill('#kb-f-title', '改后标题验证')
+        page.fill('#kb-f-steps', '1. 新步骤一\n2. 新步骤二')
+        page.click('#kb-edit-submit')
+        page.wait_for_selector('#kb-list:has-text("改后标题验证")', timeout=5000)
+        body = page.locator('#kb-list').inner_text()
+        check("编辑保存后卡片即时更新", "改后标题验证" in body and "新步骤一" in body)
+        # WS 广播回推：刷新页面后仍为新值（桥接持久化）
+        page.reload()
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.wait_for_selector('#kb-list .kb-item')
+        check("刷新后编辑已持久化", "改后标题验证" in page.locator('#kb-list').inner_text())
+        ctx.close()
+    finally:
+        b2.stop()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -792,6 +862,7 @@ def main():
             t14_ipad_and_phone_viewports(browser)
             t15_cross_client_sync(browser)
             t16_remote_guide(browser)
+            t17_kb_ui(browser)
             browser.close()
     finally:
         bridge.stop()

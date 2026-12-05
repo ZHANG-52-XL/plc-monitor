@@ -34,6 +34,7 @@ import json
 import logging
 import math
 import random
+import secrets
 import socket
 import sys
 import time
@@ -54,6 +55,25 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent   # plc-monitor 目录
 DEMO = False
 ALARM_CAP = 2000        # 报警历史上限（滚动丢弃最旧）
 SYNC_ALARM_COUNT = 500  # 新客户端接入时同步的最近报警条数
+
+# ---------------------------------------------------------------- 对策库
+KB_TOKEN_TTL = 2 * 3600   # 编辑令牌有效期（秒）：输对解锁后 2 小时内可编辑
+KB_UNLOCK_RATE = 5        # 编辑口令限流：每个来源每分钟最多尝试次数
+KB_ITEM_CAP = 200         # 对策条目上限（滚动丢弃不适用——对策库条目少，超限拒绝新增）
+
+# 初始对策模板：首次启动且 kb.json 不存在时写入。措辞照顾非电气背景的同事。
+DEFAULT_KB = [
+    {"id": "kb-device-stop", "title": "设备意外停机（运行位变为 0）", "category": "设备状态",
+     "steps": "1. 先到现场确认是否有人正常停机（换料/换班属正常）；\n2. 看控制柜有无报警指示灯亮起；\n3. 检查电源空气开关和急停按钮是否被按下；\n4. 现场无法恢复时联系维修电工，并在面板记录时间。"},
+    {"id": "kb-device-estop", "title": "急停按钮触发", "category": "设备状态",
+     "steps": "1. 先确认现场人员安全、排除险情；\n2. 顺时针旋出被按下的急停按钮；\n3. 在现场控制箱按复位按钮后重新启动设备；\n4. 无故触发时检查急停回路接线是否松动。"},
+    {"id": "kb-device-fault", "title": "设备故障位触发", "category": "设备状态",
+     "steps": "1. 抄下控制面板显示的故障代码；\n2. 对照设备说明书故障表逐项处理；\n3. 处理完成后在控制面板按复位；\n4. 同一故障反复出现时联系维修，并记录发生次数。"},
+    {"id": "kb-count-stall", "title": "计数中断（产量长时间无增长）", "category": "产量计数",
+     "steps": "1. 先确认设备是否在正常生产（换料/停机检修时属正常，无需处理）；\n2. 看计数传感器（对射光电/接近开关）指示灯是否随物料闪烁；\n3. 检查传感器与 PLC 接线端子是否松动；\n4. 确认在产但计数不走时联系维修。"},
+    {"id": "kb-comm-lost", "title": "与 PLC 通信中断", "category": "通信",
+     "steps": "1. 看桥接电脑网卡口和交换机上对应网线的指示灯是否亮；\n2. 在桥接电脑上 ping PLC 的 IP 确认网络是否通；\n3. 重启桥接服务（双击 启动桥接.bat）；\n4. 仍不通时检查 PLC 电源与网口，必要时联系电工。"},
+]
 
 LOG = logging.getLogger("bridge")
 
@@ -244,9 +264,11 @@ class Store:
         self.devices_file = self.dir / "devices.json"
         self.alarms_file = self.dir / "alarms.json"
         self.deleted_file = self.dir / "deleted.json"   # 软删除墓碑：防止离线端重连时复活已删设备
+        self.kb_file = self.dir / "kb.json"             # 对策库：报警 → 处置步骤
         self.devices = {}   # id -> device cfg
         self.alarms = []    # 报警记录列表，新的在前
         self.deleted = []   # 已删除的设备 id（墓碑）
+        self.kb = []        # 对策条目列表
         self._load()
 
     def _load(self):
@@ -266,12 +288,32 @@ class Store:
                 self.deleted = json.loads(self.deleted_file.read_text(encoding="utf-8"))
             except Exception as e:
                 LOG.warning("deleted.json 读取失败（已忽略）: %s", e)
+        if self.kb_file.exists():
+            try:
+                self.kb = json.loads(self.kb_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                LOG.warning("kb.json 读取失败（已忽略）: %s", e)
+        if not self.kb:
+            self.kb = [dict(x) for x in DEFAULT_KB]   # 首次运行写入初始模板
+            self.save_kb()
 
     def save_devices(self):
         _atomic_write(self.devices_file, list(self.devices.values()))
 
     def save_deleted(self):
         _atomic_write(self.deleted_file, self.deleted)
+
+    def save_kb(self):
+        _atomic_write(self.kb_file, self.kb)
+
+    def upsert_kb(self, item):
+        """按 id 更新或追加一条对策（校验在 handler 层做）。"""
+        for i, old in enumerate(self.kb):
+            if old.get("id") == item["id"]:
+                self.kb[i] = item
+                return "update"
+        self.kb.append(item)
+        return "add"
 
     def save_alarms(self):
         _atomic_write(self.alarms_file, self.alarms)
@@ -470,6 +512,107 @@ def token_ok(request) -> bool:
     return request.query.get("token", "") == pwd
 
 
+# ---------------------------------------------------------------- 对策库接口
+def resolve_kb_password(cli_value, bridge_dir: Path):
+    """对策库编辑口令：--kb-password 参数优先；否则读 bridge/kb-password.txt 首行。
+    未配置 = 全端只读（安全默认：要用编辑功能必须先设口令）。"""
+    if cli_value:
+        return cli_value.strip()
+    f = bridge_dir / "kb-password.txt"
+    if not f.exists():
+        return ""
+    try:
+        lines = f.read_text(encoding="utf-8-sig").splitlines()
+        return lines[0].strip() if lines else ""
+    except Exception as e:
+        LOG.warning("kb-password.txt 读取失败（对策库为只读）: %s", e)
+        return ""
+
+
+def kb_readonly_guard(request):
+    """只读守卫：未配置编辑口令时拒绝解锁/编辑。返回 None 表示放行，否则为错误响应。"""
+    if not request.app.get("kb_password"):
+        return web.json_response({"ok": False, "error": "未配置编辑口令，对策库为只读"}, status=403)
+    return None
+
+
+async def kb_get_handler(request):
+    """下发对策库全量条目。editable=是否已配置编辑口令（前端据此决定能否解锁）。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    store: Store = request.app["monitor"].store
+    return web.json_response({"editable": bool(request.app.get("kb_password")), "items": store.kb})
+
+
+async def kb_unlock_handler(request):
+    """编辑口令验证：通过则签发 2 小时编辑令牌。限流防爆破。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    ro = kb_readonly_guard(request)
+    if ro:
+        return ro
+    app = request.app
+    ip = request.remote or "?"
+    now = time.time()
+    log = app["kb_unlock_log"].setdefault(ip, [])
+    app["kb_unlock_log"][ip] = [t for t in log if now - t < 60]
+    if len(app["kb_unlock_log"][ip]) >= KB_UNLOCK_RATE:
+        LOG.warning("[安全] 对策库口令尝试过于频繁（来源 %s）", ip)
+        return web.json_response({"ok": False, "error": "尝试过于频繁，请一分钟后再试"}, status=429)
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    if str(body.get("password", "")) != app["kb_password"]:
+        app["kb_unlock_log"][ip].append(now)
+        LOG.warning("[安全] 对策库编辑口令校验失败（来源 %s）", ip)
+        return web.json_response({"ok": False, "error": "编辑口令不正确"}, status=401)
+    token = secrets.token_hex(16)
+    exp = (now + KB_TOKEN_TTL) * 1000   # 毫秒（与前端 Date.now() 同单位）
+    app["kb_tokens"][token] = exp
+    LOG.info("[对策库] 编辑令牌已签发（来源 %s，2 小时有效）", ip)
+    return web.json_response({"ok": True, "token": token, "expiresAt": exp})
+
+
+async def kb_post_handler(request):
+    """编辑提交：编辑令牌 + 桥接侧强制校验（前端隐藏按钮只是 UI 门面）。
+    写入成功后全端广播 kb 消息。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    ro = kb_readonly_guard(request)
+    if ro:
+        return ro
+    app = request.app
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    token = str(body.get("token", ""))
+    exp = app["kb_tokens"].get(token)
+    if not exp or exp < time.time() * 1000:
+        app["kb_tokens"].pop(token, None)
+        return web.json_response({"ok": False, "error": "编辑令牌无效或已过期，请重新解锁"}, status=401)
+    item = body.get("item")
+    if not isinstance(item, dict):
+        return web.json_response({"ok": False, "error": "对策条目无效"}, status=400)
+    item["id"] = str(item.get("id", "")).strip()
+    item["title"] = str(item.get("title", "")).strip()
+    item["category"] = str(item.get("category", "")).strip() or "通用"
+    item["steps"] = str(item.get("steps", "")).strip()
+    if not item["id"] or not item["title"]:
+        return web.json_response({"ok": False, "error": "标题不能为空"}, status=400)
+    if len(item["steps"]) > 2000:
+        return web.json_response({"ok": False, "error": "对策内容过长（上限 2000 字）"}, status=400)
+    store: Store = app["monitor"].store
+    if item["id"] not in [x.get("id") for x in store.kb] and len(store.kb) >= KB_ITEM_CAP:
+        return web.json_response({"ok": False, "error": "对策条目已达上限"}, status=400)
+    action = store.upsert_kb(item)
+    store.save_kb()
+    LOG.info("[对策库] 条目 %s 已%s（现 %d 条）", item["id"], "更新" if action == "update" else "新增", len(store.kb))
+    await app["monitor"].broadcast({"type": "kb", "items": store.kb})
+    return web.json_response({"ok": True, "items": store.kb})
+
+
 # ---------------------------------------------------------------- WebSocket
 async def auth_check_handler(request):
     """口令自检端点：前端用 200/401 区分「口令错误」与「桥接断开/网络不通」。"""
@@ -498,6 +641,8 @@ async def ws_handler(request):
         # 并推送权威设备列表与墓碑：新端连上即可看到其他端添加的设备（跨端同步）
         await ws.send_json({"type": "devices", "devices": list(monitor.store.devices.values()),
                             "deleted": list(monitor.store.deleted)})
+        # 推送对策库快照（智能体面板首屏直接渲染）
+        await ws.send_json({"type": "kb", "items": monitor.store.kb})
     except Exception:
         pass
     try:
@@ -566,6 +711,8 @@ def main():
     ap.add_argument("--demo", action="store_true", help="模拟模式（不连接真实 PLC）")
     ap.add_argument("--password", default="",
                     help="访问口令（设置后 WS 连接需携带 ?token=口令；也可用 bridge/password.txt 文件）")
+    ap.add_argument("--kb-password", default="",
+                    help="对策库编辑口令（也可用 bridge/kb-password.txt 文件；未设置 = 全端只读）")
     ap.add_argument("--data-dir", default=None,
                     help="数据目录（默认 bridge/data；模拟模式 bridge/data-demo）")
     args = ap.parse_args()
@@ -582,10 +729,14 @@ def main():
     store = Store(data_dir)
     monitor = Monitor(store)
     password = resolve_password(args.password, Path(__file__).resolve().parent)
+    kb_password = resolve_kb_password(args.kb_password, Path(__file__).resolve().parent)
 
     app = web.Application()
     app["monitor"] = monitor
     app["password"] = password
+    app["kb_password"] = kb_password
+    app["kb_tokens"] = {}        # 编辑令牌 -> 过期时间戳
+    app["kb_unlock_log"] = {}    # 来源 IP -> 最近失败尝试时间戳（限流）
 
     async def on_start(app_):
         asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
@@ -594,6 +745,9 @@ def main():
     app.on_startup.append(on_start)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/auth-check", auth_check_handler)
+    app.router.add_get("/api/kb", kb_get_handler)
+    app.router.add_post("/api/kb/unlock", kb_unlock_handler)
+    app.router.add_post("/api/kb", kb_post_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
@@ -603,6 +757,8 @@ def main():
     LOG.info("  数据目录: %s", data_dir)
     LOG.info("  手机浏览器打开:  http://%s:%s", ip, args.port)
     LOG.info("  访问口令: %s", "已启用（连接需携带口令）" if password else "未启用（局域网内任何人可查看数据）")
+    LOG.info("  对策库: %d 条初始模板；编辑权限 %s", len(store.kb),
+             "已启用（需编辑口令解锁）" if kb_password else "只读（未配置 kb-password.txt）")
     LOG.info("  日志文件: %s（崩溃后可从此追溯现场）", data_dir / "bridge.log")
     LOG.info("  按 Ctrl+C 停止")
     LOG.info("=" * 52)

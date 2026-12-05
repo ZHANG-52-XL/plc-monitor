@@ -143,6 +143,21 @@ test('normalizeBridgeBase: http(s) 自动转 ws(s)（Tailscale serve 打印 http
   assert.equal(Lib.normalizeBridgeBase('https://pc.tail123.ts.net', true), 'wss://pc.tail123.ts.net');
   assert.equal(Lib.normalizeBridgeBase('http://192.168.0.5:8080', false), 'ws://192.168.0.5:8080');
 });
+test('kbHttpBase: ws/wss/http(s) 统一转 http 基址（对策库接口用）', () => {
+  assert.equal(Lib.kbHttpBase('ws://192.168.0.5:8080/ws', 'http://o'), 'http://192.168.0.5:8080');
+  assert.equal(Lib.kbHttpBase('wss://pc.tail123.ts.net', 'http://o'), 'https://pc.tail123.ts.net');
+  assert.equal(Lib.kbHttpBase('https://pc.tail123.ts.net', 'http://o'), 'https://pc.tail123.ts.net');
+  assert.equal(Lib.kbHttpBase('', 'http://192.168.0.8:8080'), 'http://192.168.0.8:8080');
+  assert.equal(Lib.kbHttpBase('not a url', 'http://o'), 'http://o');
+});
+test('kbRemaining: 编辑令牌剩余时间文案', () => {
+  const now = Date.now();
+  assert.equal(Lib.kbRemaining(now - 1, now), '');
+  assert.equal(Lib.kbRemaining(now, now), '');
+  assert.equal(Lib.kbRemaining(now + 30 * 60000, now), '30 分钟');
+  assert.equal(Lib.kbRemaining(now + 90 * 60000, now), '1 小时 30 分');
+  assert.equal(Lib.kbRemaining(now + 120 * 60000, now), '2 小时');
+});
 test('normalizeBridgeBase: 纯主机/IP 按页面协议补全 scheme', () => {
   assert.equal(Lib.normalizeBridgeBase('192.168.0.5:8080', false), 'ws://192.168.0.5:8080');
   assert.equal(Lib.normalizeBridgeBase('192.168.0.5:8080', true), 'wss://192.168.0.5:8080');

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="docx-page-size" content="A4">
+<title>plc功能监控项目版本演进复盘（第 1 版至第 21 版）</title>
+<style>
+:root {
+  --fs-h1: 16pt;
+  --fs-h2: 13.5pt;
+  --fs-h3: 12.5pt;
+  --fs-body: 12pt;
+  --fs-small: 10.5pt;
+  --fs-cover-sub: 15pt;
+  --fs-cover-title: 30pt;
+  --ff-heading: "SimHei", "Microsoft YaHei", sans-serif;
+  --ff-body: "Microsoft YaHei", "SimSun", sans-serif;
+  --lh-body: 1.7;
+  --fw-bold: 700;
+  --color-primary: #1F5FA8;
+  --color-text: #212121;
+  --color-muted: #6B7280;
+  --color-border: #D9E2EC;
+  --color-bg: #F4F7FB;
+  --color-callout-bg: #EEF4FB;
+  --color-warn-bg: #FDF3E4;
+  --color-warn-border: #B26B00;
+  --spacing-paragraph: 0.8em;
+  --spacing-section: 1.8em;
+  --spacing-block: 1.1em;
+  --margin-page: 2.4cm;
+  --page-content-width: 15.6cm;
+}
+body {
+  max-width: var(--page-content-width);
+  margin-left: auto;
+  margin-right: auto;
+  font-family: var(--ff-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--color-text);
+}
+@page { @bottom-center { content: counter(page); } }
+@page cover { @bottom-center { content: none; } }
+section[role="cover"] { page: cover; }
+
+/* 封面 */
+.cover-title { text-align: center; font-size: var(--fs-cover-title); font-weight: var(--fw-bold); color: var(--color-primary); margin-top: 5.5em; margin-bottom: 0.6em; }
+.cover-subtitle { text-align: center; font-size: var(--fs-cover-sub); font-weight: var(--fw-bold); color: var(--color-text); margin-bottom: 1.4em; }
+.cover-meta { text-align: center; font-size: var(--fs-small); color: var(--color-muted); margin-top: 4em; }
+
+/* 目录 */
+.toc-title { text-align: center; font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-text); margin: 2.2em 0 1.2em; }
+.toc-list, .toc-list ol, .toc-list ul { list-style: none; }
+.toc-list li { margin: 0.35em 0; }
+.toc-list a { color: var(--color-text); text-decoration: none; }
+.toc-l1 { font-weight: var(--fw-bold); }
+.toc-l2 { padding-left: 2em; font-size: var(--fs-small); color: var(--color-muted); }
+
+/* 正文 */
+h1 { font-family: var(--ff-heading); font-size: var(--fs-h1); font-weight: var(--fw-bold); color: var(--color-primary); margin: var(--spacing-section) 0 var(--spacing-paragraph); }
+h2 { font-family: var(--ff-heading); font-size: var(--fs-h2); font-weight: var(--fw-bold); color: var(--color-text); margin: var(--spacing-block) 0 0.5em; }
+p.bp { text-indent: 2em; text-align: justify; margin: var(--spacing-paragraph) 0; }
+p.lead { text-indent: 0; text-align: justify; font-size: var(--fs-small); color: var(--color-muted); margin: 0.4em 0 var(--spacing-block); }
+.ver-tag { text-align: left; text-indent: 0; font-size: var(--fs-small); color: var(--color-muted); margin: 0.2em 0 0.6em; }
+li { text-align: justify; margin: 0.35em 0; }
+table { width: 100%; border-collapse: collapse; margin: var(--spacing-block) 0; font-size: var(--fs-small); }
+caption { text-align: left; font-size: var(--fs-small); color: var(--color-muted); padding-bottom: 0.5em; }
+th { background-color: var(--color-bg); border: 1px solid var(--color-border); padding: 6px 8px; text-align: left; font-weight: var(--fw-bold); }
+td { border: 1px solid var(--color-border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.executive-summary td { background-color: var(--color-bg); }
+td.k { width: 7em; font-weight: var(--fw-bold); background-color: var(--color-callout-bg); }
+p.note { text-indent: 0; border-left: 3px solid var(--color-primary); background-color: var(--color-callout-bg); padding: 8px 10px; margin: var(--spacing-block) 0; font-size: var(--fs-small); text-align: justify; }
+p.note-warn { text-indent: 0; border-left: 3px solid var(--color-warn-border); background-color: var(--color-warn-bg); padding: 8px 10px; margin: var(--spacing-block) 0; font-size: var(--fs-small); text-align: justify; }
+</style>
+</head>
+<body>
+
+<section role="cover">
+  <p class="cover-title">plc功能监控项目<br>版本演进复盘</p>
+  <p class="cover-subtitle">第 1 版至第 21 版 · 对话逻辑、推理过程与处理办法全记录</p>
+  <p class="cover-meta">整理依据：2026-11-27 至 2026-12-05 工作会话记录与项目记忆<br>对应代码状态：git f7cdc32 · SW v24 · 2026 年 12 月 5 日</p>
+</section>
+
+<section role="cover">
+<nav class="doc-toc" aria-label="文档目录">
+  <p class="toc-title">目录</p>
+  <ol class="toc-list">
+    <li class="toc-l1"><a href="#sec-exec">执行摘要</a></li>
+    <li class="toc-l1"><a href="#sec-1">一、项目背景与技术底座</a></li>
+    <li class="toc-l1"><a href="#sec-2">二、版本演进总览</a></li>
+    <li class="toc-l1"><a href="#sec-3">三、第一篇章：安全与数据可靠性（第 1 版至第 3 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v1">第 1 版 桥接服务访问口令</a></li>
+    <li class="toc-l2"><a href="#sec-v2">第 2 版 GitHub 灾备仓库建立</a></li>
+    <li class="toc-l2"><a href="#sec-v3">第 3 版 备份提醒</a></li>
+    <li class="toc-l1"><a href="#sec-4">四、第二篇章：可观测性升级（第 4 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v4">第 4 版 在线状态细分（七态决策树）</a></li>
+    <li class="toc-l1"><a href="#sec-5">五、第三篇章：界面与体验重塑（第 5 版至第 7 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v5">第 5 版 UI 风格三版预览选型</a></li>
+    <li class="toc-l2"><a href="#sec-v6">第 6 版 底部标签栏改左侧窄轨导航</a></li>
+    <li class="toc-l2"><a href="#sec-v7">第 7 版 对标 WorkBuddy 本体的主题令牌落版</a></li>
+    <li class="toc-l1"><a href="#sec-6">六、第四篇章：发布与稳定性（第 8 版至第 10 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v8">第 8 版 Clash TUN 根因诊断与首次发布</a></li>
+    <li class="toc-l2"><a href="#sec-v9">第 9 版 桥接服务加固</a></li>
+    <li class="toc-l2"><a href="#sec-v10">第 10 版 修复"一直崩溃重启"</a></li>
+    <li class="toc-l1"><a href="#sec-7">七、第五篇章：跨端体验攻坚（第 11 版至第 13 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v11">第 11 版 图标三端换新</a></li>
+    <li class="toc-l2"><a href="#sec-v12">第 12 版 iPad 适配链（八次连续迭代）</a></li>
+    <li class="toc-l2"><a href="#sec-v13">第 13 版 品牌区</a></li>
+    <li class="toc-l1"><a href="#sec-8">八、第六篇章：设计专业化与响应式（第 14 版至第 15 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v14">第 14 版 设计技能审阅与 UI 打磨</a></li>
+    <li class="toc-l2"><a href="#sec-v15">第 15 版 电脑端宽屏布局</a></li>
+    <li class="toc-l1"><a href="#sec-9">九、第七篇章：协同与远程化（第 16 版至第 17 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v16">第 16 版 跨端配置实时同步（方案 A：桥接中枢）</a></li>
+    <li class="toc-l2"><a href="#sec-v17">第 17 版 Tailscale 远程访问</a></li>
+    <li class="toc-l1"><a href="#sec-10">十、第八篇章：动效探索与回撤（第 18 版至第 20 版）</a></li>
+    <li class="toc-l2"><a href="#sec-v18">第 18 版 动效预览（八库调研与可行性筛选）</a></li>
+    <li class="toc-l2"><a href="#sec-v19">第 19 版 动效落版（SW v25，后被回滚）</a></li>
+    <li class="toc-l2"><a href="#sec-v20">第 20 版 动效回滚（回到 v24）</a></li>
+    <li class="toc-l1"><a href="#sec-11">十一、第九篇章：复盘沉淀（第 21 版）</a></li>
+    <li class="toc-l1"><a href="#sec-12">十二、贯穿全程的经验与教训</a></li>
+    <li class="toc-l1"><a href="#sec-13">十三、下一步建议（按优先级）</a></li>
+    <li class="toc-l1"><a href="#sec-appendix">附录：阶段版本与 SW 缓存版本对照</a></li>
+  </ol>
+</nav>
+</section>
+
+<section role="body" data-page-restart="1">
+
+<h1 id="sec-exec">执行摘要</h1>
+<table class="executive-summary">
+  <tbody><tr><td>
+    <p class="bp" style="text-indent:2em">本报告完整复盘"plc功能监控"项目自 2026 年 11 月 27 日至 12 月 5 日共 21 个版本阶段的演进过程。项目以"S7-1200 PLC + 局域网桥接 + 手机 PWA"为既定架构，经历三个主线阶段：<b>筑基期</b>（第 1 版至第 10 版）完成口令防护、GitHub 灾备、备份提醒、状态细分、UI 定调、首次发布与桥接加固；<b>体验期</b>（第 11 版至第 15 版）完成三端图标、iPad 八轮适配、品牌区、专业设计审阅与桌面响应式；<b>协同与远程期</b>（第 16 版至第 21 版）完成桥接中枢式跨端同步、Tailscale 远程访问上线，以及一次完整的动效探索与干净回撤。</p>
+    <p class="bp" style="text-indent:2em">项目当前状态：本地、GitHub、Cloudflare 三方一致于 SW v24（Tailscale 远程版），测试 195 项全绿。动效方案经历"预览—确认—落版—回滚"完整闭环后按用户决定回到上一版，全部经验与技术坑已存档。报告最后给出下一步建议，第一优先为报警推送（从"主动查"升级为"被动知"）。</p>
+  </td></tr></tbody>
+</table>
+
+<h1 id="sec-1">一、项目背景与技术底座</h1>
+<p class="bp">用户是电气工程师，希望对厂区的西门子 S7-1200 PLC 做功能监控：手机/iPad 随时查看设备数据、关键指标和报警，并在出问题时帮助判断是否需要到场处理。技术方案在 PRD 阶段确定：S7-1200 通过 S7 协议暴露数据，局域网电脑运行 Python 桥接服务（aiohttp + python-snap7，单文件 bridge.py），手机 PWA 采用纯原生 HTML/CSS/JS、无框架无构建、IndexedDB 本地存储。第一版核心功能（实时数据、变量配置、报警判定、备份导出导入）已完成并通过 69 项测试。</p>
+<p class="bp">两条工作纪律贯穿全部 21 个版本：其一，任何改动必须先跑测试全绿，再 git commit 与 push，经用户确认才发布上线；其二，数据必须真实、注明来源、绝不捏造。这两条纪律在后续多个节点（尤其是动效回滚）被证明是关键的安全网。</p>
+<p class="note">&nbsp;&nbsp;<b>版本编号说明</b>：文中"第 1 版至第 21 版"按功能迭代阶段编号；Service Worker 缓存版本号（SW v10、v20、v23、v24、v25 等）是另一套发布版本序列，二者不是同一编号体系，关键节点见附录对照表。文中全部事实均有会话记录或 git 提交佐证。</p>
+
+<h1 id="sec-2">二、版本演进总览</h1>
+<table>
+  <caption>表 1　21 个版本阶段一览</caption>
+  <thead><tr><th>版本</th><th>主题</th><th>一句话结果</th></tr></thead>
+  <tbody>
+    <tr><td>第 1 版</td><td>桥接访问口令</td><td>WebSocket 401 校验 + auth-check 探测 + 前端口令卡</td></tr>
+    <tr><td>第 2 版</td><td>GitHub 灾备建仓</td><td>本地 + 远端双备份</td></tr>
+    <tr><td>第 3 版</td><td>备份提醒</td><td>超 30 天角标提醒</td></tr>
+    <tr><td>第 4 版</td><td>在线状态细分</td><td>七态决策树，判断是否需要到场</td></tr>
+    <tr><td>第 5 版</td><td>UI 三版选型</td><td>确立"工控感 + 克制"审美基线</td></tr>
+    <tr><td>第 6 版</td><td>左侧窄轨导航</td><td>底栏改六入口窄轨</td></tr>
+    <tr><td>第 7 版</td><td>WorkBuddy 主题令牌</td><td>#0074c5 等令牌落版</td></tr>
+    <tr><td>第 8 版</td><td>Clash TUN 排障与首次发布</td><td>固化发布 SOP，首次上线</td></tr>
+    <tr><td>第 9 版</td><td>桥接加固</td><td>长连接自愈 + 日志落盘 + 端口守卫</td></tr>
+    <tr><td>第 10 版</td><td>崩溃循环修复</td><td>bat 三层绝对路径探测</td></tr>
+    <tr><td>第 11 版</td><td>图标三端换新</td><td>ico/PWA/iOS 全套换新（SW v10）</td></tr>
+    <tr><td>第 12 版</td><td>iPad 适配链</td><td>八次连续迭代达标</td></tr>
+    <tr><td>第 13 版</td><td>品牌区</td><td>Logo + 两行标题，SW v20 发布</td></tr>
+    <tr><td>第 14 版</td><td>设计技能审阅</td><td>五组建议全部应用</td></tr>
+    <tr><td>第 15 版</td><td>电脑端宽屏布局</td><td>1200px 以上仪表盘档</td></tr>
+    <tr><td>第 16 版</td><td>跨端实时同步</td><td>桥接中枢 + 软删除墓碑（SW v23）</td></tr>
+    <tr><td>第 17 版</td><td>Tailscale 远程访问</td><td>serve 反代，SW v24</td></tr>
+    <tr><td>第 18 版</td><td>动效预览</td><td>8 库可行性筛选与预览稿</td></tr>
+    <tr><td>第 19 版</td><td>动效落版</td><td>vendor 本地化，SW v25</td></tr>
+    <tr><td>第 20 版</td><td>动效回滚</td><td>git revert 干净回到 v24</td></tr>
+    <tr><td>第 21 版</td><td>复盘沉淀</td><td>纪要文档与下一步优先级</td></tr>
+  </tbody>
+</table>
+
+<h1 id="sec-3">三、第一篇章：安全与数据可靠性（第 1 版至第 3 版）</h1>
+
+<h2 id="sec-v1">第 1 版　桥接服务访问口令</h2>
+<p class="ver-tag">关键词：WS 401 校验 · auth-check 探测 · 前端口令卡</p>
+<p class="bp"><b>背景与目标。</b>恢复此前因上下文中断的任务。桥接服务监听 0.0.0.0，局域网内任何知道 IP 的设备都能连上 WebSocket 看数据，需要加访问口令。</p>
+<p class="bp"><b>关键问题。</b>口令机制放在哪一层？WebSocket 握手没有标准的 HTTP 401 交互界面，前端如何区分"口令错误"与"网络不通"？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>桥接是唯一数据入口，口令必须在桥接侧强制校验；同时需要一条 HTTP 探测通道让前端鉴别断线原因——这一设计为后来第 4 版的状态细分埋下伏笔。</p>
+<p class="bp"><b>处理步骤。</b>bridge.py 增加 WS 连接时的 token 校验（401 拒绝）；新增 /auth-check HTTP 端点；前端设置页新增「桥接访问口令」卡片，口令拼入 WS URL 参数；口令来源支持 bridge/password.txt 文件或 --password 启动参数。</p>
+<p class="bp"><b>最终结果与版本差异。</b>口令机制上线，测试同步扩充。App 从"无防护"进入"口令 + 网络层隔离建议"的双层防护。</p>
+
+<h2 id="sec-v2">第 2 版　GitHub 灾备仓库建立</h2>
+<p class="ver-tag">关键词：public 仓库 · main 分支 · 方法论移植</p>
+<p class="bp"><b>背景与目标。</b>对齐用户个人工作台项目的灾备惯例（GitHub public 仓库 + main 分支）。</p>
+<p class="bp"><b>关键问题。</b>仓库由谁建、怎么建？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>遵循用户既有工作习惯——用户在 github.com/new 手动创建空仓库 ZHANG-52-XL/plc-monitor，AI 负责全部提交推送；账号归属清晰，AI 不触碰用户凭据。</p>
+<p class="bp"><b>处理步骤。</b>用户截图确认建仓页；创建完成后 AI 推送全部历史提交。</p>
+<p class="bp"><b>最终结果与版本差异。</b>灾备通道打通，此后每次改动 commit 加 push。项目从"仅本地"到"本地 + 远端双备份"。</p>
+
+<h2 id="sec-v3">第 3 版　备份提醒</h2>
+<p class="ver-tag">关键词：backupDue 纯函数 · 30 天角标 · 安静克制</p>
+<p class="bp"><b>背景与目标。</b>手机端数据存在 IndexedDB，浏览器清除数据或卸载 PWA 都会丢失，需要主动提醒导出备份。</p>
+<p class="bp"><b>关键问题。</b>提醒的判定规则是什么，如何不烦人？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>lib.js 增加纯函数 backupDue(lastTs, now, hasData, days=30)：距上次导出超过 30 天（或从未导出且有数据）触发；用角标而非弹窗，保持安静克制。</p>
+<p class="bp"><b>处理步骤。</b>实现纯函数、备份页提示文案与 E2E 用例。</p>
+<p class="bp"><b>最终结果与版本差异。</b>备份提醒上线。数据安全从"靠用户记得"到"系统主动提醒"。</p>
+
+<h1 id="sec-4">四、第二篇章：可观测性升级（第 4 版）</h1>
+
+<h2 id="sec-v4">第 4 版　在线状态细分（七态决策树）</h2>
+<p class="ver-tag">关键词：statusView 纯函数 · 机制边界如实说明 · 运维决策支持</p>
+<p class="bp"><b>背景与目标。</b>远程场景下"连不上"可能有五种原因（PLC 停机、桥接退出、网络不通、口令错误、正在重连），原状态卡只有在线/离线，无法判断是否需要到场处理。这是用户明确选定的可视化优先项。</p>
+<p class="bp"><b>关键问题。</b>手机端能观测的信息有限——WS 状态、auth-check 结果、navigator.onLine、桥接广播的设备错误——如何用有限事实推断真实原因？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>设计决策树纯函数 statusView()：WS 在线且有设备错误判 PLC 异常；断开加 auth 401 判口令错误；断开且电脑不可达判网络不通；其余归重连中或未连接。纯函数便于单元测试。一个如实的机制边界：手机侧原理上无法区分"电脑关机"与"桥接进程退出"，二者合并为"桥接未响应"，文档按实际情况说明而非假装能区分。</p>
+<p class="bp"><b>处理步骤。</b>lib.js 实现七态决策树、状态卡渲染改造、单测与 E2E。</p>
+<p class="bp"><b>最终结果与版本差异。</b>状态卡能精确回答"要不要去现场"。项目从"数据展示"走向"运维决策支持"。</p>
+
+<h1 id="sec-5">五、第三篇章：界面与体验重塑（第 5 版至第 7 版）</h1>
+
+<h2 id="sec-v5">第 5 版　UI 风格三版预览选型</h2>
+<p class="ver-tag">关键词：A/B/C 预览 · 先预览后落版 · 审美基线</p>
+<p class="bp"><b>背景与目标。</b>功能齐了但界面仍是初始风格，用户对整体观感不满意；先出预览再定方向，不动现版代码。</p>
+<p class="bp"><b>关键问题。</b>工业监控 App 应该长什么样？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>出三版预览——A 现行 iOS 绿风格延续、B 工控面板风（深色仪表感）、C 工作台收敛风（浅色克制）。用户选 B 加 C 混合，确立"工控感 + 克制"的基调。</p>
+<p class="bp"><b>处理步骤。</b>design/ 目录出三版静态预览；用户在 iPad 和电脑实际查看后定方向。</p>
+<p class="bp"><b>最终结果与版本差异。</b>确立后续 UI 演进的审美基线。从"默认样式"进入"有意识的设计决策"阶段；"先预览再落版"由此成为固定流程。</p>
+
+<h2 id="sec-v6">第 6 版　底部标签栏改左侧窄轨导航</h2>
+<p class="ver-tag">关键词：siderail · 六入口平级 · 设置沉底</p>
+<p class="bp"><b>背景与目标。</b>功能页增多后底部标签栏拥挤，iPad 横屏利用率差。</p>
+<p class="bp"><b>关键问题。</b>导航放哪，次级入口怎么处理？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>参考用户个人工作台的左侧窄轨模式；iPad 横屏空间充裕，窄轨容纳六个平级入口（总览/数据/报警/设备/指引/设置），设置沉底符合"配置类放最后"惯例。</p>
+<p class="bp"><b>处理步骤。</b>删除底部标签栏，新增 siderail 组件，调整视图切换逻辑与 E2E 断言。</p>
+<p class="bp"><b>最终结果与版本差异。</b>六入口窄轨上线。布局从手机竖屏思维转向跨端思维。</p>
+
+<h2 id="sec-v7">第 7 版　对标 WorkBuddy 本体的主题令牌落版</h2>
+<p class="ver-tag">关键词：skin.v2.css 令牌 · #0074c5 · 用户点名参照系</p>
+<p class="bp"><b>背景与目标。</b>用户对前一版设计仍不满意，点名"参考 WorkBuddy 自己的 UI"。</p>
+<p class="bp"><b>关键问题。</b>如何移植 WorkBuddy 视觉语言而不显生硬？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>读取本机 WorkBuddy 主题文件 skin.v2.css 提取设计令牌——主色 #0074c5、画布 #f9fcfe、内嵌面 #f2f7fb、文字 #00274f；状态语义色（绿/橙/红）保留工业语义。先出预览，用户确认后落版。</p>
+<p class="bp"><b>处理步骤。</b>令牌映射进 style.css，替换全站配色与描边卡片风格。</p>
+<p class="bp"><b>最终结果与版本差异。</b>UI 与 WorkBuddy 视觉语言统一。确立最终版主题基因，此后所有 UI 演进基于这套令牌。</p>
+
+<h1 id="sec-6">六、第四篇章：发布与稳定性（第 8 版至第 10 版）</h1>
+
+<h2 id="sec-v8">第 8 版　Clash TUN 根因诊断与首次发布</h2>
+<p class="ver-tag">关键词：驱动层拦截 · 共同根因 · 发布 SOP</p>
+<p class="bp"><b>背景与目标。</b>准备发布到 Cloudflare，但发布前接连出现手机连不上、pip 安装 403、git push 抖动等多个网络异常。</p>
+<p class="bp"><b>关键问题。</b>这些看似无关的故障是否有共同根因？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>逐一排查发现故障都发生在系统代理层——Clash TUN 模式在驱动层拦截全部流量。结论：发布前先退出 TUN，用干净网络通道操作。</p>
+<p class="bp"><b>处理步骤。</b>退出 TUN；完成 Cloudflare Pages 首次发布；固化发布流程（同步 deploy/ 快照 → 清理残留代理变量 → wrangler pages deploy）。</p>
+<p class="bp"><b>最终结果与版本差异。</b>首次上线成功，发布 SOP 固化。项目从"本地可用"到"线上可访问"。</p>
+
+<h2 id="sec-v9">第 9 版　桥接服务加固</h2>
+<p class="ver-tag">关键词：S7Session 长连接 · 日志轮转 · 端口守卫 · 崩溃自动重启</p>
+<p class="bp"><b>背景与目标。</b>用户反馈桥接容易崩溃，长时间运行稳定性不足。</p>
+<p class="bp"><b>关键问题。</b>崩溃点在哪？如何同时解决"崩溃后无人恢复"与"端口被占难排查"？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>三个独立问题三个对策。S7 连接不稳定导致崩溃，改为 S7Session 长连接类，连续 5 次失败自动重建；日志无处可查，RotatingFileHandler 落盘 bridge.log（512KB 乘 2 轮转）；二次启动端口冲突直接崩溃难排查，捕获 OSError 中 errno 10048（Windows 端口占用）以退出码 3 明确报错；崩溃后无人重启，启动脚本内置运行时崩溃自动重启。</p>
+<p class="bp"><b>处理步骤。</b>bridge.py 四项加固、启动脚本改造、测试扩充至 59 项。</p>
+<p class="bp"><b>最终结果与版本差异。</b>桥接从"会崩"到"自愈"。可靠性显著提升，为后续远程与多端同步打基础。</p>
+
+<h2 id="sec-v10">第 10 版　修复"一直崩溃重启"</h2>
+<p class="ver-tag">关键词：注册表 PATH 缺失 · 三层绝对路径探测 · 环境根因</p>
+<p class="bp"><b>背景与目标。</b>用户双击启动脚本后进入无限崩溃重启循环。</p>
+<p class="bp"><b>关键问题。</b>加固脚本为何反而导致死循环？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>读日志定位根因——注册表 PATH 里没有 python（此前仅通过 WorkBuddy 会话安装使用，PATH 只在会话内可见）。脚本找不到 python，崩溃、重启、再崩，循环往复。</p>
+<p class="bp"><b>处理步骤。</b>启动脚本改为三层绝对路径探测（WorkBuddy 固定目录 → 通配 → PATH 兜底），不依赖注册表 PATH。</p>
+<p class="bp"><b>最终结果与版本差异。</b>双击即启动，循环消除。桥接启动不再依赖终端环境；同时如实告知用户需要独立安装 Python。</p>
+
+<h1 id="sec-7">七、第五篇章：跨端体验攻坚（第 11 版至第 13 版）</h1>
+
+<h2 id="sec-v11">第 11 版　图标三端换新</h2>
+<p class="ver-tag">关键词：app.ico · manifest 全套 · iOS 缓存穿透（SW v10）</p>
+<p class="bp"><b>背景与目标。</b>用户提供微信图片，要求把桌面快捷方式与手机 PWA 图标换成新 Logo。</p>
+<p class="bp"><b>关键问题。</b>三个平台图标机制完全不同，iOS 的图标缓存异常顽固。</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>Windows 用 .ico；PWA 用 manifest 加全套 png；iOS 的 apple-touch-icon 缓存激进，必须升版本参数（?v=9）穿透并手动清 Safari 网站数据。</p>
+<p class="bp"><b>处理步骤。</b>gen_icons.py 生成全套图标；app.ico 指向快捷方式；manifest theme_color 更新；SW 升至 v10；提供 iPad 清缓存指引。</p>
+<p class="bp"><b>最终结果与版本差异。</b>三端图标统一。确立"iOS 缓存穿透 = URL 版本参数 + SW 升版"的标准动作。</p>
+
+<h2 id="sec-v12">第 12 版　iPad 适配链（八次连续迭代）</h2>
+<p class="ver-tag">关键词：760px 断点 · 100dvh 陷阱 · 平级标签化 · 导航纹丝不动</p>
+<p class="bp"><b>背景与目标。</b>用户开始在 iPad 真机使用，横屏体验暴露一连串布局问题。</p>
+<p class="bp"><b>关键问题。</b>桌面布局在 iPad 横屏上贴边、定位、滚动多维度水土不服。</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>八次迭代逐个击破，每次截图反馈、定位、修复、回归——横屏贴左（移除 704px 限宽改 760px 断点）；设置乱跑（移除 100dvh 沉底，规避 iOS dvh 突变陷阱）；设置钉底（宽屏 fixed）；左竖线满屏（#shell::before 改 fixed 上下贴边）；设备与指引提为独立板块；窄轨加宽 64 到 80px；设备与指引独立界面；与总览平级标签化（data-tab 切换）加滚动内容时导航纹丝不动（rail 恢复 100svh 静态全高）。</p>
+<p class="bp"><b>处理步骤。</b>每轮 CSS 断点与结构微调，E2E 增加 iPad 横屏与手机竖屏视口用例。</p>
+<p class="bp"><b>最终结果与版本差异。</b>iPad 横屏体验完整达标。跨端适配从"能用"到"顺手"，沉淀 iOS dvh 陷阱等经验。</p>
+
+<h2 id="sec-v13">第 13 版　品牌区</h2>
+<p class="ver-tag">关键词：rail-brand · 断点分级 · SW v20 发布</p>
+<p class="bp"><b>背景与目标。</b>用户要求在总览正上方加 Logo 与"厂区设备全流程数据反馈中心"文字，窄轨向右延展。</p>
+<p class="bp"><b>关键问题。</b>手机竖屏 80px 轨宽放不下两行标题。</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>宽屏 760px 以上 rail 加宽至 140px 显示 Logo 加两行加粗标题；窄屏仅显 Logo 不显文字——用断点分级而非强行缩放。</p>
+<p class="bp"><b>处理步骤。</b>rail-brand 组件、断点样式、SW v20、发布 Cloudflare 并线上验证。</p>
+<p class="bp"><b>最终结果与版本差异。</b>品牌区上线并发布（SW v20）。产品有了正式门面。</p>
+
+<h1 id="sec-8">八、第六篇章：设计专业化与响应式（第 14 版至第 15 版）</h1>
+
+<h2 id="sec-v14">第 14 版　设计技能审阅与 UI 打磨</h2>
+<p class="ver-tag">关键词：design-taste-frontend · 五组建议 · 对比度修正</p>
+<p class="bp"><b>背景与目标。</b>用户引入专业设计审查技能，明确要求"先不要更改原版，先给预览，确定后再继续操作"。</p>
+<p class="bp"><b>关键问题。</b>专业审查会提哪些改进，哪些值得做？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>审查产出五组建议——状态卡主角化、文字对比度修正（#4a6680 与 #5e7f9c，达到可读性标准）、报警语义条统一、微交互补全（hover 步进、焦点环、Toast 深海军滑入、重连呼吸点）、点击区域 38px 达标。全部落为预览稿 design/ui-polish-preview.html，用户在 iPad 与电脑验证后确认全部应用。</p>
+<p class="bp"><b>处理步骤。</b>预览、用户确认、落版 style.css、E2E 回归。</p>
+<p class="bp"><b>最终结果与版本差异。</b>UI 细节达到专业水准。确立"预览→确认→落版"三步工作流，后来动效回滚同样受益于该流程。</p>
+
+<h2 id="sec-v15">第 15 版　电脑端宽屏布局</h2>
+<p class="ver-tag">关键词：1200px 断点 · 两栏仪表盘 · 三档响应式</p>
+<p class="bp"><b>背景与目标。</b>用户反馈"电脑上显示的太空旷了，iPad 上还可以"。</p>
+<p class="bp"><b>关键问题。</b>同一套布局要在手机、iPad、桌面三种宽度都合理。</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>iPad 单手持有距离近，窄内容列反而舒适；桌面距离远、屏幕宽，需要更高信息密度。新增 1200px 以上断点：内容区 1100px、总览页两栏仪表盘（状态卡整行、关键指标 2×2 左栏、报警摘要右栏）。</p>
+<p class="bp"><b>处理步骤。</b>ov-grid 网格、断点样式、E2E 宽屏视口断言。</p>
+<p class="bp"><b>最终结果与版本差异。</b>三档断点（手机/iPad/桌面）全覆盖。真正意义的响应式完成。</p>
+
+<h1 id="sec-9">九、第七篇章：协同与远程化（第 16 版至第 17 版）</h1>
+
+<h2 id="sec-v16">第 16 版　跨端配置实时同步（方案 A：桥接中枢）</h2>
+<p class="ver-tag">关键词：软删除墓碑 · 三步合并 · 权威广播（SW v23）</p>
+<p class="bp"><b>背景与目标。</b>用户在 iPad 和电脑分别配置设备，数据不同步——"太麻烦了，有什么办法让他们实时传输？用云端可以实现吗？"</p>
+<p class="bp"><b>关键问题。</b>同步放云端还是桥接？多端同时编辑如何仲裁？删除如何传播？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>两方案对比——云端（数据出内网、依赖外网）对比桥接中枢（数据不出局域网，桥接本就是唯一权威），用户确认选方案 A。删除语义采用软删除墓碑（deleted.json）：unregister 立碑、register 撤碑，解决"广播回放抹掉刚加未上报设备"的竞态（T4 测试发现的真问题）。前端 mergeDevices 三步合并：墓碑内删除、桥接权威覆盖同 id、本地独有保留并回传。口令与刷新档位保持各端本地，个人偏好不全局化。</p>
+<p class="bp"><b>处理步骤。</b>bridge.py 广播协议（devices 消息含 devices 与 deleted、连接即推快照、sync-devices 离线并网）、前端合并逻辑、测试扩充至 59 加 93 项（SW v23）、提交推送。</p>
+<p class="bp"><b>最终结果与版本差异。</b>iPad 加一台设备，电脑端秒级出现。从"多端孤立"到"桥接为中枢的弱多端"，未引入任何云依赖。</p>
+
+<h2 id="sec-v17">第 17 版　Tailscale 远程访问</h2>
+<p class="ver-tag">关键词：serve 反代 · Let's Encrypt · 混合内容规避（SW v24）</p>
+<p class="bp"><b>背景与目标。</b>用户点名"Tailscale 远程访问也一起实现，别只走局域网"——2026 年 11 月 27 日预留的远程方向就此落地。</p>
+<p class="bp"><b>关键问题。</b>远程连接如何同时满足不开放公网端口、数据不出加密隧道、前端无需大改？混合内容限制（https 页面连 ws 会被浏览器拦截）如何解决？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>核实 Tailscale 官方文档（1.52 以上 CLI）：tailscale serve --bg 8080 自动签发 Let's Encrypt 证书、仅 tailnet 内可达、原生支持 WebSocket 反代，同时命中三个条件。前端新增 normalizeBridgeBase 纯函数：wss/ws 原样保留、https 自动转 wss、纯主机名按页面协议补全（https 页面补 wss，规避混合内容拦截）。</p>
+<p class="bp"><b>处理步骤。</b>lib.js 规范化函数、app.js 连接与保存逻辑改造、指引页第 5 步卡片、TAILSCALE_SETUP.md 部署文档、测试 195 项、commit ad8b79c、用户确认后发布 Cloudflare v24 并线上验证通过。</p>
+<p class="bp"><b>最终结果与版本差异。</b>远程访问上线，体验与局域网完全一致。从"局域网工具"扩展为"随时随地的监控系统"，数据全程不出加密隧道。</p>
+
+<h1 id="sec-10">十、第八篇章：动效探索与回撤（第 18 版至第 20 版）</h1>
+
+<h2 id="sec-v18">第 18 版　动效预览（八库调研与可行性筛选）</h2>
+<p class="ver-tag">关键词：8 库逐个核实 · React 专属如实说明 · 三源 CDN 兜底</p>
+<p class="bp"><b>背景与目标。</b>用户点名 motion、lenis、gsap、spline、numberflow、papershaders、sonner+vaul、rive 八个库美化界面，明确"先预览等待确定"。</p>
+<p class="bp"><b>关键问题。</b>八个库哪些能在无框架无构建的原生 JS PWA 里用？哪些是 React 专属？离线 PWA 如何引入外部库？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>逐一核实官方文档——motion（UMD 全局）、lenis（UMD）、gsap（UMD）、number-flow（web component）、paper-shaders（ESM 分文件，0.0.84 无 +esm 构建需直接引 dist/index.js）可原生用；sonner 与 vaul 是 React 专属，如实说明并用 motion 实现 1:1 等价交互（toast 弹簧堆叠、vaul 式把手拖拽抽屉）；spline 与 rive 需自制资产，建议二期。预览稿以项目主题四色做 paper-shaders 背景，全部演示独立初始化、单库失败不互相影响，并针对本机 CDN 抖动实现三源兜底（jsdelivr、unpkg、esm.sh 依次尝试）。无头浏览器验证八个库全部加载成功。</p>
+<p class="bp"><b>处理步骤。</b>产出 design/motion-preview.html 预览稿（九个演示区加落地可行性对照表），提交推送，交用户决定。</p>
+<p class="bp"><b>最终结果与版本差异。</b>预览完成，给出推荐第一梯队——motion、number-flow、paper-shaders、lenis 加等价交互。预览流程第三次生效。</p>
+
+<h2 id="sec-v19">第 19 版　动效落版（SW v25，后被回滚）</h2>
+<p class="ver-tag">关键词：vendor 本地化 · 增量 diff · 三个真坑 · 201 项全绿</p>
+<p class="bp"><b>背景与目标。</b>用户确认"先按推荐那套落版，测试全绿"。</p>
+<p class="bp"><b>关键问题。</b>无框架项目如何引入外部库且保持离线可用？渲染层改动如何不打断数字动画？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>四个库全部 vendor 本地化（js/vendor/ 目录，随 SW 预缓存）——规避 CDN 抖动与离线问题，这是架构层的关键决策。落点包括：关键指标卡 number-flow 数字滚动（renderOverview 改按变量名增量 diff，新建卡才入场动画）、品牌区 MeshGradient 背景（低饱和低速）、toast 弹簧（保持 #toast 与 hidden 语义兼容既有 E2E 断言）、设备弹层 vaul 式拖拽关闭、lenis 仅精确指针启用。FX 层全部可降级（库缺失或系统减少动效偏好时退回原行为）。落版过程排掉三个真坑：number-flow 的 value 是只读 getter，必须 setAttribute 赋值（直接赋值抛错并中断渲染链）；esm-env 裸导入必须映射到官方具名导出入口；number-flow 相对 import 文件名不可改。测试扩至 201 项全绿（新增 T17 动效断言），commit cfab052。</p>
+<p class="bp"><b>最终结果与版本差异。</b>SW v25 完整落版并推送。一次完整的"推荐、执行、验证"闭环，但下一版出现转折。</p>
+
+<h2 id="sec-v20">第 20 版　动效回滚（回到 v24）</h2>
+<p class="ver-tag">关键词：git revert · 非破坏性 · 流程价值验证</p>
+<p class="bp"><b>背景与目标。</b>用户看过落版结果后决定"回到上一版吧，不要这版"。</p>
+<p class="bp"><b>关键问题。</b>如何回滚才干净且不破坏历史？</p>
+<p class="bp"><b>讨论脉络与判断依据。</b>选择 git revert（保留历史、非破坏性）而非 reset --hard；线上从未发布过 v25，Cloudflare 无需任何操作——"经确认才发布"流程把错误成本控制在本地。</p>
+<p class="bp"><b>处理步骤。</b>revert cfab052 与 ec1daa3、commit f7cdc32、全量回归 195 项全绿、确认三方一致（本地、GitHub、Cloudflare 均为 v24）、预览稿与经验坑保留存档。</p>
+<p class="bp"><b>最终结果与版本差异。</b>干净回到 Tailscale 远程版。SW v25 存在于 git 历史但不出现在任何运行环境；"预览、确认、落版、必要时回滚"的完整决策链有据可查。</p>
+
+<h1 id="sec-11">十一、第九篇章：复盘沉淀（第 21 版）</h1>
+<p class="ver-tag">关键词：文档资产 · 盲点盘点 · 优先级确定</p>
+<p class="bp"><b>背景与目标。</b>用户要求整理会话纪要文档（REVIEW_2026-12-05.md 入库），并两次发起深度盘点——"关于这个项目你有什么不确定的"、"你觉得还有什么我没有想到的"。</p>
+<p class="bp"><b>关键问题与产出。</b>盘点确认 11 项不确定事项（A12 真机未执行、网络判断待现场验证、iPad 真机未验证等）与 8 项用户视角之外的盲点——其中最重要的一条：项目只有"主动查"没有"被动知"，报警发生不会通知任何人，而实现条件早已齐备（报警判断就在桥接侧）。据此形成下一步优先级：报警推送、启用桥接口令、桥接数据定时备份、PLC 通信 IP 白名单、A12 现场执行。远程使用方式确定为入口 A（直接打开 ts.net 地址，不走 Cloudflare 版）。</p>
+<p class="bp"><b>最终结果与版本差异。</b>三份文档资产（TAILSCALE_SETUP.md、A12_CHECKLIST.md、REVIEW_2026-12-05.md）入库；本文档为对话逻辑的完整留痕。项目从"持续开发"进入"复盘决策"阶段。</p>
+
+<h1 id="sec-12">十二、贯穿全程的经验与教训</h1>
+<p class="bp">以下五条从 21 个版本的实践中归纳，全部有事例支撑。</p>
+<ul>
+  <li><b>先预览、再确认、后落版</b>三步流程在第 5、14、18 版三次避免了大方向返工；第 20 版回滚进一步证明：即使确认后的落版不合预期，git revert 也能把成本控制在一小时内。</li>
+  <li><b>经确认才发布</b>的纪律在第 20 版体现价值：动效版从未上线，回滚时线上零操作。</li>
+  <li><b>环境类故障的根因往往在看不见的层</b>（Clash TUN 驱动层拦截、注册表 PATH 缺失、iOS 缓存），排查要顺着证据链走而不是凭感觉改代码。</li>
+  <li><b>纯函数优先</b>（statusView、backupDue、normalizeBridgeBase、mergeDevices）让复杂逻辑可以被单元测试覆盖，E2E 用独立端口与隔离 Context 保证不碰用户真实数据。</li>
+  <li><b>机制边界要如实说明</b>：手机侧无法区分电脑关机与桥接退出，文档写"桥接未响应"合并两者；sonner/vaul 是 React 专属，用等价实现并明说，不假装用了原库。</li>
+</ul>
+
+<h1 id="sec-13">十三、下一步建议（按优先级）</h1>
+<table>
+  <caption>表 2　下一版工作优先级</caption>
+  <thead><tr><th>优先级</th><th>事项</th><th>预估成本</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>报警推送（桥接侧发企业微信或邮件）</td><td>半天内</td><td>从"主动查"升级为"被动知"，实现条件已齐备</td></tr>
+    <tr><td>2</td><td>启用桥接口令</td><td>5 分钟</td><td>远程场景的第二道门</td></tr>
+    <tr><td>3</td><td>桥接数据定时备份</td><td>15 分钟</td><td>data/ 目录每日复制到 D 盘或 OneDrive</td></tr>
+    <tr><td>4</td><td>PLC 通信 IP 白名单</td><td>一次 TIA Portal 组态</td><td>消除 PUT/GET 暴露焦虑</td></tr>
+    <tr><td>5</td><td>A12 现场执行</td><td>半天</td><td>按 A12_CHECKLIST.md，唯一必须到场的事</td></tr>
+  </tbody>
+</table>
+<p class="note-warn">&nbsp;&nbsp;<b>使用习惯提醒</b>：iOS 会清理 7 天不活跃网站的数据，但添加到主屏幕的 PWA 豁免——请从主屏幕图标进入应用，不要直接在 Safari 输地址打开，否则报警历史有被系统清理的风险。</p>
+
+<h1 id="sec-appendix">附录：阶段版本与 SW 缓存版本对照</h1>
+<table>
+  <caption>表 3　确凿的 SW 版本节点</caption>
+  <thead><tr><th>阶段</th><th>SW 版本</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>第 11 版</td><td>v10</td><td>iOS 图标缓存穿透</td></tr>
+    <tr><td>第 13 版</td><td>v20</td><td>品牌区版，Cloudflare 正式发布</td></tr>
+    <tr><td>第 16 版</td><td>v23</td><td>跨端同步</td></tr>
+    <tr><td>第 17 版</td><td>v24</td><td>Tailscale 远程（当前生效版本）</td></tr>
+    <tr><td>第 19 版</td><td>v25</td><td>动效版（第 20 版回滚，未在任何运行环境生效）</td></tr>
+  </tbody>
+</table>
+<p class="bp">其余阶段 SW 版本随常规改动递增，未逐一记录，以 git 提交历史为准。本文档对应代码状态为 git f7cdc32（SW v24），整理完成于 2026 年 12 月 5 日。</p>
+
+</section>
+</body>
+</html>

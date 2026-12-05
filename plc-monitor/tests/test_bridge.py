@@ -285,7 +285,7 @@ def test_always_on_alarm():
                     async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
                         await ws.send_json({"type": "config", "interval": 1, "device": cfg})
                         got_ack = False
-                        for _ in range(3):
+                        for _ in range(5):   # 连接即推快照含 alarms/devices/kb，ack 窗口放宽到 5 条
                             msg = await asyncio.wait_for(ws.receive(), timeout=10)
                             d = json.loads(msg.data)
                             if d.get("type") == "ack":
@@ -557,6 +557,99 @@ def test_device_sync():
                 proc.kill()
 
 
+# ================================================================ 10) 对策库：下发 / 解锁 / 编辑 / 限流
+def test_kb():
+    print("\n[10] 对策库：只读默认、解锁、编辑、限流（独立端口 8095）")
+    port = 8095
+    # —— 第一阶段：未配置编辑口令 → 全端只读（安全默认）——
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                base = f"http://127.0.0.1:{port}"
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(f"{base}/api/kb") as r:
+                        d = await r.json()
+                        ro_read = (r.status == 200 and d.get("editable") is False and len(d.get("items", [])) == 5)
+                    async with s.post(f"{base}/api/kb/unlock", json={"password": "x"}) as r:
+                        ro_unlock = r.status == 403
+                    async with s.post(f"{base}/api/kb", json={"token": "t", "item": {"id": "x", "title": "t", "steps": "s"}}) as r:
+                        ro_edit = r.status == 403
+                return ro_read, ro_unlock, ro_edit
+            a, b, c = asyncio.run(run())
+            check("未配置口令：GET 可读且 editable=false、含 5 条初始模板", a)
+            check("未配置口令：解锁被拒(403)", b)
+            check("未配置口令：编辑被拒(403)", c)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    # —— 第二阶段：配置编辑口令 → 解锁 / 编辑 / 广播 / 限流 ——
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td, "--kb-password", "kb-123"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run():
+                await asyncio.sleep(1.5)
+                base = f"http://127.0.0.1:{port}"
+                out = {}
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(f"{base}/api/kb") as r:
+                        d = await r.json()
+                        out["editable"] = r.status == 200 and d.get("editable") is True
+                    # 正确口令解锁 → 令牌
+                    async with s.post(f"{base}/api/kb/unlock", json={"password": "kb-123"}) as r:
+                        d = await r.json()
+                        out["unlock"] = r.status == 200 and d.get("ok") is True and d.get("expiresAt", 0) > time.time() * 1000
+                        tok = d.get("token", "")
+                    # 无令牌编辑 → 401
+                    async with s.post(f"{base}/api/kb", json={"item": {"id": "kb-x", "title": "t", "steps": "s"}}) as r:
+                        out["no_token"] = r.status == 401
+                    # 错令牌编辑 → 401
+                    async with s.post(f"{base}/api/kb", json={"token": "bad-token", "item": {"id": "kb-x", "title": "t", "steps": "s"}}) as r:
+                        out["bad_token"] = r.status == 401
+                    # 带令牌编辑（更新已有条目）→ ok；GET 验证已变更
+                    async with s.post(f"{base}/api/kb", json={"token": tok, "item": {"id": "kb-device-stop", "title": "改标题验证", "category": "设备状态", "steps": "1. 新步骤"}}) as r:
+                        d = await r.json()
+                        out["edit"] = r.status == 200 and d.get("ok") is True
+                    async with s.get(f"{base}/api/kb") as r:
+                        d = await r.json()
+                        out["persist"] = any(x.get("id") == "kb-device-stop" and x.get("title") == "改标题验证" for x in d.get("items", []))
+                    # 空标题 → 400
+                    async with s.post(f"{base}/api/kb", json={"token": tok, "item": {"id": "kb-x", "title": "", "steps": ""}}) as r:
+                        out["empty_title"] = r.status == 400
+                    # 限流：连续 5 次错口令（401×5），第 6 次 429
+                    statuses = []
+                    for _ in range(6):
+                        async with s.post(f"{base}/api/kb/unlock", json={"password": "wrong"}) as r:
+                            statuses.append(r.status)
+                    out["rate_limit"] = statuses == [401] * 5 + [429]
+                return out
+            r = asyncio.run(run())
+            check("配置口令后 GET editable=true", r["editable"])
+            check("正确口令解锁 → 令牌与过期时间", r["unlock"])
+            check("无令牌编辑被拒(401)", r["no_token"])
+            check("错误令牌编辑被拒(401)", r["bad_token"])
+            check("带令牌编辑成功", r["edit"])
+            check("编辑结果已持久化（GET 可见）", r["persist"])
+            check("空标题被拒(400)", r["empty_title"])
+            check("口令限流：5 次失败后第 6 次 429", r["rate_limit"])
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
 def main():
     test_s7_decode()
     test_store_eval_alarms()
@@ -567,6 +660,7 @@ def main():
     test_auth_password()
     test_password_resolve()
     test_device_sync()
+    test_kb()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:

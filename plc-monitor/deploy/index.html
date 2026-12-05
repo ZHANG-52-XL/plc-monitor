@@ -37,6 +37,10 @@
       <span>报警</span>
       <span id="alarm-tab-badge" class="tab-badge" hidden>0</span>
     </button>
+    <button class="tab-btn" data-tab="agent" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.2 0-2.4-.25-3.4-.7L4 20l1-4.2A8.5 8.5 0 1 1 21 11.5z"/><path d="M8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01"/></svg>
+      <span>智能体</span>
+    </button>
     <div class="rail-sep"></div>
     <button class="tab-btn" data-tab="devices" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="9" rx="2"/><rect x="2" y="15" width="20" height="5" rx="2"/><circle cx="6.5" cy="8.5" r="1"/><circle cx="6.5" cy="17.5" r="1"/></svg>
@@ -149,6 +153,21 @@
     <div class="clear-wrap" id="clear-history-wrap" hidden>
       <button id="btn-clear-history" class="ghost-btn danger" type="button">清空历史</button>
     </div>
+  </section>
+
+  <!-- ========== 智能体 ========== -->
+  <section id="view-agent" class="view">
+    <header class="page-head"><h1>智能体</h1></header>
+    <div class="card kb-intro-card">
+      <p class="kb-intro">报警发生时，这里给出对应处置步骤；也可以随时查询处置方法。编辑处置步骤需要口令。</p>
+    </div>
+    <div class="kb-lockbar card" id="kb-lockbar">
+      <span class="kb-lock-state" id="kb-lock-state">—</span>
+      <span class="kb-lock-timer" id="kb-lock-timer" hidden></span>
+      <button id="kb-unlock-btn" class="mini-btn" type="button">解锁编辑</button>
+      <button id="kb-add-btn" class="mini-btn" type="button" disabled>＋ 新增对策</button>
+    </div>
+    <div id="kb-list"></div>
   </section>
 
   <!-- ========== 设置 ========== -->
@@ -294,6 +313,37 @@ python bridge.py</pre>
         <button id="sheet-close" class="text-btn" type="button">取消</button>
       </div>
       <div id="sheet-device-list"></div>
+    </div>
+  </div>
+
+  <!-- ========== 对策库解锁弹层 ========== -->
+  <div id="kb-unlock-sheet" class="sheet-mask" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <span class="sheet-title">解锁对策编辑</span>
+        <button id="kb-unlock-cancel" class="text-btn" type="button">取消</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field"><label>编辑口令</label><input id="kb-unlock-pwd" type="password" placeholder="输入桥接电脑 kb-password.txt 中的口令" autocomplete="off"></div>
+        <p class="field-hint" id="kb-unlock-hint">口令在桥接电脑 bridge/kb-password.txt 中设置；解锁后 2 小时内可编辑。</p>
+        <button id="kb-unlock-submit" class="primary-btn wide-btn" type="button">解锁</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 对策编辑弹层 ========== -->
+  <div id="kb-edit-sheet" class="sheet-mask" hidden>
+    <div class="sheet">
+      <div class="sheet-head">
+        <span class="sheet-title" id="kb-edit-title">编辑对策</span>
+        <button id="kb-edit-cancel" class="text-btn" type="button">取消</button>
+      </div>
+      <div class="sheet-body">
+        <div class="field"><label>标题</label><input id="kb-f-title" type="text" placeholder="如：计数中断（产量长时间无增长）"></div>
+        <div class="field"><label>分类</label><input id="kb-f-category" type="text" placeholder="如：设备状态 / 产量计数 / 通信" list="kb-cat-list"><datalist id="kb-cat-list"><option>设备状态</option><option>产量计数</option><option>通信</option><option>通用</option></datalist></div>
+        <div class="field"><label>处置步骤（每行一步）</label><textarea id="kb-f-steps" rows="5" placeholder="1. 第一步&#10;2. 第二步"></textarea></div>
+        <button id="kb-edit-submit" class="primary-btn wide-btn" type="button">保存</button>
+      </div>
     </div>
   </div>
 

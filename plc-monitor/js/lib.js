@@ -141,6 +141,27 @@ const Lib = {
     return `${origin}/auth-check`;
   },
 
+  /* ---------- 对策库（智能体板块） ---------- */
+  /* 桥接地址 → HTTP 基址（ws://→http://，wss://→https://，http(s) 原样）。非法输入回退同源。 */
+  kbHttpBase(base, origin) {
+    if (base) {
+      try {
+        const u = new URL(base.replace(/^ws/i, 'http'));
+        return `${u.protocol}//${u.host}`;
+      } catch (e) { /* 回退同源 */ }
+    }
+    return origin || '';
+  },
+
+  /* 编辑令牌剩余时间文案：>0 返回"X 小时 Y 分"/"Y 分钟"，已过期返回空串（usedAt 毫秒） */
+  kbRemaining(expMs, nowMs) {
+    const left = Math.floor((expMs - nowMs) / 60000);
+    if (left <= 0) return '';
+    if (left < 60) return `${left} 分钟`;
+    const h = Math.floor(left / 60), m = left % 60;
+    return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+  },
+
   /* ---------- 在线状态细分（v1.1-④） ---------- */
   /* 输入手机侧可观测的全部事实，输出状态卡展示（label + 圆点色）。
    * 细分目标：区分 PLC 异常 / 桥接未响应 / 网络不通 / 口令错误，远程时判断是否需要到场。

@@ -61,6 +61,10 @@ const state = {
   alarms: [],
   trends: {},                // devId -> { varName: [{t,v}] }
   lastDataTs: 0,
+  kbEditable: false,         // 桥接是否配置了编辑口令（未配置 = 对策库只读）
+  kbItems: [],               // 对策条目（桥接为权威源，WS 广播同步）
+  kbToken: '',               // 编辑令牌（解锁后 2 小时有效，sessionStorage）
+  kbTokenExp: 0,             // 令牌过期时间戳（毫秒）
 };
 const TREND_MAX = 900;       // 30 分钟 @2s
 const ALARM_MAX = 2000;
@@ -107,6 +111,9 @@ async function boot() {
   bindEvents();
   switchTab('overview');
   renderAll();
+  kbLoadToken();
+  renderKB();
+  fetchKB();
   connectWS();
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -128,6 +135,11 @@ function wsUrl() {
 }
 function authCheckUrl() {
   return Lib.authUrlFromBase(state.bridgeBase, location.origin);
+}
+function kbApiUrl(path) {
+  // 对策库 HTTP 接口：默认同源；自定义桥接地址时走 Lib.kbBase 归一（ws://→http://）
+  const base = state.bridgeBase ? Lib.kbHttpBase(state.bridgeBase) : location.origin;
+  return `${base}${path}${state.bridgeToken ? `?token=${encodeURIComponent(state.bridgeToken)}` : ''}`;
 }
 function connectWS() {
   clearTimeout(wsTimer);
@@ -154,6 +166,7 @@ function connectWS() {
     else if (msg.type === 'alarms') (msg.records || []).forEach(mergeAlarmRecord);
     else if (msg.type === 'alarm') mergeAlarmRecord(msg.record);
     else if (msg.type === 'devices') mergeDevices(msg.devices || [], msg.deleted || []);
+    else if (msg.type === 'kb') { state.kbItems = msg.items || []; renderKB(); }
     else if (msg.type === 'error') {
       const dev = curDevice();
       const id = msg.deviceId || (dev ? dev.id : null);
@@ -752,6 +765,122 @@ function setSegmented(segId, val) {
   document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle('active', b.dataset.sec === val || b.dataset.tab === val));
 }
 
+/* ---------- 对策库（智能体板块） ---------- */
+const KB_TOKEN_KEY = 'kbEditToken';
+let kbTimer = null;
+
+function kbLoadToken() {
+  try {
+    const raw = sessionStorage.getItem(KB_TOKEN_KEY);
+    if (!raw) return;
+    const t = JSON.parse(raw);
+    if (t && t.token && t.exp > Date.now()) { state.kbToken = t.token; state.kbTokenExp = t.exp; }
+    else sessionStorage.removeItem(KB_TOKEN_KEY);
+  } catch (e) { /* 无 sessionStorage（隐私模式）则不记忆解锁 */ }
+}
+function kbSaveToken(token, exp) {
+  if (exp && exp < 1e12) exp *= 1000;   // 防御：秒级时间戳自动转毫秒
+  state.kbToken = token; state.kbTokenExp = exp;
+  try { sessionStorage.setItem(KB_TOKEN_KEY, JSON.stringify({ token, exp })); } catch (e) {}
+}
+function kbClearToken() {
+  state.kbToken = ''; state.kbTokenExp = 0;
+  try { sessionStorage.removeItem(KB_TOKEN_KEY); } catch (e) {}
+}
+function kbUnlocked() {
+  return !!state.kbToken && state.kbTokenExp > Date.now();
+}
+
+async function fetchKB() {
+  try {
+    const r = await fetch(kbApiUrl('/api/kb'), { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    state.kbEditable = !!d.editable;
+    state.kbItems = d.items || [];
+    renderKB();
+  } catch (e) { /* 桥接不可达：面板显示空态，WS 连上后会再推 */ }
+}
+
+function renderKB() {
+  const list = $('kb-list');
+  const items = state.kbItems;
+  const byCat = {};
+  items.forEach(it => { (byCat[it.category || '通用'] = byCat[it.category || '通用'] || []).push(it); });
+  const cats = Object.keys(byCat).sort((a, b) => (a === '通用' ? 1 : 0) - (b === '通用' ? 1 : 0));
+  list.innerHTML = cats.map(cat => `
+    <div class="card kb-cat-card">
+      <div class="kb-cat-name">${esc(cat)}</div>
+      ${byCat[cat].map(it => `
+        <div class="kb-item" data-kb="${esc(it.id)}">
+          <div class="kb-item-head">
+            <span class="kb-item-title">${esc(it.title)}</span>
+            <button class="mini-btn kb-edit-one" data-kbedit="${esc(it.id)}" type="button" ${kbUnlocked() && state.kbEditable ? '' : 'disabled'}>编辑</button>
+          </div>
+          <pre class="kb-item-steps">${esc(it.steps)}</pre>
+        </div>`).join('')}
+    </div>`).join('') || '<div class="empty-hint">对策库为空，解锁后点击「＋ 新增对策」添加。</div>';
+  renderKBLockbar();
+}
+
+function renderKBLockbar() {
+  const bar = $('kb-lockbar');
+  if (!state.kbEditable) {
+    $('kb-lock-state').textContent = '只读（桥接未配置编辑口令）';
+    $('kb-lock-state').className = 'kb-lock-state readonly';
+    $('kb-lock-timer').hidden = true;
+    $('kb-unlock-btn').hidden = true;
+    $('kb-add-btn').disabled = true;
+    bar.classList.add('locked');
+    return;
+  }
+  if (kbUnlocked()) {
+    const remain = Lib.kbRemaining(state.kbTokenExp, Date.now());
+    $('kb-lock-state').textContent = '编辑已解锁';
+    $('kb-lock-state').className = 'kb-lock-state unlocked';
+    $('kb-lock-timer').textContent = remain ? `${remain}后锁定` : '即将过期';
+    $('kb-lock-timer').hidden = !remain;
+    $('kb-unlock-btn').hidden = true;
+    $('kb-add-btn').disabled = false;
+    bar.classList.remove('locked');
+  } else {
+    $('kb-lock-state').textContent = '只读 · 输入口令可编辑';
+    $('kb-lock-state').className = 'kb-lock-state readonly';
+    $('kb-lock-timer').hidden = true;
+    $('kb-unlock-btn').hidden = false;
+    $('kb-unlock-btn').textContent = '解锁编辑';
+    $('kb-add-btn').disabled = true;
+    bar.classList.add('locked');
+  }
+  // 同步每条卡片上的编辑按钮可用性（避免全量重渲染打断阅读）
+  document.querySelectorAll('.kb-edit-one').forEach(b => { b.disabled = !(kbUnlocked() && state.kbEditable); });
+}
+
+function kbStartTimer() {
+  clearInterval(kbTimer);
+  kbTimer = setInterval(() => {
+    if (!state.kbTokenExp) { clearInterval(kbTimer); return; }
+    if (state.kbTokenExp <= Date.now()) {
+      kbClearToken();
+      renderKBLockbar();
+      toast('编辑令牌已过期，对策库回到只读');
+      clearInterval(kbTimer);
+      return;
+    }
+    renderKBLockbar();
+  }, 30000);
+}
+
+function openKBEdit(id) {
+  const item = state.kbItems.find(x => x.id === id) || { id: '', title: '', category: '', steps: '' };
+  $('kb-edit-title').textContent = id ? '编辑对策' : '新增对策';
+  $('kb-f-title').value = item.title;
+  $('kb-f-category').value = item.category;
+  $('kb-f-steps').value = item.steps;
+  $('kb-edit-sheet').dataset.kbid = id;
+  $('kb-edit-sheet').hidden = false;
+}
+
 /* ---------- 事件绑定 ---------- */
 function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
@@ -767,6 +896,74 @@ function bindEvents() {
 
   $('alarm-summary-active').onclick = () => { switchTab('alarms'); setSegmented('alarm-seg', 'current'); alarmTab = 'current'; $('alarm-current').hidden = false; $('alarm-history').hidden = true; };
   $('alarm-summary-history').onclick = () => { switchTab('alarms'); setSegmented('alarm-seg', 'history'); alarmTab = 'history'; $('alarm-current').hidden = true; $('alarm-history').hidden = false; };
+
+  /* 对策库：解锁 / 编辑 / 新增 */
+  $('kb-unlock-btn').onclick = () => { $('kb-unlock-pwd').value = ''; $('kb-unlock-hint').textContent = '口令在桥接电脑 bridge/kb-password.txt 中设置；解锁后 2 小时内可编辑。'; $('kb-unlock-sheet').hidden = false; setTimeout(() => $('kb-unlock-pwd').focus(), 50); };
+  $('kb-unlock-cancel').onclick = () => { $('kb-unlock-sheet').hidden = true; };
+  $('kb-unlock-sheet').addEventListener('click', e => { if (e.target === $('kb-unlock-sheet')) $('kb-unlock-sheet').hidden = true; });
+  $('kb-unlock-submit').onclick = async () => {
+    const pwd = $('kb-unlock-pwd').value;
+    if (!pwd) { $('kb-unlock-hint').textContent = '请输入编辑口令。'; return; }
+    $('kb-unlock-submit').disabled = true;
+    try {
+      const r = await fetch(kbApiUrl('/api/kb/unlock'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: pwd }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.ok) {
+        kbSaveToken(d.token, d.expiresAt);
+        $('kb-unlock-sheet').hidden = true;
+        renderKB(); kbStartTimer();
+        toast('已解锁，2 小时内可编辑对策');
+      } else {
+        $('kb-unlock-hint').textContent = d.error || '解锁失败，请重试。';
+      }
+    } catch (e) {
+      $('kb-unlock-hint').textContent = '桥接不可达，请检查连接。';
+    }
+    $('kb-unlock-submit').disabled = false;
+  };
+  $('kb-unlock-pwd').addEventListener('keydown', e => { if (e.key === 'Enter') $('kb-unlock-submit').click(); });
+
+  $('kb-add-btn').onclick = () => { if (kbUnlocked() && state.kbEditable) openKBEdit(''); };
+  $('kb-edit-cancel').onclick = () => { $('kb-edit-sheet').hidden = true; };
+  $('kb-edit-sheet').addEventListener('click', e => { if (e.target === $('kb-edit-sheet')) $('kb-edit-sheet').hidden = true; });
+  $('kb-list').addEventListener('click', e => {
+    const btn = e.target.closest('[data-kbedit]');
+    if (btn && kbUnlocked() && state.kbEditable) openKBEdit(btn.dataset.kbedit);
+  });
+  $('kb-edit-submit').onclick = async () => {
+    const id = $('kb-edit-sheet').dataset.kbid || '';
+    const item = {
+      id: id || `kb-${Date.now().toString(36)}`,
+      title: $('kb-f-title').value.trim(),
+      category: $('kb-f-category').value.trim() || '通用',
+      steps: $('kb-f-steps').value.trim(),
+    };
+    if (!item.title) { toast('标题不能为空'); return; }
+    $('kb-edit-submit').disabled = true;
+    try {
+      const r = await fetch(kbApiUrl('/api/kb'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: state.kbToken, item }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.ok) {
+        state.kbItems = d.items || state.kbItems;
+        $('kb-edit-sheet').hidden = true;
+        renderKB();
+        toast(id ? '对策已更新' : '对策已新增');
+      } else {
+        if (r.status === 401) kbClearToken();
+        renderKBLockbar();
+        toast(d.error || '保存失败，请重试');
+      }
+    } catch (e) {
+      toast('桥接不可达，保存失败');
+    }
+    $('kb-edit-submit').disabled = false;
+  };
 
   $('alarm-seg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
