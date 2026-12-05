@@ -214,6 +214,114 @@ const Lib = {
     return { all: '全部报警', active: '仅未恢复', key: '仅关键指标' }[scope || 'all'] || '全部报警';
   },
 
+  /* ---------- 本地搜索 / 快捷指令（智能体切片五） ---------- */
+  /* 本地搜索：在已同步到前端的数据中检索。零外网依赖——断网也能用。
+   * 参数 data: { kbItems, alarms, devices, snapshot, currentDeviceId }
+   * 返回 [{ type, id, deviceId, title, sub, hint }]，type: kb|alarm|device|variable
+   * 结果按类型排序（对策→报警→设备→变量），每组最多 limit 条。 */
+  agentSearch(query, data, limit = 20) {
+    const q = String(query == null ? '' : query).trim().toLowerCase();
+    if (!q) return [];
+    const has = (...xs) => xs.some(x => x != null && String(x).toLowerCase().includes(q));
+    const out = [];
+    // 1) 对策库：标题/分类/步骤
+    for (const k of (data.kbItems || [])) {
+      const body = k.steps || '';
+      if (has(k.title, k.category, body)) {
+        out.push({ type: 'kb', id: k.id, title: k.title,
+          sub: k.category || '处置对策',
+          hint: has(body) && !has(k.title, k.category) ? '步骤中含关键词' : '' });
+      }
+    }
+    // 2) 报警：变量名/设备名/类别
+    for (const a of (data.alarms || [])) {
+      if (has(a.name, a.deviceName, Lib.alarmKindText(a.kind))) {
+        out.push({ type: 'alarm', id: a.id, deviceId: a.deviceId,
+          title: a.name, sub: `${a.deviceName || ''} · ${Lib.alarmKindText(a.kind)}`.trim(),
+          hint: a.restoredAt ? '已恢复' : '进行中' });
+      }
+    }
+    // 3) 设备：名称/IP/机架
+    for (const d of (data.devices || [])) {
+      if (has(d.name, d.ip, d.rack)) {
+        out.push({ type: 'device', id: d.id, deviceId: d.id,
+          title: d.name, sub: d.ip || '', hint: `${(d.variables || []).length} 个变量` });
+      }
+    }
+    // 4) 变量：变量名/单位/地址（附当前值从 snapshot 取）
+    for (const d of (data.devices || [])) {
+      const snap = (data.snapshot || {})[d.id];
+      for (const v of (d.variables || [])) {
+        if (has(v.name, v.unit, Lib.addrText(v))) {
+          const val = snap && snap.values ? snap.values[v.name] : undefined;
+          out.push({ type: 'variable', id: v.name, deviceId: d.id,
+            title: v.name, sub: `${d.name} · ${Lib.addrText(v)}`,
+            hint: (val === undefined || val === null) ? '' : `当前 ${Lib.fmtNum(val)}${v.unit || ''}` });
+        }
+      }
+    }
+    // 分组按类型顺序，每组限流
+    const order = { kb: 0, alarm: 1, device: 2, variable: 3 };
+    out.sort((a, b) => order[a.type] - order[b.type]);
+    const counts = {};
+    return out.filter(r => { counts[r.type] = (counts[r.type] || 0) + 1; return counts[r.type] <= limit; });
+  },
+
+  /* 快捷指令（本地计算，零外网依赖）。kind: todayAlarms|todayOutput|activeAlarms|aiSearch
+   * 返回 { title, summary, items:[{label,value,sub}], action: {label, tab, id} | null }
+   * now 可注入以便测试；"今日"按本地时区自然日（当天 00:00 起）。 */
+  agentQuick(kind, data, now = Date.now()) {
+    const d = new Date(now);
+    const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const alarms = data.alarms || [];
+    const today = alarms.filter(a => (a.triggeredAt || 0) >= dayStart);
+    const active = alarms.filter(a => !a.restoredAt);
+    if (kind === 'todayAlarms') {
+      const byKind = {};
+      today.forEach(a => { const k = Lib.alarmKindText(a.kind); byKind[k] = (byKind[k] || 0) + 1; });
+      const todayActive = today.filter(a => !a.restoredAt).length;
+      return { title: '今日报警',
+        summary: today.length ? `今日共 ${today.length} 条，当前 ${todayActive} 条进行中` : '今日还没有报警，设备运行平稳',
+        items: Object.keys(byKind).sort((a, b) => byKind[b] - byKind[a])
+          .slice(0, 5).map(k => ({ label: k, value: String(byKind[k]), sub: '条' })),
+        action: { label: '查看报警记录', tab: 'alarms', id: '' } };
+    }
+    if (kind === 'todayOutput') {
+      const dev = (data.devices || []).find(x => x.id === data.currentDeviceId)
+        || (data.devices || [])[0] || null;
+      if (!dev) return { title: '今日产量', summary: '还没有设备，请先在「设备」页添加',
+        items: [], action: { label: '去添加设备', tab: 'devices', id: '' } };
+      const snap = (data.snapshot || {})[dev.id];
+      const vars = (dev.variables || []).filter(v => /产量|计数|总数|累计|output|count|total/i.test(v.name));
+      const items = vars.slice(0, 5).map(v => {
+        const val = snap && snap.values ? snap.values[v.name] : undefined;
+        return { label: v.name, value: val === undefined || val === null ? '--' : Lib.fmtNum(val), sub: v.unit || '' };
+      });
+      return { title: '今日产量',
+        summary: items.length ? `${dev.name} · 相关计数变量（实时值）` : `${dev.name} · 未找到产量/计数类变量`,
+        items, action: { label: '查看实时数据', tab: 'data', id: dev.id } };
+    }
+    if (kind === 'activeAlarms') {
+      const globalUntil = Number((data.alarmGlobal || {}).muteUntil || 0);
+      const muted = active.filter(a => Lib.alarmMuted(a, now, globalUntil)).length;
+      const acked = active.filter(a => a.ackAt).length;
+      const globalOn = globalUntil === -1 || globalUntil > now;
+      return { title: '当前报警状态',
+        summary: active.length ? `${active.length} 条进行中 · ${acked} 条已确认 · ${muted} 条静音中${globalOn ? ' · 全局静音' : ''}`
+          : '当前没有进行中的报警，一切正常',
+        items: active.slice(0, 5).map(a => ({ label: a.name, value: Lib.alarmKindText(a.kind),
+          sub: a.deviceName || '' })),
+        action: { label: '去处理', tab: 'agent', id: '' } };
+    }
+    if (kind === 'aiSearch') {
+      // 切片五只做入口占位：AI 对话兜底（云端 LLM）属切片六，未接入前如实说明，不编造能力。
+      return { title: '问 AI 找方案',
+        summary: 'AI 对话兜底尚未启用——本地搜索可离线使用；联网提问将在后续版本接入',
+        items: [], action: null };
+    }
+    return null;
+  },
+
   /* ---------- 在线状态细分（v1.1-④） ---------- */
   /* 输入手机侧可观测的全部事实，输出状态卡展示（label + 圆点色）。
    * 细分目标：区分 PLC 异常 / 桥接未响应 / 网络不通 / 口令错误，远程时判断是否需要到场。

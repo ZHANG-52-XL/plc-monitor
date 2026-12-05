@@ -68,6 +68,8 @@ const state = {
   alarmGlobal: { muteAt: 0, muteUntil: 0 },  // 全局静音（桥接权威，WS 同步）
   pendingAlarmPatches: {},   // 先收到状态补丁、后收到报警记录时的暂存（id -> patch）
   tts: null,                 // 语音播报配置/状态/最近记录（桥接权威，WS 同步）
+  agentQuery: '',            // 智能体本地搜索关键词（切片五）
+  agentQuick: '',            // 当前展开的快捷指令 kind（切片五）
 };
 const TREND_MAX = 900;       // 30 分钟 @2s
 const ALARM_MAX = 2000;
@@ -419,6 +421,8 @@ function renderAll() {
   renderOverview();
   renderData();
   renderAlarms();
+  renderAgentSearch();
+  renderAgentQuick();
   renderAgentAlarms();
   renderSettingsMeta();
   renderDeviceList();
@@ -1044,6 +1048,71 @@ function renderKBLockbar() {
   document.querySelectorAll('.kb-edit-one').forEach(b => { b.disabled = !(kbUnlocked() && state.kbEditable); });
 }
 
+/* ---------- 本地搜索 / 快捷指令（智能体切片五）：纯前端，零外网依赖 ---------- */
+const SEARCH_TYPE_META = {
+  kb: { label: '对策', cls: 'sk-kb' },
+  alarm: { label: '报警', cls: 'sk-alarm' },
+  device: { label: '设备', cls: 'sk-device' },
+  variable: { label: '变量', cls: 'sk-variable' },
+};
+function searchData() {
+  return { kbItems: state.kbItems, alarms: state.alarms, devices: state.devices,
+    snapshot: state.snapshot, currentDeviceId: state.currentDeviceId };
+}
+function renderAgentSearch() {
+  const input = $('agent-search'), box = $('agent-search-result'), clear = $('agent-search-clear');
+  if (!input || !box) return;
+  if (input.value !== state.agentQuery) input.value = state.agentQuery;
+  clear.hidden = !state.agentQuery;
+  const q = state.agentQuery.trim();
+  if (!q) { box.hidden = true; box.innerHTML = ''; return; }
+  const results = Lib.agentSearch(q, searchData());
+  box.hidden = false;
+  if (!results.length) {
+    box.innerHTML = `<div class="as-empty">没有找到与「${esc(q)}」相关的记录。
+      <span>可换个关键词，或稍后用 AI 提问找方案。</span></div>`;
+    return;
+  }
+  const groups = {};
+  results.forEach(r => { (groups[r.type] = groups[r.type] || []).push(r); });
+  box.innerHTML = `<div class="as-count">找到 ${results.length} 条结果</div>` +
+    Object.keys(groups).map(type => {
+      const m = SEARCH_TYPE_META[type] || { label: type, cls: '' };
+      return `<div class="as-group"><div class="as-group-label">${m.label} · ${groups[type].length}</div>` +
+        groups[type].map(r => {
+          const jump = r.type === 'kb' ? 'kb' : (r.type === 'alarm' ? 'alarm'
+            : (r.type === 'device' ? 'device' : 'variable'));
+          return `<button class="as-row ${m.cls}" data-search-jump="${jump}" data-id="${esc(r.id || '')}"
+              data-device="${esc(r.deviceId || '')}" type="button">
+            <span class="as-row-title">${esc(r.title)}</span>
+            <span class="as-row-sub">${esc(r.sub)}${r.hint ? ' · ' + esc(r.hint) : ''}</span>
+          </button>`;
+        }).join('') + '</div>';
+    }).join('');
+}
+
+function renderAgentQuick() {
+  const box = $('agent-quick-result');
+  if (!box) return;
+  document.querySelectorAll('.quick-chip').forEach(b =>
+    b.classList.toggle('active', b.dataset.quick === state.agentQuick));
+  if (!state.agentQuick) { box.hidden = true; box.innerHTML = ''; return; }
+  const r = Lib.agentQuick(state.agentQuick, searchData());
+  if (!r) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="card aq-card">
+    <div class="aq-title">${esc(r.title)}
+      <button class="aq-close" data-quick="close" type="button" aria-label="收起">×</button></div>
+    <div class="aq-summary">${esc(r.summary)}</div>
+    ${r.items.length ? `<div class="aq-items">${r.items.map(it =>
+      `<div class="aq-item"><span class="aq-item-label">${esc(it.label)}</span>
+        <span class="aq-item-value">${esc(it.value)}</span>
+        <span class="aq-item-sub">${esc(it.sub)}</span></div>`).join('')}</div>` : ''}
+    ${r.action ? `<button class="mini-btn aq-action" data-quick-tab="${esc(r.action.tab)}"
+      data-quick-device="${esc(r.action.id)}" type="button">${esc(r.action.label)}</button>` : ''}
+  </div>`;
+}
+
 /* ---------- 语音播报（智能体切片四）：配置在桥接电脑，手机端设置/查看 ---------- */
 const TTS_DEFAULT = { enabled: false, scope: 'all', volume: 80, rate: 0, dedupeSec: 30, speakRecovery: false };
 async function fetchTTS() {
@@ -1148,6 +1217,62 @@ function openKBEdit(id) {
 /* ---------- 事件绑定 ---------- */
 function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  /* 智能体：本地搜索（切片五）——输入即时过滤，结果纯前端计算 */
+  const searchInput = $('agent-search');
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      state.agentQuery = searchInput.value;
+      renderAgentSearch();
+    });
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { state.agentQuery = ''; renderAgentSearch(); searchInput.blur(); }
+    });
+  }
+  $('agent-search-clear').onclick = () => {
+    state.agentQuery = ''; renderAgentSearch(); if (searchInput) searchInput.focus();
+  };
+  document.addEventListener('click', e => {
+    // 快捷指令切换/收起
+    const chip = e.target.closest('[data-quick]');
+    if (chip) {
+      const kind = chip.dataset.quick;
+      state.agentQuick = (kind === 'close' || state.agentQuick === kind) ? '' : kind;
+      renderAgentQuick();
+      return;
+    }
+    // 快捷指令的跳转按钮
+    const go = e.target.closest('[data-quick-tab]');
+    if (go) {
+      const tab = go.dataset.quickTab, dev = go.dataset.quickDevice;
+      if (tab === 'ai') { toast('AI 问答将在后续版本接入'); return; }
+      if (dev && state.devices.find(d => d.id === dev)) switchDevice(dev);
+      switchTab(tab);
+      return;
+    }
+    // 搜索结果跳转
+    const row = e.target.closest('[data-search-jump]');
+    if (row) {
+      const kind = row.dataset.searchJump, id = row.dataset.id, dev = row.dataset.device;
+      if (kind === 'kb') {
+        switchTab('agent');
+        setTimeout(() => {
+          const el = document.querySelector(`[data-kb="${CSS.escape(id || '')}"]`);
+          if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('kb-flash'); setTimeout(() => el.classList.remove('kb-flash'), 1600); }
+          else toast('对策库由桥接电脑管理，未同步到本机');
+        }, 60);
+      } else if (kind === 'alarm') {
+        switchTab('alarms'); setSegmented('alarm-seg', 'history');
+        alarmTab = 'history'; $('alarm-current').hidden = true; $('alarm-history').hidden = false;
+      } else if (kind === 'device') {
+        if (dev && state.devices.find(d => d.id === dev)) { switchDevice(dev); switchTab('overview'); toast('已切换到该设备'); }
+      } else if (kind === 'variable') {
+        if (dev && state.devices.find(d => d.id === dev)) switchDevice(dev);
+        switchTab('data');
+      }
+      return;
+    }
+  });
 
   /* 智能体：报警确认 / 静音（事件委托，卡片重渲染后仍有效） */
   document.addEventListener('click', async e => {

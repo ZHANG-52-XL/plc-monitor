@@ -268,3 +268,95 @@ test('applyAlarmPatch: 较新补丁覆盖，旧补丁不回退，缺省字段保
   assert.equal(partial.ackAt, 0, '补丁未携带的字段保持原值');
   assert.equal(partial.mutedUntil, 0);
 });
+
+/* ---------- 本地搜索 / 快捷指令（切片五） ---------- */
+test('agentSearch: 四类结果分组、关键词大小写不敏感、空词返回空', () => {
+  const data = {
+    kbItems: [{ id: 'k1', title: '急停按钮触发', category: '设备状态', steps: '1. 顺时针旋出急停' }],
+    alarms: [{ id: 'a1', name: '炉温', deviceName: '1号机', kind: 'high', triggeredAt: 1, restoredAt: 0 }],
+    devices: [{ id: 'd1', name: '1号机', ip: '192.168.0.1', rack: 0, variables: [{ name: '产量计数', type: 'Int', db: 1, offset: 0, unit: '' }] }],
+    snapshot: { d1: { values: { '产量计数': 128 } } },
+  };
+  assert.deepEqual(Lib.agentSearch('', data), []);
+  assert.deepEqual(Lib.agentSearch('  ', data), []);
+  const r = Lib.agentSearch('急停', data);
+  assert.equal(r.length, 1); assert.equal(r[0].type, 'kb'); assert.equal(r[0].id, 'k1');
+  const upper = Lib.agentSearch('炉温', data);
+  assert.ok(upper.some(x => x.type === 'alarm'));
+  const lower = Lib.agentSearch('炉温'.toLowerCase(), data);
+  assert.equal(lower.length, upper.length);
+  const dev = Lib.agentSearch('192.168', data);
+  assert.ok(dev.some(x => x.type === 'device'));
+  const v = Lib.agentSearch('产量', data);
+  assert.ok(v.some(x => x.type === 'variable' && x.hint.includes('128')));
+  // 结果按类型排序：kb→alarm→device→variable
+  const all = Lib.agentSearch('机', { ...data, kbItems: [{ id: 'k2', title: '2号机停机', steps: '' }] });
+  const order = { kb: 0, alarm: 1, device: 2, variable: 3 };
+  for (let i = 1; i < all.length; i++) assert.ok(order[all[i - 1].type] <= order[all[i].type]);
+});
+
+test('agentSearch: 每组限流不超上限', () => {
+  const kbItems = Array.from({ length: 25 }, (_, i) => ({ id: 'k' + i, title: '温度' + i, steps: '' }));
+  const r = Lib.agentSearch('温度', { kbItems }, 5);
+  assert.equal(r.length, 5);
+});
+
+test('agentQuick: 今日报警按自然日统计且按类别聚合', () => {
+  const now = new Date(2026, 11, 5, 14, 0, 0).getTime();
+  const dayStart = new Date(2026, 11, 5, 0, 0, 0).getTime();
+  const yesterday = dayStart - 1000;
+  const d = { alarms: [
+    { id: '1', name: 'a', kind: 'bool', triggeredAt: dayStart + 1000 },
+    { id: '2', name: 'b', kind: 'bool', triggeredAt: dayStart + 2000, restoredAt: dayStart + 3000 },
+    { id: '3', name: 'c', kind: 'stall', triggeredAt: yesterday },
+  ] };
+  const r = Lib.agentQuick('todayAlarms', d, now);
+  assert.ok(r.summary.includes('今日共 2 条'));
+  assert.ok(r.summary.includes('当前 1 条进行中'));
+  assert.deepEqual(r.items.map(x => x.label), ['报警位', '计数中断'].filter(k => r.items.some(x => x.label === k)));
+  assert.equal(r.action.tab, 'alarms');
+});
+
+test('agentQuick: 今日产量筛选计数类变量并读实时值', () => {
+  const d = {
+    devices: [{ id: 'd1', name: '1号机', variables: [
+      { name: '产量计数', type: 'Int', db: 1, offset: 0, unit: '件' },
+      { name: '炉温', type: 'Real', db: 1, offset: 4, unit: '℃' },
+    ] }],
+    currentDeviceId: 'd1',
+    snapshot: { d1: { values: { '产量计数': 256, '炉温': 83.4 } } },
+  };
+  const r = Lib.agentQuick('todayOutput', d, 1000);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].label, '产量计数');
+  assert.equal(r.items[0].value, '256');
+  assert.equal(r.action.tab, 'data');
+  const none = Lib.agentQuick('todayOutput', { devices: [], currentDeviceId: null }, 1000);
+  assert.equal(none.items.length, 0);
+});
+
+test('agentQuick: 当前报警状态聚合确认/静音/全局静音', () => {
+  const now = 1_800_000_000_000;
+  const d = {
+    alarms: [
+      { id: '1', name: 'a', kind: 'high', triggeredAt: now - 10000, ackAt: now - 5000 },
+      { id: '2', name: 'b', kind: 'bool', triggeredAt: now - 9000, mutedUntil: now + 60000 },
+      { id: '3', name: 'c', kind: 'bool', triggeredAt: now - 8000, restoredAt: now - 1000 },
+    ],
+    alarmGlobal: { muteUntil: 0 },
+  };
+  const r = Lib.agentQuick('activeAlarms', d, now);
+  assert.ok(r.summary.includes('2 条进行中'));
+  assert.ok(r.summary.includes('1 条已确认'));
+  assert.ok(r.summary.includes('1 条静音中'));
+  assert.ok(!r.summary.includes('全局静音'));
+  const g = Lib.agentQuick('activeAlarms', { ...d, alarmGlobal: { muteUntil: -1 } }, now);
+  assert.ok(g.summary.includes('全局静音'));
+});
+
+test('agentQuick: AI 入口为诚实占位且无跳转', () => {
+  const r = Lib.agentQuick('aiSearch', {}, 1000);
+  assert.equal(r.action, null);
+  assert.ok(r.summary.includes('尚未启用'));
+  assert.equal(Lib.agentQuick('unknown', {}, 1000), null);
+});

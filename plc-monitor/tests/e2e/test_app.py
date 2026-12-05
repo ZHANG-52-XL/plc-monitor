@@ -911,6 +911,7 @@ def main():
             t18_agent_alarms(browser)
             t19_ack_mute(browser)
             t20_tts_settings(browser)
+            t21_agent_search(browser)
             browser.close()
     finally:
         bridge.stop()
@@ -1063,6 +1064,87 @@ def t20_tts_settings(browser):
         check("TTS 关闭后另一客户端同步收起", not page_b.locator('#tts-detail').is_visible())
         ctx_b.close()
         ctx_a.close()
+    finally:
+        b.stop()
+
+
+
+def t21_agent_search(browser):
+    """[T21] 智能体本地搜索 + 快捷指令：四类结果、空态、跳转、今日报警/产量/状态/AI 占位。"""
+    print("\n[T21] 智能体本地搜索与快捷指令（纯前端，零外网）")
+    b = Bridge(8095)
+    b.start()
+    try:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = ctx.new_page()
+        page.goto("http://127.0.0.1:8095/")
+        page.wait_for_selector('#status-text')
+        # 建设备：关键变量"炉温"（demo 方波越限报警）+ 产量变量"产量计数"
+        page.click('[data-tab="devices"]')
+        page.click('#btn-add-device')
+        page.fill('#f-name', '搜索演示机')
+        page.fill('#f-ip', '192.168.0.1')
+        row = page.locator('.var-editor-item').first
+        row.locator('.ve-name').fill('炉温')
+        row.locator('.ve-type').select_option('Real')
+        row.locator('.ve-key').check()
+        page.wait_for_selector('.ve-ext:not([hidden])')
+        row.locator('.ve-limit-hi').fill('80')
+        page.click('#btn-editor-add-var')
+        row2 = page.locator('.var-editor-item').nth(1)
+        row2.locator('.ve-name').fill('产量计数')
+        row2.locator('.ve-type').select_option('Int')
+        page.click('#editor-save')
+        page.wait_for_timeout(600)
+
+        page.click('[data-tab="agent"]')
+        page.wait_for_selector('#agent-search')
+
+        # --- 本地搜索：四类结果 ---
+        page.fill('#agent-search', '炉温')
+        page.wait_for_selector('#agent-search-result:not([hidden])')
+        check("T21 搜索变量命中结果", "炉温" in page.locator('#agent-search-result').inner_text())
+        page.fill('#agent-search', '急停')
+        page.wait_for_timeout(300)
+        check("T21 搜索对策库命中(桥接初始模板)", "急停" in page.locator('#agent-search-result').inner_text())
+        page.fill('#agent-search', '搜索演示机')
+        page.wait_for_timeout(300)
+        check("T21 搜索设备命中", "搜索演示机" in page.locator('#agent-search-result').inner_text())
+        page.fill('#agent-search', 'zzz不存在的词zzz')
+        page.wait_for_timeout(300)
+        check("T21 无匹配显示空态", "没有找到" in page.locator('#agent-search-result').inner_text())
+        check("T21 清除按钮在有输入时显示", page.locator('#agent-search-clear').is_visible())
+        page.click('#agent-search-clear')
+        page.wait_for_timeout(200)
+        check("T21 清除后搜索结果收起", page.locator('#agent-search-result').is_hidden())
+
+        # --- 快捷指令 ---
+        page.click('[data-quick="todayOutput"]')
+        page.wait_for_selector('#agent-quick-result .aq-card')
+        check("T21 今日产量列出计数变量", "产量计数" in page.locator('#agent-quick-result').inner_text())
+        page.click('[data-quick="activeAlarms"]')
+        page.wait_for_timeout(250)
+        check("T21 当前报警状态卡片出现", "当前报警状态" in page.locator('#agent-quick-result').inner_text())
+        page.click('[data-quick="todayAlarms"]')
+        page.wait_for_timeout(250)
+        check("T21 今日报警快捷指令卡片出现", "今日报警" in page.locator('#agent-quick-result').inner_text())
+        page.click('[data-quick="aiSearch"]')
+        page.wait_for_timeout(250)
+        check("T21 AI 入口为诚实占位", "尚未启用" in page.locator('#agent-quick-result').inner_text())
+        check("T21 AI 占位无跳转按钮", page.locator('#agent-quick-result .aq-action').count() == 0)
+        page.click('.aq-close')
+        check("T21 收起快捷结果", page.locator('#agent-quick-result').is_hidden())
+
+        # --- 搜索结果跳转：点设备结果切到总览并切换设备 ---
+        page.fill('#agent-search', '搜索演示机')
+        page.wait_for_timeout(300)
+        dev_row = page.locator('.as-row.sk-device').first
+        check("T21 设备结果行可点击", dev_row.count() == 1)
+        dev_row.click()
+        page.wait_for_timeout(300)
+        check("T21 搜索结果跳转到总览", "active" in page.locator('#view-overview').get_attribute('class'))
+
+        ctx.close()
     finally:
         b.stop()
 

@@ -493,3 +493,48 @@ body {
 .tts-hist-time { flex: none; color: var(--text3); font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .tts-hist-text { word-break: break-word; }
 .tts-hist-empty { font-size: 12.5px; color: var(--text3); padding: 8px 0; }
+
+/* ================= 智能体 · 本地搜索 + 快捷指令（切片五） ================= */
+.agent-search-card { padding: 14px 16px; margin-bottom: 10px; }
+.as-input-wrap { display: flex; align-items: center; gap: 9px; background: var(--inset); border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; min-height: 44px; transition: border-color var(--tr); }
+.as-input-wrap:focus-within { border-color: var(--accent); }
+.as-icon { width: 18px; height: 18px; color: var(--text3); flex: none; }
+.as-input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 14px; color: var(--text); font-family: inherit; }
+.as-input::placeholder { color: var(--text3); }
+.as-clear { flex: none; width: 26px; height: 26px; border: none; border-radius: 50%; background: var(--border); color: var(--text2); font-size: 18px; line-height: 1; cursor: pointer; }
+.as-hint { font-size: 11.5px; color: var(--text3); margin-top: 8px; }
+.as-result { margin-top: 12px; border-top: 0.5px solid var(--sep); padding-top: 10px; }
+.as-count { font-size: 12px; color: var(--text2); margin-bottom: 8px; }
+.as-empty { font-size: 13px; color: var(--text2); line-height: 1.7; }
+.as-empty span { display: block; font-size: 12px; color: var(--text3); }
+.as-group { margin-bottom: 10px; }
+.as-group-label { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--text3); margin-bottom: 4px; }
+.as-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--border); border-radius: 8px; padding: 8px 11px; margin-bottom: 5px; cursor: pointer; font-family: inherit; transition: background var(--tr), border-color var(--tr); }
+.as-row:hover { background: var(--inset); }
+.as-row-title { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.as-row-sub { font-size: 11.5px; color: var(--text3); }
+.as-row.sk-kb { border-left-color: var(--accent); }
+.as-row.sk-alarm { border-left-color: var(--red); }
+.as-row.sk-device { border-left-color: var(--green); }
+.as-row.sk-variable { border-left-color: var(--amber); }
+
+.agent-quick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
+.quick-chip { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 8px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; transition: background var(--tr), border-color var(--tr), transform var(--tr); }
+.quick-chip:hover { background: var(--inset); }
+.quick-chip:active { transform: translateY(1px); }
+.quick-chip.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+.qc-ico { font-size: 16px; line-height: 1; }
+.aq-result { margin-bottom: 10px; }
+.aq-card { padding: 13px 15px; border-left: 3px solid var(--accent); margin-bottom: 0; }
+.aq-title { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--text); }
+.aq-close { border: none; background: none; color: var(--text3); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.aq-summary { font-size: 12.5px; color: var(--text2); line-height: 1.7; margin-top: 6px; }
+.aq-items { margin-top: 9px; background: var(--inset); border-radius: 9px; padding: 3px 10px; }
+.aq-item { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--sep); font-size: 12.5px; }
+.aq-item:last-child { border-bottom: none; }
+.aq-item-label { flex: 1; min-width: 0; color: var(--text2); word-break: break-word; }
+.aq-item-value { flex: none; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); }
+.aq-item-sub { flex: none; font-size: 11px; color: var(--text3); }
+.aq-action { margin-top: 10px; padding: 7px 12px; font-size: 12.5px; }
+@keyframes kbFlash { 0%, 100% { background: var(--card); } 30% { background: var(--accent-bg); } }
+.kb-flash { animation: kbFlash 1.6s ease; }

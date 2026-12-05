@@ -130,5 +130,19 @@ test('审计: 语音播报接口/消息前后端契约一致且 SW 已升版', (
   }
   assert.ok(appjs.includes("msg.type === 'tts'"), '前端未处理桥接下发的 tts 消息');
   assert.ok(html.includes('id="tts-card"') && html.includes('id="tts-enabled"'), '智能体页缺少语音播报设置卡片');
-  assert.ok(swjs.includes('plc-monitor-v28'), 'SW 版本应随切片四升级到 v28');
+  assert.ok(/plc-monitor-v2[89]/.test(swjs), 'SW 版本应不低于切片四的 v28');
+});
+
+/* ---------- 10) 本地搜索 / 快捷指令契约（切片五） ---------- */
+test('审计: 本地搜索与快捷指令前端自洽且 SW 已升 v29', () => {
+  // 搜索为纯前端能力：数据全部来自已同步的 state，不得依赖外网请求
+  assert.ok(appjs.includes('Lib.agentSearch(') && appjs.includes('Lib.agentQuick('), '前端未调用本地搜索/快捷指令纯函数');
+  assert.ok(html.includes('id="agent-search"') && html.includes('id="agent-quick"'), '智能体页缺少本地搜索/快捷指令区');
+  // 快捷指令四类入口齐全
+  for (const k of ['todayAlarms', 'todayOutput', 'activeAlarms', 'aiSearch']) {
+    assert.ok(html.includes(`data-quick="${k}"`), `缺少快捷指令入口: ${k}`);
+  }
+  // AI 兜底属切片六：切片五只做占位，不得出现真实 LLM 调用
+  assert.ok(!appjs.includes('/llm/chat/completions'), '切片五不应接入 LLM 兜底');
+  assert.ok(swjs.includes('plc-monitor-v29'), 'SW 版本应随切片五升级到 v29');
 });
