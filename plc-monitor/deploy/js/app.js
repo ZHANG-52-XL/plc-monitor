@@ -70,6 +70,7 @@ const state = {
   tts: null,                 // 语音播报配置/状态/最近记录（桥接权威，WS 同步）
   agentQuery: '',            // 智能体本地搜索关键词（切片五）
   agentQuick: '',            // 当前展开的快捷指令 kind（切片五）
+  aiTrace: [],               // AI 思考轨迹（切片七：当前提问的分步真实执行，新提问时清空）
   llm: null,                 // AI 兜底状态（桥接权威：enabled/configured）
   aiBusy: false,             // AI 提问进行中
   aiHistory: [],             // 当前会话问答记录 [{q,a,notice,at,error}]
@@ -1143,13 +1144,89 @@ function renderAIThread() {
     box.innerHTML = '<div class="ai-empty">还没有提问。试试描述一个报警现象，或把本地搜索没找到的问题交给 AI。</div>';
     return;
   }
-  box.innerHTML = state.aiHistory.map((h, i) => `
+  box.innerHTML = state.aiHistory.map((h, i) => {
+    const ans = h.pending && !h.a ? '正在分析…' : h.a;
+    const foot = h.pending ? '' : `<div class="ai-disclaimer">${esc(h.notice || 'AI 生成仅供参考，以现场实际情况和规程为准')}</div>`;
+    return `
     <div class="ai-turn">
       <div class="ai-q">我：${esc(h.q)}</div>
       ${h.error
         ? `<div class="ai-a ai-error">${esc(h.a)}<span class="ai-fallback">本地报警与对策不受影响，可继续用本地搜索。</span></div>`
-        : `<div class="ai-a">${esc(h.a)}<div class="ai-disclaimer">${esc(h.notice || 'AI 生成仅供参考，以现场实际情况和规程为准')}</div></div>`}
-    </div>`).join('');
+        : `<div class="ai-a">${esc(ans)}${foot}</div>`}
+    </div>`;
+  }).join('');
+}
+
+/* ---------- AI 思考轨迹（切片七）：桥接分步 SSE，每帧都是真实执行结果 ---------- */
+function renderAITrace() {
+  const box = $('ai-trace');
+  if (!box) return;
+  if (!state.aiTrace.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const ico = { security: '🛡️', context: '📋', kb: '📚', llm: '🧠', answer: '💬' };
+  box.innerHTML = state.aiTrace.map(s => {
+    const st = s.state === 'error' ? 'error' : (s.state === 'done' ? 'done' : 'run');
+    const ms = (s.ms !== null && s.ms !== undefined)
+      ? (s.ms >= 1000 ? (s.ms / 1000).toFixed(1) + 's' : s.ms + 'ms') : '';
+    return `<div class="ai-trace-step ${st}">
+      <span class="ai-tr-ico">${ico[s.step] || '•'}</span>
+      <span class="ai-tr-label">${esc(s.label)}</span>
+      <span class="ai-tr-summary">${esc(s.summary || '')}</span>
+      <span class="ai-tr-ms">${esc(ms)}</span>
+      <span class="ai-tr-mark">${st === 'done' ? '✓' : (st === 'error' ? '✕' : '')}</span>
+    </div>`;
+  }).join('');
+}
+
+/* 消费分步 SSE 流：step 更新轨迹 / delta 逐段追加回答 / answer 校准 / error 如实标红 */
+async function readAITrace(r) {
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  const cur = state.aiHistory[0];
+  const setStep = (o) => {
+    let s = state.aiTrace.find(x => x.step === o.step);
+    if (!s) {
+      s = { step: o.step, label: o.label || o.step, state: 'running', summary: '', ms: null };
+      state.aiTrace.push(s);
+    }
+    s.label = o.label || s.label;
+    s.state = o.state || s.state;
+    s.summary = o.summary || s.summary;
+    if (o.ms !== undefined && o.ms !== null) s.ms = o.ms;
+    renderAITrace();
+  };
+  const handleFrame = (d) => {
+    if (d.type === 'step') setStep(d);
+    else if (d.type === 'delta') {
+      cur.a = (cur.a || '') + (d.text || '');
+      renderAIThread();
+    } else if (d.type === 'answer') {
+      cur.a = d.answer; cur.notice = d.notice; cur.error = false; cur.pending = false;
+      renderAIThread();
+    } else if (d.type === 'error') {
+      cur.a = d.message; cur.error = true; cur.pending = false;
+      const s = state.aiTrace.find(x => x.step === (d.step || 'llm'));
+      if (s) { s.state = 'error'; s.summary = d.message; }
+      renderAIThread(); renderAITrace();
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const frame = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      for (const line of frame.split('\n')) {
+        const t = line.trim();
+        if (!t.startsWith('data:')) continue;
+        let d; try { d = JSON.parse(t.slice(5).trim()); } catch (e) { continue; }
+        handleFrame(d);
+      }
+    }
+  }
 }
 function openAISheet() {
   $('ai-sheet').hidden = false;
@@ -1174,28 +1251,35 @@ async function sendQuestion() {
   const q = (input ? input.value : '').trim();
   if (!q || state.aiBusy) return;
   state.aiBusy = true;
-  state.aiHistory.unshift({ q, a: '正在分析…', at: Date.now(), pending: true });
-  renderAIThread();
+  state.aiTrace = [];                      // 新提问：轨迹只保留当前这次
+  state.aiHistory.unshift({ q, a: '', at: Date.now(), pending: true });
+  renderAIThread(); renderAITrace();
   syncAICompose();
   try {
     const r = await fetch(kbApiUrl('/api/llm/ask'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
       body: JSON.stringify({ question: q }),
     });
-    const d = await r.json();
-    const cur = state.aiHistory[0];
-    if (d.ok && d.answer) {
-      cur.a = d.answer; cur.notice = d.notice; cur.error = false;
+    const ctype = r.headers.get('Content-Type') || '';
+    if (r.ok && ctype.includes('text/event-stream')) {
+      await readAITrace(r);                // 分步轨迹 + 逐段回答
     } else {
-      cur.a = d.error || 'AI 问答失败，请稍后重试。'; cur.error = true;
+      const d = await r.json();            // 旧版桥接 / 错误状态
+      const cur = state.aiHistory[0];
+      if (d.ok && d.answer) {
+        cur.a = d.answer; cur.notice = d.notice; cur.error = false;
+      } else {
+        cur.a = d.error || 'AI 问答失败，请稍后重试。'; cur.error = true;
+      }
+      cur.pending = false;
     }
-    cur.pending = false;
   } catch (e) {
     const cur = state.aiHistory[0];
     cur.a = '连接桥接失败——AI 问答需桥接电脑在线。'; cur.error = true; cur.pending = false;
   } finally {
     state.aiBusy = false;
-    renderAIThread();
+    renderAIThread(); renderAITrace();
     syncAICompose();
     if (input) { input.value = ''; input.focus(); }
   }

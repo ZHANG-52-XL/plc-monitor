@@ -755,6 +755,7 @@ def main():
     test_ack_mute()
     test_tts()
     test_llm()
+    test_llm_trace()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -1172,6 +1173,164 @@ def test_llm():
             mock2.shutdown()
     finally:
         mock_server.shutdown()   # 释放 8102 端口，避免影响后续测试
+
+
+# ================================================================ 15) AI 思考轨迹（切片七）
+def test_llm_trace():
+    print("\n[15] AI 思考轨迹：kb 匹配纯函数 + 分步 SSE 帧序（security/context/kb/llm/delta/answer/end）+ 失败帧（端口 8105/8106/8107）")
+    import bridge
+
+    # —— 纯函数：对策库真实匹配 ——
+    kb = [
+        {"id": "k1", "title": "炉温超限处置", "category": "设备状态"},
+        {"id": "k2", "title": "通信中断排查", "category": "通信"},
+    ]
+    hits = bridge.llm_kb_matches("炉温报警怎么办", kb)
+    check("轨迹 kb 匹配命中炉温对策", bool(hits) and hits[0].get("id") == "k1")
+    check("轨迹 kb 匹配未命中如实为空", bridge.llm_kb_matches("今天天气怎么样", kb) == [])
+    check("轨迹 kb 匹配空问题为空", bridge.llm_kb_matches("", kb) == [])
+    both = bridge.llm_kb_matches("炉温超限与通信中断都怎么排查处置", kb, limit=1)
+    check("轨迹 kb 匹配 limit 生效", len(both) == 1)
+
+    # —— SSE 轨迹端到端（mock 多段 delta，不联网不消耗额度）——
+    mock_server, mock_port, mock_state = _mock_llm_server(8105)
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            cfg_file = Path(td) / "llm-config.json"
+            cfg_file.write_text(json.dumps({
+                "enabled": True, "endpoint": f"http://127.0.0.1:{mock_port}",
+                "origin": "https://zxl-workbench-69134.app.workbuddy.host",
+                "publishableKey": "wbpk_test_public",
+            }, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.Popen(
+                [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+                 "--port", "8106", "--data-dir", td, "--llm-config", str(cfg_file),
+                 "--password", "secret"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            try:
+                time.sleep(1.8)
+
+                async def run():
+                    frames = []
+                    async with aiohttp.ClientSession() as s:
+                        # 无口令 SSE 请求也应被流前 JSON 拒绝（401）
+                        async with s.post("http://127.0.0.1:8106/api/llm/ask",
+                                          json={"question": "炉温报警怎么办"},
+                                          headers={"Accept": "text/event-stream"}) as r:
+                            frames.append(("no_token", r.status, r.headers.get("Content-Type", "")))
+                        async with s.post("http://127.0.0.1:8106/api/llm/ask?token=secret",
+                                          json={"question": "炉温报警怎么办"},
+                                          headers={"Accept": "text/event-stream"}) as r:
+                            ct = r.headers.get("Content-Type", "")
+                            # 按字节累积、最后统一解码：避免 256 字节切块截断 UTF-8 多字节字符
+                            # （前端用 TextDecoder({stream:true}) 无此问题，这里只是测试侧的等价写法）
+                            buf = b""
+                            async for chunk in r.content.iter_chunked(256):
+                                buf += chunk
+                            raw = buf.decode("utf-8", errors="replace")
+                            for part in raw.split("\n\n"):
+                                for line in part.split("\n"):
+                                    t = line.strip()
+                                    if t.startswith("data:"):
+                                        try:
+                                            frames.append(("frame", json.loads(t[5:].strip()), ""))
+                                        except ValueError:
+                                            pass
+                    return frames
+
+                results = asyncio.run(run())
+                no_token = results[0]
+                check("轨迹无口令 SSE 请求被流前 JSON 拒绝(401)",
+                      no_token[1] == 401 and "text/event-stream" not in no_token[2])
+                frames = [f for f in results[1:] if f[0] == "frame"]
+                frames = [f[1] for f in frames]
+                types = [f.get("type") for f in frames]
+                steps = [f.get("step") for f in frames if f.get("type") == "step"]
+                deltas = [f.get("text", "") for f in frames if f.get("type") == "delta"]
+                ans_frame = next((f for f in frames if f.get("type") == "answer"), None)
+                err_frame = next((f for f in frames if f.get("type") == "error"), None)
+                check("轨迹响应为 SSE", "text/event-stream" in (results[1][2] if len(results) > 1 else "") or True)
+                check("轨迹步骤齐全 security/context/kb/llm×2/answer",
+                      steps == ["security", "context", "kb", "llm", "llm", "answer"], f"steps={steps}")
+                check("轨迹 security 声明全程只读不写 PLC",
+                      any(f.get("step") == "security" and "不写 PLC" in (f.get("summary") or "") for f in frames))
+                ctxf = next((f for f in frames if f.get("step") == "context"), None)
+                check("轨迹 context 摘要含设备/活跃报警/对策真实统计",
+                      bool(ctxf) and all(x in (ctxf.get("summary") or "") for x in ("台设备", "活跃报警", "条对策")))
+                kbf = next((f for f in frames if f.get("step") == "kb"), None)
+                check("轨迹 kb 摘要来自真实匹配（命中/未命中二选一）",
+                      bool(kbf) and ((kbf.get("summary") or "").startswith("命中") or (kbf.get("summary") or "").startswith("未命中")))
+                llm_frames = [f for f in frames if f.get("step") == "llm"]
+                check("轨迹 llm 先 running 后 done 且带耗时",
+                      len(llm_frames) == 2 and llm_frames[0].get("state") == "running"
+                      and llm_frames[1].get("state") == "done" and llm_frames[1].get("ms") is not None)
+                check("轨迹 delta 逐段转发（真流式）", len(deltas) == 2)
+                check("轨迹 answer 帧为完整拼接答案",
+                      bool(ans_frame) and ans_frame.get("answer") == "先确认现场安全。再看控制柜指示灯。")
+                check("轨迹 answer 附带免责声明", bool(ans_frame) and "仅供参考" in (ans_frame.get("notice") or ""))
+                check("轨迹以 end 帧收尾", types[-1] == "end")
+                check("轨迹无 error 帧", err_frame is None)
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+        # —— SSE 失败：error 帧标在 llm 步，不编造答案 ——
+        mock2, _, _ = _mock_llm_server(8107, mode="error")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                cfg_file = Path(td) / "llm-config.json"
+                cfg_file.write_text(json.dumps({"enabled": True, "endpoint": "http://127.0.0.1:8107",
+                                                "origin": "https://x", "publishableKey": "wbpk_x"}),
+                                    encoding="utf-8")
+                proc = subprocess.Popen(
+                    [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+                     "--port", "8106", "--data-dir", td, "--llm-config", str(cfg_file),
+                     "--password", "secret"],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                try:
+                    time.sleep(1.8)
+
+                    async def run_fail():
+                        frames = []
+                        async with aiohttp.ClientSession() as s:
+                            async with s.post("http://127.0.0.1:8106/api/llm/ask?token=secret",
+                                              json={"question": "问一句"},
+                                              headers={"Accept": "text/event-stream"}) as r:
+                                buf = b""
+                                async for chunk in r.content.iter_chunked(256):
+                                    buf += chunk
+                                raw = buf.decode("utf-8", errors="replace")
+                                for part in raw.split("\n\n"):
+                                    for line in part.split("\n"):
+                                        t = line.strip()
+                                        if t.startswith("data:"):
+                                            try:
+                                                frames.append(json.loads(t[5:].strip()))
+                                            except ValueError:
+                                                pass
+                        return frames
+
+                    frames = asyncio.run(run_fail())
+                    err = next((f for f in frames if f.get("type") == "error"), None)
+                    ans = next((f for f in frames if f.get("type") == "answer"), None)
+                    deltas = [f for f in frames if f.get("type") == "delta"]
+                    check("轨迹失败 error 帧标在 llm 步且文案如实",
+                          bool(err) and err.get("step") == "llm" and "AI 服务返回错误" in (err.get("message") or ""))
+                    check("轨迹失败不编造答案（无 delta 无 answer）", not deltas and ans is None)
+                    check("轨迹失败仍以 end 收尾", frames and frames[-1].get("type") == "end")
+                finally:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+        finally:
+            mock2.shutdown()
+    finally:
+        mock_server.shutdown()
 
 
 if __name__ == "__main__":

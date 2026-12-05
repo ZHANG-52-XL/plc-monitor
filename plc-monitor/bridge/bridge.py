@@ -1256,6 +1256,27 @@ def parse_llm_sse(raw):
     return "".join(chunks)
 
 
+def llm_kb_matches(question, kb_items, limit=2):
+    """思考轨迹②：问题与对策标题/分类做 2-gram 重叠匹配，返回真实命中的对策。
+    纯函数、零网络；匹配不到就如实返回空（不硬凑、不编造）。"""
+    q = (question or "").strip()
+    if not q:
+        return []
+    grams = {q[i:i + 2] for i in range(len(q) - 1) if len(q[i:i + 2].strip()) == 2}
+    if not grams:
+        return []
+    scored = []
+    for k in (kb_items or []):
+        hay = " ".join([str(k.get("title") or ""), str(k.get("category") or "")]).strip()
+        if not hay:
+            continue
+        score = sum(1 for g in grams if g in hay)
+        if score > 0:
+            scored.append((score, k))
+    scored.sort(key=lambda x: (-x[0], str(x[1].get("id") or "")))
+    return [k for _, k in scored[:limit]]
+
+
 def llm_call_sync(cfg, question, context=""):
     """同步发起一次 LLM 问答，返回回答文本。异常向上抛，由 handler 如实转述。
     使用标准库 urllib，不引入 pip 依赖；调用放在 executor 中避免阻塞事件循环。"""
@@ -1278,6 +1299,41 @@ def llm_call_sync(cfg, question, context=""):
     if not text:
         raise RuntimeError("AI 服务返回了空回答（可能是通道失效或额度不足）")
     return text
+
+
+def llm_call_stream(cfg, question, context=""):
+    """真流式版本：逐段 yield 模型 delta 文本（与 llm_call_sync 相同的错误语义）。
+    HTTPError 在连接阶段抛出；读流阶段的中断/超时同样向上抛。
+    按 SSE 事件帧（\\n\\n 分隔）复用 parse_llm_sse 解析，半帧留在缓冲。"""
+    endpoint = cfg["endpoint"].rstrip("/")
+    if not endpoint or not cfg["publishableKey"]:
+        raise ValueError("AI 配置不完整：缺少 endpoint 或 publishableKey")
+    messages = [{"role": "system", "content": LLM_SYSTEM_PROMPT}]
+    if context:
+        messages.append({"role": "system", "content": "现场信息（仅作参考，未提及的不要猜测）：\n" + context})
+    messages.append({"role": "user", "content": question})
+    body = json.dumps({"model": LLM_MODEL, "stream": True, "messages": messages}, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint + LLM_PATH, data=body, method="POST",
+        headers={"Content-Type": "application/json", "Accept": "text/event-stream",
+                 "Origin": cfg["origin"] or endpoint,
+                 "x-wb-webapp-access-key": cfg["publishableKey"]})
+    with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_SEC) as resp:
+        buf = b""
+        while True:
+            chunk = resp.read(512)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n\n" in buf:
+                frame, buf = buf.split(b"\n\n", 1)
+                text = parse_llm_sse(frame.decode("utf-8", errors="replace"))
+                if text:
+                    yield text
+        if buf:
+            text = parse_llm_sse(buf.decode("utf-8", errors="replace"))
+            if text:
+                yield text
 
 
 async def llm_get_handler(request):
@@ -1315,7 +1371,15 @@ async def llm_ask_handler(request):
         return web.json_response({"ok": False, "error": "提问太频繁，请稍后再试（每分钟最多 8 次）"}, status=429)
     app["llm_log"][ip].append(now)
 
-    context = build_llm_context(app["monitor"].store)
+    # 思考轨迹（切片七）：Accept 带 text/event-stream 走分步 SSE；否则保持旧 JSON（兼容未升级前端）
+    if "text/event-stream" in (request.headers.get("Accept") or ""):
+        return await _llm_ask_sse(request, cfg, question)
+    return await _llm_ask_json(request, cfg, question, ip)
+
+
+async def _llm_ask_json(request, cfg, question, ip):
+    """旧版单步 JSON 行为（逻辑原样保留）。"""
+    context = build_llm_context(request.app["monitor"].store)
     loop = asyncio.get_running_loop()
     try:
         answer = await loop.run_in_executor(None, llm_call_sync, cfg, question, context)
@@ -1344,6 +1408,122 @@ async def llm_ask_handler(request):
     LOG.info("[AI] 问答成功（来源 %s，问题 %d 字，回答 %d 字）", ip, len(question), len(answer))
     return web.json_response({"ok": True, "answer": answer, "model": LLM_MODEL,
                               "notice": "AI 生成仅供参考，请以现场实际情况和规程为准"})
+
+
+async def _llm_ask_sse(request, cfg, question):
+    """思考轨迹版：分步真实执行并逐帧上报（security→context→kb→llm→answer|error→end）。
+    每帧 summary 都来自真实执行结果（真实统计/真实命中/真实耗时），失败在哪一步就在哪一步如实上报。
+    鉴权/限流/未启用在进入本函数前已按 JSON 返回。"""
+    resp = web.StreamResponse()
+    resp.headers["Content-Type"] = "text/event-stream; charset=utf-8"
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Accel-Buffering"] = "no"
+    await resp.prepare(request)
+
+    async def send(obj):
+        await resp.write(("data: " + json.dumps(obj, ensure_ascii=False) + "\n\n").encode("utf-8"))
+
+    ip = request.remote or "?"
+    loop = asyncio.get_running_loop()
+    t0 = time.time()
+    try:
+        await send({"type": "step", "step": "security", "label": "安全边界", "state": "done",
+                    "summary": "全程只读 · 不写 PLC"})
+        store = request.app["monitor"].store
+        context = build_llm_context(store)
+        n_active = len([a for a in (getattr(store, "alarms", []) or []) if not a.get("restoredAt")])
+        n_dev = len(getattr(store, "devices", {}) or {})
+        n_kb = len(getattr(store, "kb", []) or [])
+        t1 = time.time()
+        await send({"type": "step", "step": "context", "label": "收集现场上下文", "state": "done",
+                    "summary": f"{n_dev} 台设备 · {n_active} 条活跃报警 · {n_kb} 条对策",
+                    "ms": max(1, int((t1 - t0) * 1000))})
+
+        matches = llm_kb_matches(question, getattr(store, "kb", []) or [], limit=2)
+        titles = [m.get("title") for m in matches if m.get("title")]
+        kb_sum = "命中 " + "、".join(titles) if titles else "未命中对策，仅凭现场上下文回答"
+        t2 = time.time()
+        await send({"type": "step", "step": "kb", "label": "检索对策库", "state": "done",
+                    "summary": kb_sum, "ms": max(1, int((t2 - t1) * 1000))})
+
+        await send({"type": "step", "step": "llm", "label": "调用模型思考", "state": "running",
+                    "summary": f"模型 {LLM_MODEL} · 超时 {LLM_TIMEOUT_SEC}s"})
+        # 真流式：后台线程逐段产出模型 delta，事件循环逐段转发（不阻塞轮询）
+        q_out = queue.Queue()
+
+        def _produce():
+            try:
+                for text in llm_call_stream(cfg, question, context):
+                    q_out.put(("delta", text))
+                q_out.put(("done", None))
+            except Exception as e:   # noqa: BLE001 —— 统一交由下方 except 链如实分类转述
+                q_out.put(("error", e))
+
+        threading.Thread(target=_produce, daemon=True).start()
+        collected = []
+        try:
+            while True:
+                kind, payload = await loop.run_in_executor(None, q_out.get)
+                if kind == "delta":
+                    collected.append(payload)
+                    await send({"type": "delta", "text": payload})
+                elif kind == "done":
+                    break
+                else:
+                    raise payload
+            answer = "".join(collected)
+            if not answer:
+                raise RuntimeError("AI 服务返回了空回答（可能是通道失效或额度不足）")
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", errors="replace")[:200]
+            except Exception:
+                pass
+            LOG.warning("[AI] 服务返回 HTTP %s：%s", e.code, detail)
+            await send({"type": "error", "step": "llm",
+                        "message": f"AI 服务返回错误（HTTP {e.code}）。可到工作台「AI」入口重试；本地报警与对策不受影响。"})
+            await send({"type": "end"})
+            await resp.write_eof()
+            return resp
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            LOG.warning("[AI] 网络/超时失败：%s", e)
+            await send({"type": "error", "step": "llm",
+                        "message": "连接 AI 服务失败（网络不通或超时）。请检查桥接电脑联网；本地报警与对策不受影响。"})
+            await send({"type": "end"})
+            await resp.write_eof()
+            return resp
+        except (ValueError, RuntimeError) as e:
+            LOG.warning("[AI] 配置/响应异常：%s", e)
+            await send({"type": "error", "step": "llm", "message": str(e)})
+            await send({"type": "end"})
+            await resp.write_eof()
+            return resp
+        except Exception as e:
+            LOG.exception("[AI] 未预期的问答失败")
+            await send({"type": "error", "step": "llm", "message": "AI 问答暂时不可用：" + str(e)[:120]})
+            await send({"type": "end"})
+            await resp.write_eof()
+            return resp
+        t3 = time.time()
+        await send({"type": "step", "step": "llm", "label": "调用模型思考", "state": "done",
+                    "summary": f"模型 {LLM_MODEL} · {len(answer)} 字", "ms": max(1, int((t3 - t2) * 1000))})
+        total = round(time.time() - t0, 1)
+        await send({"type": "step", "step": "answer", "label": "生成回答", "state": "done",
+                    "summary": f"共 {len(answer)} 字 · 总耗时 {total}s"})
+        LOG.info("[AI] 问答成功（SSE 轨迹，来源 %s，问题 %d 字，回答 %d 字，总耗时 %.1fs）",
+                 ip, len(question), len(answer), total)
+        await send({"type": "answer", "answer": answer, "model": LLM_MODEL,
+                    "notice": "AI 生成仅供参考，请以现场实际情况和规程为准"})
+        await send({"type": "end"})
+        await resp.write_eof()
+        return resp
+    except (ConnectionResetError, asyncio.CancelledError):
+        try:
+            await resp.write_eof()
+        except Exception:
+            pass
+        return resp
 
 
 # ---------------------------------------------------------------- WebSocket

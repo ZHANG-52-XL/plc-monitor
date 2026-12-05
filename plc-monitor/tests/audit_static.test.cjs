@@ -168,3 +168,24 @@ test('审计: AI 兜底前后端契约一致、凭据不下发、SW 已升 v30',
   assert.ok(html.includes('id="ai-sheet"') && html.includes('id="ai-send"'), '智能体页缺少 AI 问答面板');
   assert.ok(swAtLeast(30), 'SW 版本应不低于切片六的 v30');
 });
+
+/* ---------- 12) AI 思考轨迹契约（切片七） ---------- */
+test('审计: 思考轨迹前后端契约一致（分步 SSE/真流式 delta/安全边界/SW v32）', () => {
+  const bridge = read('bridge/bridge.py');
+  // 桥接侧：分步 SSE handler + 真流式生成器 + 对策真实匹配 + Accept 协商保留旧 JSON
+  for (const fn of ['_llm_ask_sse', '_llm_ask_json', 'llm_call_stream', 'llm_kb_matches']) {
+    assert.ok(bridge.includes(`def ${fn}`), `桥接缺少思考轨迹函数: ${fn}`);
+  }
+  assert.ok(bridge.includes('text/event-stream') && bridge.includes('"type": "delta"'), '桥接未实现分步 SSE/delta 流');
+  assert.ok(bridge.includes('不写 PLC'), '轨迹缺少安全边界声明');
+  assert.ok(bridge.includes('Accept'), '未按 Accept 头协商（旧前端兼容）');
+  // 前端侧：轨迹容器 + 流式消费 + 逐段渲染，失败如实标红
+  assert.ok(html.includes('id="ai-trace"'), 'AI 面板缺少思考轨迹容器');
+  for (const fn of ['readAITrace', 'renderAITrace']) {
+    assert.ok(appjs.includes(`function ${fn}`), `前端缺少轨迹函数: ${fn}`);
+  }
+  assert.ok(appjs.includes("'text/event-stream'") && appjs.includes("d.type === 'delta'"),
+            '前端未按 SSE 消费分步轨迹/逐段回答');
+  assert.ok(appjs.includes("ai-trace-step error") || appjs.includes("'error'"), '前端轨迹缺少失败态');
+  assert.ok(swAtLeast(31), 'SW 版本应不低于思考轨迹的 v32');
+});

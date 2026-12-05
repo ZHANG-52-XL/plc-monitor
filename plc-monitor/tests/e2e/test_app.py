@@ -917,6 +917,7 @@ def main():
             t20_tts_settings(browser)
             t21_agent_search(browser)
             t22_ai_assistant(browser)
+            t23_ai_trace(browser)
             browser.close()
     finally:
         bridge.stop()
@@ -1258,6 +1259,93 @@ def t22_ai_assistant(browser):
         ctx.close()
     finally:
         b3.stop()
+        m2.shutdown()
+
+
+def t23_ai_trace(browser):
+    """[T23] AI 思考轨迹（切片七）：分步真实轨迹（安全边界+四步）+ 真流式逐字 + 失败标红如实。"""
+    print("\n[T23] AI 思考轨迹（本地 mock 多段 delta，不联网不消耗额度）")
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    def mock_llm(port, fail=False):
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                if fail:
+                    self.send_response(500); self.end_headers()
+                    self.wfile.write(b'{"error":"mock"}'); return
+                chunks = ["data: " + json.dumps({"choices": [{"delta": {"content": "先查"}}]}) + "\n\n",
+                          "data: " + json.dumps({"choices": [{"delta": {"content": "急停按钮。"}}]}) + "\n\n",
+                          "data: [DONE]\n\n"]
+                raw = "".join(chunks).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers(); self.wfile.write(raw)
+            def log_message(self, *a): pass
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv
+
+    m1 = mock_llm(8210)
+    b1 = Bridge(8099, llm_config={"enabled": True, "endpoint": "http://127.0.0.1:8210",
+                                  "origin": "https://zxl-workbench-69134.app.workbuddy.host",
+                                  "publishableKey": "wbpk_test"})
+    b1.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto("http://127.0.0.1:8099/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.click('[data-quick="aiSearch"]')
+        page.click('.aq-action[data-quick-tab="ai"]')
+        page.wait_for_function("document.getElementById('ai-status').innerText.includes('已就绪')", timeout=5000)
+        page.fill('#ai-question', '炉温报警怎么排查？')
+        page.click('#ai-send')
+        page.wait_for_selector('#ai-trace:not([hidden])', timeout=8000)
+        page.wait_for_function("document.querySelectorAll('#ai-trace .ai-trace-step').length >= 5", timeout=8000)
+        trace = page.locator('#ai-trace').inner_text()
+        check("T23 轨迹含安全边界节点（不写 PLC）", "安全边界" in trace and "不写 PLC" in trace)
+        check("T23 轨迹含四步（上下文/对策/模型/回答）",
+              all(x in trace for x in ("收集现场上下文", "检索对策库", "调用模型思考", "生成回答")))
+        check("T23 轨迹步骤均为完成态（含对勾）",
+              page.locator('#ai-trace .ai-trace-step.done').count() >= 5)
+        check("T23 轨迹含真实统计摘要", "条对策" in trace)
+        page.wait_for_function("document.getElementById('ai-thread').innerText.includes('急停按钮')", timeout=8000)
+        check("T23 真流式回答逐段显示（拼接完成）", "先查急停按钮。" in page.locator('#ai-thread').inner_text())
+        check("T23 回答附带免责声明", "仅供参考" in page.locator('#ai-thread').inner_text())
+        check("T23 提问后输入框清空", page.locator('#ai-question').input_value() == '')
+        ctx.close()
+    finally:
+        b1.stop()
+        m1.shutdown()
+
+    m2 = mock_llm(8211, fail=True)
+    b2 = Bridge(8100, llm_config={"enabled": True, "endpoint": "http://127.0.0.1:8211",
+                                  "origin": "https://x", "publishableKey": "wbpk_test"})
+    b2.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto("http://127.0.0.1:8100/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.click('[data-quick="aiSearch"]')
+        page.click('.aq-action[data-quick-tab="ai"]')
+        page.wait_for_function("document.getElementById('ai-status').innerText.includes('已就绪')", timeout=5000)
+        page.fill('#ai-question', '设备停机怎么办？')
+        page.click('#ai-send')
+        page.wait_for_selector('.ai-trace-step.error', timeout=8000)
+        check("T23 失败轨迹标红在对应步骤", page.locator('.ai-trace-step.error').count() >= 1)
+        page.wait_for_selector('.ai-a.ai-error', timeout=8000)
+        txt = page.locator('#ai-thread').inner_text()
+        check("T23 失败显示错误而非编造答案", "AI 服务返回错误" in txt and "急停" not in txt)
+        check("T23 失败提示本地功能不受影响", "不受影响" in txt)
+        ctx.close()
+    finally:
+        b2.stop()
         m2.shutdown()
 
 

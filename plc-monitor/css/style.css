@@ -559,3 +559,21 @@ body {
 .ai-compose-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .ai-note { font-size: 11.5px; color: var(--text3); }
 .ai-compose-foot .mini-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ========== AI 思考轨迹（切片七） ========== */
+.ai-trace { background: var(--inset); border: 1px solid var(--border-soft); border-radius: 10px;
+  padding: 3px 10px; margin-bottom: 8px; }
+.ai-trace-step { display: flex; align-items: baseline; gap: 8px; padding: 6px 0;
+  font-size: 12px; border-bottom: 1px dashed var(--sep); }
+.ai-trace-step:last-child { border-bottom: none; }
+.ai-tr-ico { flex: none; font-size: 13px; }
+.ai-tr-label { flex: none; font-weight: 600; color: var(--text); }
+.ai-tr-summary { flex: 1; color: var(--text2); word-break: break-all; }
+.ai-tr-ms { flex: none; font-family: var(--mono); font-size: 11px; color: var(--text3); }
+.ai-tr-mark { flex: none; width: 14px; text-align: center; color: var(--green); font-weight: 700; }
+.ai-trace-step.run .ai-tr-mark { color: var(--amber); }
+.ai-trace-step.run .ai-tr-mark::after { content: '…'; animation: ai-tr-pulse 1s ease infinite; }
+.ai-trace-step.run .ai-tr-summary { color: var(--text3); }
+.ai-trace-step.error .ai-tr-mark { color: var(--red); }
+.ai-trace-step.error .ai-tr-summary { color: var(--red); }
+@keyframes ai-tr-pulse { 50% { opacity: .3; } }
