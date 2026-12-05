@@ -158,6 +158,19 @@ test('kbRemaining: 编辑令牌剩余时间文案', () => {
   assert.equal(Lib.kbRemaining(now + 90 * 60000, now), '1 小时 30 分');
   assert.equal(Lib.kbRemaining(now + 120 * 60000, now), '2 小时');
 });
+test('alarmKey: 活跃报警键带 kind，缺省 bool', () => {
+  assert.equal(Lib.alarmKey({ deviceId: 'd1', name: '温度', kind: 'high' }), 'd1:温度:high');
+  assert.equal(Lib.alarmKey({ deviceId: 'd1', name: '温度' }), 'd1:温度:bool');
+  assert.equal(Lib.alarmKey({ deviceId: 'd1', name: '温度', kind: 'stall' }), 'd1:温度:stall');
+});
+test('alarmKindText: 类别文案', () => {
+  assert.equal(Lib.alarmKindText('bool'), '报警位');
+  assert.equal(Lib.alarmKindText('high'), '超上限');
+  assert.equal(Lib.alarmKindText('low'), '低于下限');
+  assert.equal(Lib.alarmKindText('stall'), '计数中断');
+  assert.equal(Lib.alarmKindText(undefined), '报警位');
+  assert.equal(Lib.alarmKindText('unknown-x'), '报警');
+});
 test('normalizeBridgeBase: 纯主机/IP 按页面协议补全 scheme', () => {
   assert.equal(Lib.normalizeBridgeBase('192.168.0.5:8080', false), 'ws://192.168.0.5:8080');
   assert.equal(Lib.normalizeBridgeBase('192.168.0.5:8080', true), 'wss://192.168.0.5:8080');

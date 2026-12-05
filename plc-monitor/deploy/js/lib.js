@@ -162,6 +162,16 @@ const Lib = {
     return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
   },
 
+  /* ---------- 报警监听（智能体板块） ---------- */
+  /* 活跃报警键：设备+变量+类别（bool/high/low/stall）——同一变量的多类报警相互独立 */
+  alarmKey(rec) {
+    return `${rec.deviceId}:${rec.name}:${rec.kind || 'bool'}`;
+  },
+  /* 报警类别文案 */
+  alarmKindText(kind) {
+    return { bool: '报警位', high: '超上限', low: '低于下限', stall: '计数中断' }[kind || 'bool'] || '报警';
+  },
+
   /* ---------- 在线状态细分（v1.1-④） ---------- */
   /* 输入手机侧可观测的全部事实，输出状态卡展示（label + 圆点色）。
    * 细分目标：区分 PLC 异常 / 桥接未响应 / 网络不通 / 口令错误，远程时判断是否需要到场。

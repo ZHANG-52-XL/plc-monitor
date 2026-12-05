@@ -222,10 +222,11 @@ class S7Session:
 
 
 # ---------------------------------------------------------------- 模拟模式
-def demo_values(device_cfg):
-    """生成模拟数据：Real 用正弦波，Int/Word 缓慢随机游走，Bool 周期性翻转。"""
+def demo_values(device_cfg, now_ms=None):
+    """生成模拟数据：Real 用正弦波，Int/Word 缓慢随机游走，Bool 周期性翻转。
+    now_ms 可注入毫秒时间戳（测试用），缺省取真实时钟。"""
     values = {}
-    now = time.time()
+    now = now_ms / 1000 if now_ms is not None else time.time()
     for v in device_cfg.get("variables", []):
         name = v.get("name", "?")
         vtype = v.get("type", "Real")
@@ -235,6 +236,21 @@ def demo_values(device_cfg):
         amp = 5 + rnd.randint(0, 15)
         phase = rnd.random() * math.tau
         period = 60 + rnd.randint(0, 120)
+        # 关键指标配置了阈值时：围绕限值方波波动，周期性越限/恢复（模拟模式可直观验证阈值报警）
+        hi = v.get("limitHigh")
+        lo = v.get("limitLow")
+        if v.get("isKey") and hi is not None:
+            hi = float(hi)
+            span = max(abs(hi) * 0.08, 3)
+            wave = span * 0.5 if int(now) % 16 < 9 else -span * 0.5   # 16 秒周期：9 秒越限 + 7 秒正常
+            values[name] = round(hi + wave, 2)
+            continue
+        if v.get("isKey") and lo is not None:
+            lo = float(lo)
+            span = max(abs(lo) * 0.08, 3)
+            wave = -span * 0.5 if int(now) % 16 < 9 else span * 0.5   # 低于下限 9 秒 + 正常 7 秒
+            values[name] = round(lo + wave, 2)
+            continue
         if vtype in ("Real",):
             values[name] = round(base + amp * math.sin(now / period * math.tau + phase), 2)
         elif vtype in ("Int", "Word"):
@@ -359,7 +375,8 @@ class Monitor:
         self.store = store
         self.clients = set()        # 已连接的 WebSocket
         self.tasks = {}             # device_id -> asyncio.Task
-        self.prev_alarm = {}        # (device_id, varName) -> 0/1
+        self.prev_alarm = {}        # (device_id, varName, kind) -> 0/1
+        self.stall_state = {}       # (device_id, varName) -> [last_value, last_change_ms]（计数变化率窗口）
         self.last_err = {}          # device_id -> (msg, ts) 上次打印的错误与时间（60 秒节流）
         self._had_err = set()       # 出现过错误、尚未打印「已恢复」的设备
         self.sessions = {}          # device_id -> S7Session（真实模式长连接）
@@ -375,10 +392,10 @@ class Monitor:
         return ex
 
     def restore_alarm_state(self):
-        """重启后从落盘的活动报警恢复报警位状态：报警位仍为 1 时不重复记录。"""
+        """重启后从落盘的活动报警恢复报警状态：报警仍活跃时不重复记录。"""
         for a in self.store.alarms:
             if not a.get("restoredAt"):
-                self.prev_alarm[(a["deviceId"], a["name"])] = 1
+                self.prev_alarm[(a["deviceId"], a["name"], a.get("kind", "bool"))] = 1
 
     async def start_all(self):
         self.restore_alarm_state()
@@ -417,31 +434,80 @@ class Monitor:
         for ws in dead:
             self.clients.discard(ws)
 
+    def _edge(self, dev_id, cfg, name, kind, active, ts, kb_id, value=None, extra=None):
+        """通用报警边沿判定：0→1 触发，1→0 恢复。键 (dev, name, kind)——
+        同一变量的 Bool 位 / 超上限 / 低于下限 / 计数中断是相互独立的报警。"""
+        key = (dev_id, name, kind)
+        prev = self.prev_alarm.get(key, 0)
+        if active == prev:
+            return []
+        self.prev_alarm[key] = active
+        if active:
+            rec = {"id": uuid.uuid4().hex[:12], "deviceId": dev_id,
+                   "deviceName": cfg.get("name", ""), "name": name, "kind": kind,
+                   "triggeredAt": ts, "restoredAt": None}
+            if kb_id:
+                rec["kbId"] = kb_id
+            if value is not None:
+                rec["value"] = value
+            if extra:
+                rec.update(extra)
+            return [rec]
+        for a in self.store.alarms:
+            if (a.get("deviceId") == dev_id and a.get("name") == name
+                    and a.get("kind", "bool") == kind and not a.get("restoredAt")):
+                a["restoredAt"] = ts
+                if kb_id and not a.get("kbId"):
+                    a["kbId"] = kb_id
+                return [a]
+        return []
+
     def eval_alarms(self, cfg, values, ts):
-        """报警位边沿判定（0→1 触发，1→0 恢复），返回新增/更新的记录列表。"""
+        """报警判定（7×24）：① Bool 报警位 ② 数值阈值越限（超上限/低于下限，仅关键指标）
+        ③ 计数变化率（stallMinutes 内无增长 → 计数中断）。返回新增/更新的记录列表。"""
         events = []
         dev_id = cfg["id"]
         for v in cfg.get("variables", []):
-            if not v.get("isAlarm"):
-                continue
             name = v.get("name", "?")
-            key = (dev_id, name)
-            active = 1 if values.get(name) else 0
-            prev = self.prev_alarm.get(key, 0)
-            if active == prev:
+            kb_id = v.get("kbId") or None
+            raw = values.get(name)
+            # ① Bool 报警位（原有行为）
+            if v.get("isAlarm"):
+                events += self._edge(dev_id, cfg, name, "bool",
+                                     1 if values.get(name) else 0, ts, kb_id)
+            if not (v.get("isKey") and isinstance(raw, (int, float))):
                 continue
-            self.prev_alarm[key] = active
-            if active:  # 触发
-                events.append({"id": uuid.uuid4().hex[:12], "deviceId": dev_id,
-                               "deviceName": cfg.get("name", ""), "name": name,
-                               "triggeredAt": ts, "restoredAt": None})
-            else:       # 恢复：找到该变量最近一条未恢复记录
-                for a in self.store.alarms:
-                    if (a.get("deviceId") == dev_id and a.get("name") == name
-                            and not a.get("restoredAt")):
-                        a["restoredAt"] = ts
-                        events.append(a)
-                        break
+            # ② 阈值越限：limitHigh（>上限报警）/ limitLow（<下限报警）
+            for field, kind, over in (("limitHigh", "high", True), ("limitLow", "low", False)):
+                limit = v.get(field)
+                if limit is None or limit == "":
+                    continue
+                try:
+                    limit = float(limit)
+                except (TypeError, ValueError):
+                    continue
+                if over:
+                    events += self._edge(dev_id, cfg, name, kind, 1 if raw > limit else 0,
+                                         ts, kb_id, raw, {"limit": limit})
+                else:
+                    events += self._edge(dev_id, cfg, name, kind, 1 if raw < limit else 0,
+                                         ts, kb_id, raw, {"limit": limit})
+            # ③ 计数变化率：stallMinutes 分钟内值无增长 → 计数中断；值恢复变化 → 解除
+            sm = v.get("stallMinutes")
+            if sm not in (None, "", 0):
+                try:
+                    sm = float(sm)
+                except (TypeError, ValueError):
+                    sm = 0
+                if sm > 0:
+                    st = self.stall_state.get((dev_id, name))
+                    if st is None:
+                        self.stall_state[(dev_id, name)] = [raw, ts]   # 首采建立基线
+                    elif abs(raw - st[0]) > 1e-9:
+                        st[0], st[1] = raw, ts
+                        events += self._edge(dev_id, cfg, name, "stall", 0, ts, kb_id, raw)
+                    elif ts - st[1] >= sm * 60000:
+                        events += self._edge(dev_id, cfg, name, "stall", 1, ts, kb_id, raw)
         if events:
             self.store.add_alarms(events)
         return events

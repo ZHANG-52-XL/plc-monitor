@@ -840,6 +840,50 @@ def t17_kb_ui(browser):
         b2.stop()
 
 
+def t18_agent_alarms(browser):
+    """[T18] 智能体活跃报警：demo 阈值方波 → 卡片出现（徽标/名称/数值/关联对策）→ 恢复消失。"""
+    print("\n[T18] 智能体活跃报警（阈值越限 demo）")
+    b = Bridge(8098)
+    b.start()
+    try:
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = ctx.new_page()
+        page.goto(f"http://127.0.0.1:8098/")
+        page.wait_for_selector('#status-text')
+        # 添加演示设备：变量“炉温” Real ★关键 + 上限 80 + 关联第一条模板对策
+        page.click('[data-tab="devices"]')
+        page.click('#btn-add-device')
+        page.fill('#f-name', '演示机')
+        page.fill('#f-ip', '192.168.0.1')
+        item = page.locator('.var-editor-item').first
+        item.locator('.ve-name').fill('炉温')
+        item.locator('.ve-type').select_option('Real')
+        item.locator('.ve-db').fill('1')
+        item.locator('.ve-off').fill('0')
+        item.locator('.ve-unit').fill('℃')
+        item.locator('.ve-key').check()
+        page.wait_for_selector('.ve-ext:not([hidden])')   # 勾 ★关键 后扩展行展开
+        item.locator('.ve-limit-hi').fill('80')
+        item.locator('.ve-kb').select_option(index=1)     # 关联第一条对策模板
+        page.click('#editor-save')
+        page.wait_for_timeout(600)
+        # 切到智能体面板，等 demo 方波越限（16 秒周期：9 秒越限 + 7 秒正常）
+        page.click('[data-tab="agent"]')
+        page.wait_for_selector('.agent-alarm-card', timeout=35000)
+        card = page.locator('.agent-alarm-card').first.inner_text()
+        check("越限后活跃报警卡片出现", True)
+        check("卡片含超上限徽标", "超上限" in card)
+        check("卡片含设备与变量名", "演示机" in card and "炉温" in card)
+        check("卡片显示当前值（数字）", any(ch.isdigit() for ch in card))
+        check("卡片展示关联对策步骤", "处置步骤" in card and "1." in card)
+        # 等方波回到限内 → 恢复 → 回到安静态
+        page.wait_for_selector('#agent-alarms .agent-quiet', timeout=35000)
+        check("恢复后回到安静态（活跃报警清空）", True)
+        ctx.close()
+    finally:
+        b.stop()
+
+
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -863,6 +907,7 @@ def main():
             t15_cross_client_sync(browser)
             t16_remote_guide(browser)
             t17_kb_ui(browser)
+            t18_agent_alarms(browser)
             browser.close()
     finally:
         bridge.stop()

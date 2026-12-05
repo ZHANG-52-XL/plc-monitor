@@ -57,7 +57,7 @@ const state = {
   netState: 'unknown',       // unknown | reachable | unreachable（auth-check 探测电脑侧可达性）
   deviceError: {},           // deviceId -> PLC 读取失败原因（WS 在线但 PLC 读不到 → PLC 异常）
   snapshot: {},              // devId -> { ts, values:{name:v} }
-  activeAlarms: {},          // devId+':'+varName -> alarm record
+  activeAlarms: {},          // alarmKey(rec) -> alarm record（设备:变量:类别，bool/high/low/stall）
   alarms: [],
   trends: {},                // devId -> { varName: [{t,v}] }
   lastDataTs: 0,
@@ -102,7 +102,7 @@ async function boot() {
   state.snapshot = snaps;
 
   // 恢复报警活动状态（按 设备:变量 维度，与桥接同步/实时判定共用同一键）
-  state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[`${a.deviceId}:${a.name}`] = a; });
+  state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[Lib.alarmKey(a)] = a; });
 
   $('bridge-url-input').value = state.bridgeBase;
   $('bridge-token-input').value = state.bridgeToken;
@@ -296,14 +296,14 @@ function mergeAlarmRecord(rec) {
   const bucket = Math.round(rec.triggeredAt / 2000);
   let found = null;
   for (const a of state.alarms) {
-    if (a.deviceId === rec.deviceId && a.name === rec.name
+    if (a.deviceId === rec.deviceId && a.name === rec.name && (a.kind || 'bool') === (rec.kind || 'bool')
         && Math.round((a.triggeredAt || 0) / 2000) === bucket) { found = a; break; }
   }
   if (found) {
     // 桥接记录优先：补全恢复时间
     if (rec.restoredAt && !found.restoredAt) {
       found.restoredAt = rec.restoredAt;
-      delete state.activeAlarms[`${found.deviceId}:${found.name}`];
+      delete state.activeAlarms[Lib.alarmKey(found)];
       dbPut('alarms', found);
       scheduleRender();
     }
@@ -311,7 +311,7 @@ function mergeAlarmRecord(rec) {
   }
   state.alarms.unshift(rec);
   dbPut('alarms', rec);
-  if (!rec.restoredAt) state.activeAlarms[`${rec.deviceId}:${rec.name}`] = rec;
+  if (!rec.restoredAt) state.activeAlarms[Lib.alarmKey(rec)] = rec;
   trimAlarms();
   scheduleRender();
 }
@@ -333,6 +333,7 @@ function renderAll() {
   renderOverview();
   renderData();
   renderAlarms();
+  renderAgentAlarms();
   renderSettingsMeta();
   renderDeviceList();
   renderSheetList();
@@ -597,6 +598,8 @@ async function switchDevice(id) {
 /* ---------- 设备编辑器 ---------- */
 const TYPES = ['Bool', 'Int', 'Real', 'DInt', 'Word'];
 function varRowHTML(v = {}) {
+  const kbOpts = state.kbItems.map(k =>
+    `<option value="${esc(k.id)}"${k.id === (v.kbId || '') ? ' selected' : ''}>${esc(k.title)}</option>`).join('');
   return `<div class="var-editor-item" data-vid="${v._tid || uid()}">
     <div class="ve-row">
       <input class="ve-name" placeholder="变量名" value="${esc(v.name || '')}">
@@ -612,6 +615,12 @@ function varRowHTML(v = {}) {
       <label class="ve-flag"><input type="checkbox" class="ve-key"${v.isKey ? ' checked' : ''}>★ 关键</label>
       <label class="ve-flag"><input type="checkbox" class="ve-alarm"${v.isAlarm ? ' checked' : ''}>⚠ 报警位</label>
       <button class="ve-del" type="button">删除</button>
+    </div>
+    <div class="ve-row ve-ext"${v.isKey ? '' : ' hidden'}>
+      <input class="ve-limit-hi" type="number" placeholder="上限" value="${v.limitHigh ?? ''}" step="any">
+      <input class="ve-limit-lo" type="number" placeholder="下限" value="${v.limitLow ?? ''}" step="any">
+      <input class="ve-stall" type="number" placeholder="中断(分)" value="${v.stallMinutes ?? ''}" step="0.1" min="0">
+      <select class="ve-kb"><option value="">关联对策(可选)</option>${kbOpts}</select>
     </div>
   </div>`;
 }
@@ -654,6 +663,32 @@ async function saveEditor() {
       isKey: item.querySelector('.ve-key').checked,
       isAlarm: item.querySelector('.ve-alarm').checked,
     };
+    /* 关键指标专属：阈值越限 / 计数中断 / 关联对策（空值不入库） */
+    if (v.isKey) {
+      const hi = item.querySelector('.ve-limit-hi').value.trim();
+      const lo = item.querySelector('.ve-limit-lo').value.trim();
+      const stall = item.querySelector('.ve-stall').value.trim();
+      const kbId = item.querySelector('.ve-kb').value;
+      if (hi !== '') {
+        const num = parseFloat(hi);
+        if (Number.isNaN(num)) { toast(`变量「${v.name}」的上限不是有效数字`); return; }
+        v.limitHigh = num;
+      }
+      if (lo !== '') {
+        const num = parseFloat(lo);
+        if (Number.isNaN(num)) { toast(`变量「${v.name}」的下限不是有效数字`); return; }
+        v.limitLow = num;
+      }
+      if (v.limitHigh !== undefined && v.limitLow !== undefined && v.limitLow >= v.limitHigh) {
+        toast(`变量「${v.name}」的下限必须小于上限`); return;
+      }
+      if (stall !== '') {
+        const num = parseFloat(stall);
+        if (Number.isNaN(num) || num <= 0) { toast(`变量「${v.name}」的中断分钟须为正数`); return; }
+        v.stallMinutes = num;
+      }
+      if (kbId) v.kbId = kbId;
+    }
     if (!v.name) continue; /* 空名行视为未填写，跳过 */
     const errVar = Lib.validateVariable(v, seen);
     if (errVar) { toast(errVar); return; }
@@ -739,7 +774,7 @@ async function importBackup(file) {
   state.bridgeBase = set.bridgeBase || '';
   state.bridgeToken = set.bridgeToken || '';
   state.trends = {}; state.activeAlarms = {};
-  state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[`${a.deviceId}:${a.name}`] = a; });
+  state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[Lib.alarmKey(a)] = a; });
   for (const d of state.devices) await dbPut('devices', d);
   for (const a of state.alarms) await dbPut('alarms', a);
   await dbSetKv('currentDeviceId', state.currentDeviceId);
@@ -768,6 +803,38 @@ function setSegmented(segId, val) {
 /* ---------- 对策库（智能体板块） ---------- */
 const KB_TOKEN_KEY = 'kbEditToken';
 let kbTimer = null;
+
+function renderAgentAlarms() {
+  const box = $('agent-alarms');
+  if (!box) return;
+  const actives = Object.values(state.activeAlarms)
+    .filter(a => !a.restoredAt)
+    .sort((x, y) => (y.triggeredAt || 0) - (x.triggeredAt || 0));
+  if (!actives.length) {
+    box.innerHTML = `<div class="card agent-quiet"><span class="agent-quiet-dot"></span>当前没有活跃报警，设备运行正常</div>`;
+    return;
+  }
+  box.innerHTML = `<div class="agent-alarms-head">当前活跃报警（${actives.length}）</div>` + actives.map(a => {
+    const dev = state.devices.find(d => d.id === a.deviceId);
+    const snap = state.snapshot[a.deviceId];
+    const val = snap && snap.values ? snap.values[a.name] : undefined;
+    const shown = (val === undefined || val === null) ? '--' : (typeof val === 'number' ? fmtNum(val) : esc(String(val)));
+    const kb = a.kbId ? state.kbItems.find(k => k.id === a.kbId) : null;
+    const kind = Lib.alarmKindText(a.kind);
+    const limit = (a.kind === 'high' || a.kind === 'low') && a.limit !== undefined
+      ? `（限值 ${fmtNum(a.limit)}）` : '';
+    return `<div class="card agent-alarm-card">
+      <div class="aa-head">
+        <span class="aa-kind"${a.kind === 'stall' ? ' data-kind="stall"' : ''}>${esc(kind)}</span>
+        <span class="aa-name">${esc(dev ? dev.name : (a.deviceName || a.deviceId))} · ${esc(a.name)}${limit}</span>
+        <span class="aa-val">${shown}</span>
+      </div>
+      <div class="aa-meta">触发于 ${fmtHM(a.triggeredAt)}</div>
+      ${kb ? `<div class="aa-kb"><div class="aa-kb-title">处置步骤：${esc(kb.title)}</div><pre class="kb-item-steps">${esc(kb.steps)}</pre></div>`
+           : `<div class="aa-kb aa-kb-none">暂无关联对策——可在「设备」编辑该变量时选择关联，或到下方对策库查找</div>`}
+    </div>`;
+  }).join('');
+}
 
 function kbLoadToken() {
   try {
@@ -1002,6 +1069,13 @@ function bindEvents() {
 
   $('btn-add-var').onclick = () => openEditor(state.currentDeviceId);
   $('btn-add-device').onclick = () => openEditor(null);
+  /* 勾选/取消 ★关键 → 展开或收起阈值/变化率/对策关联行 */
+  $('var-editor-list').addEventListener('change', e => {
+    const key = e.target.closest('.ve-key');
+    if (!key) return;
+    const ext = key.closest('.var-editor-item').querySelector('.ve-ext');
+    if (ext) ext.hidden = !key.checked;
+  });
   $('device-list').addEventListener('click', e => {
     const edit = e.target.closest('[data-edit]');
     if (edit) { openEditor(edit.dataset.edit); return; }

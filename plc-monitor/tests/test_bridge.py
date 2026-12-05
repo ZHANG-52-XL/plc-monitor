@@ -650,6 +650,95 @@ def test_kb():
                 proc.kill()
 
 
+# ================================================================ 11) 报警判定扩展：阈值越限 / 计数变化率
+def test_eval_extended():
+    print("\n[11] 报警判定扩展：阈值越限 + 计数变化率 + kind 独立（纯逻辑）")
+    import bridge
+    with tempfile.TemporaryDirectory() as td:
+        store = bridge.Store(Path(td))
+        dev = {"id": "d1", "name": "设备A", "variables": [
+            {"name": "温度", "type": "Real", "isKey": True, "limitHigh": 80, "limitLow": 10, "kbId": "kb-t1"},
+            {"name": "产量", "type": "DInt", "isKey": True, "stallMinutes": 1, "kbId": "kb-t2"},
+            {"name": "过热", "type": "Bool", "isAlarm": True},
+        ]}
+        store.register(dev)
+        m = bridge.Monitor(store)
+        ts = 1_700_000_000_000
+
+        # —— 阈值越限 ——
+        evs = m.eval_alarms(dev, {"温度": 85, "产量": 0, "过热": 0}, ts)
+        high = [e for e in evs if e.get("kind") == "high"]
+        check("超上限触发（kind=high）", len(high) == 1 and high[0]["value"] == 85 and high[0]["limit"] == 80)
+        check("触发记录携带 kbId", high and high[0].get("kbId") == "kb-t1")
+        evs = m.eval_alarms(dev, {"温度": 75, "产量": 0, "过热": 0}, ts + 1000)
+        check("回到限内产生恢复", any(e.get("kind") == "high" and e.get("restoredAt") for e in evs))
+        evs = m.eval_alarms(dev, {"温度": 8, "产量": 0, "过热": 0}, ts + 2000)
+        low = [e for e in evs if e.get("kind") == "low"]
+        check("低于下限触发（kind=low）", len(low) == 1 and low[0]["limit"] == 10)
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 0, "过热": 0}, ts + 3000)
+        check("回到区间产生恢复", any(e.get("kind") == "low" and e.get("restoredAt") for e in evs))
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 0, "过热": 0}, ts + 4000)
+        check("限内稳定不重复记录", evs == [])
+
+        # —— 非关键指标不判阈值 ——
+        dev2 = {"id": "d2", "name": "设备B", "variables": [
+            {"name": "温度", "type": "Real", "limitHigh": 80}]}   # 未勾 ★关键
+        store.register(dev2)
+        evs = m.eval_alarms(dev2, {"温度": 99}, ts + 5000)
+        check("非关键指标即使超限也不报警", [e for e in evs if e.get("kind") == "high"] == [])
+
+        # —— 计数变化率：无增长超过 stallMinutes 触发，恢复变化解除 ——
+        t0 = 1_700_000_500_000
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 100, "过热": 0}, t0)       # 首采建基线
+        check("首采不触发 stall", [e for e in evs if e.get("kind") == "stall"] == [])
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 100, "过热": 0}, t0 + 30_000)
+        check("30 秒未到 1 分钟不触发", [e for e in evs if e.get("kind") == "stall"] == [])
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 100, "过热": 0}, t0 + 61_000)
+        stall = [e for e in evs if e.get("kind") == "stall"]
+        check("61 秒无增长触发计数中断", len(stall) == 1 and stall[0].get("kbId") == "kb-t2"
+              and stall[0].get("value") == 100)
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 100, "过热": 0}, t0 + 90_000)
+        check("持续无增长不重复触发", [e for e in evs if e.get("kind") == "stall"] == [])
+        evs = m.eval_alarms(dev, {"温度": 50, "产量": 105, "过热": 0}, t0 + 120_000)
+        check("值恢复变化 → stall 解除", any(e.get("kind") == "stall" and e.get("restoredAt") for e in evs))
+
+        # —— kind 独立：Bool 报警位与阈值是不同变量/不同键，互不干扰 ——
+        dev3 = {"id": "d3", "name": "设备C", "variables": [
+            {"name": "电机", "type": "Bool", "isAlarm": True, "kbId": "kb-t3"},
+            {"name": "压力", "type": "Real", "isKey": True, "limitHigh": 50}]}
+        store.register(dev3)
+        m3 = bridge.Monitor(store)
+        evs = m3.eval_alarms(dev3, {"电机": 1, "压力": 60}, t0)
+        kinds = sorted(e.get("kind") for e in evs)
+        check("Bool 位与阈值同时触发为两条独立记录", kinds == ["bool", "high"], f"kinds={kinds}")
+        evs = m3.eval_alarms(dev3, {"电机": 0, "压力": 60}, t0 + 1000)
+        check("Bool 复位只恢复 bool", [(e.get("kind"), bool(e.get("restoredAt"))) for e in evs] == [("bool", True)],
+              f"{[(e.get('kind'), bool(e.get('restoredAt'))) for e in evs]}")
+        high_still = [a for a in store.alarms if a.get("name") == "压力" and not a.get("restoredAt")]
+        check("超限报警维持活跃（未被误恢复）", len(high_still) == 1)
+
+        # —— 重启恢复：kind 键适配（high 活跃报警重启后不重复触发）——
+        m3.store.save_alarms()
+        store4 = bridge.Store(Path(td))
+        m4 = bridge.Monitor(store4)
+        m4.restore_alarm_state()
+        evs = m4.eval_alarms(dev3, {"电机": 1, "压力": 60}, t0 + 2000)
+        check("重启后超限仍活跃不重复触发", [e for e in evs if e.get("kind") == "high"] == [])
+        evs = m4.eval_alarms(dev3, {"电机": 0, "压力": 40}, t0 + 3000)
+        check("重启后恢复落到原记录", any(e.get("kind") == "high" and e.get("restoredAt") for e in evs))
+
+        # —— demo_values 阈值方波：越限与限内都会出现 ——
+        ddev = {"id": "dd", "name": "演示", "variables": [
+            {"name": "炉温", "type": "Real", "isKey": True, "limitHigh": 100}]}
+        seen_over, seen_under = set(), set()
+        t = 1_700_001_000_000
+        for i in range(40):
+            vals = bridge.demo_values(ddev, t + i * 1000)
+            v = vals["炉温"]
+            (seen_over if v > 100 else seen_under).add(v > 100)
+        check("demo 阈值方波出现越限与限内两种状态", len(seen_over) >= 1 and len(seen_under) >= 1)
+
+
 def main():
     test_s7_decode()
     test_store_eval_alarms()
@@ -661,6 +750,7 @@ def main():
     test_password_resolve()
     test_device_sync()
     test_kb()
+    test_eval_extended()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
