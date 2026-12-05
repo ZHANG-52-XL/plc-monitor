@@ -910,6 +910,7 @@ def main():
             t17_kb_ui(browser)
             t18_agent_alarms(browser)
             t19_ack_mute(browser)
+            t20_tts_settings(browser)
             browser.close()
     finally:
         bridge.stop()
@@ -997,6 +998,69 @@ def t19_ack_mute(browser):
         page_a.wait_for_timeout(400)
         body = page_a.locator('#alarm-current').inner_text() + page_a.locator('#alarm-history').inner_text()
         check("报警页显示已确认标记", "已确认" in body)
+        ctx_b.close()
+        ctx_a.close()
+    finally:
+        b.stop()
+
+
+
+def t20_tts_settings(browser):
+    """[T20] 语音播报设置：开关/范围/音量/测试播报/静默历史/跨端同步。
+    桥接以 --tts-driver noop 启动：整条链路真实运行但不发声。"""
+    print("\n[T20] 语音播报设置（noop 静默驱动）")
+    b = Bridge(8094, extra_args=["--tts-driver", "noop"])
+    b.start()
+    try:
+        ctx_a = browser.new_context(viewport={"width": 1280, "height": 900})
+        page_a = ctx_a.new_page()
+        page_a.goto(f"http://127.0.0.1:8094/")
+        page_a.click('[data-tab="agent"]')
+        page_a.wait_for_function("document.getElementById('tts-enabled') && !document.getElementById('tts-enabled').disabled")
+        check("TTS 设置卡片显示引擎状态", "静默模式" in page_a.locator('#tts-status-text').inner_text())
+        check("TTS 默认关闭时详情隐藏", not page_a.locator('#tts-detail').is_visible())
+
+        # 开启 → 详情展开 + 桥接配置落盘
+        page_a.locator('#tts-enabled').check()
+        page_a.wait_for_selector('#tts-detail:visible', timeout=5000)
+        state = json.loads(urllib.request.urlopen("http://127.0.0.1:8094/api/tts", timeout=3).read())
+        check("TTS 开启后桥接配置 enabled=true", state["config"]["enabled"] is True)
+
+        # 范围切到「仅关键指标」→ 桥接快照同步
+        page_a.click('#tts-scope [data-scope="key"]')
+        page_a.wait_for_function("document.querySelector('#tts-scope [data-scope=key]').classList.contains('active')")
+        state = json.loads(urllib.request.urlopen("http://127.0.0.1:8094/api/tts", timeout=3).read())
+        check("TTS 播报范围已保存到桥接", state["config"]["scope"] == "key")
+
+        # 音量滑块 → 桥接快照
+        page_a.locator('#tts-volume').fill('45')
+        page_a.locator('#tts-volume').dispatch_event('change')
+        page_a.wait_for_timeout(400)
+        state = json.loads(urllib.request.urlopen("http://127.0.0.1:8094/api/tts", timeout=3).read())
+        check("TTS 音量已保存到桥接", state["config"]["volume"] == 45)
+
+        # 测试播报 → 最近记录出现（静默模式只记录不发声）
+        page_a.click('#tts-test-btn')
+        page_a.wait_for_function(
+            "document.querySelectorAll('#tts-history .tts-hist-row').length > 0 && "
+            "document.getElementById('tts-history').innerText.includes('语音播报测试')", timeout=6000)
+        check("TTS 测试播报写入最近记录", "语音播报测试" in page_a.locator('#tts-history').inner_text())
+
+        # 跨端同步：另一客户端连上即拿到相同配置与历史
+        ctx_b = browser.new_context()
+        page_b = ctx_b.new_page()
+        page_b.goto("http://127.0.0.1:8094/")
+        page_b.click('[data-tab="agent"]')
+        page_b.wait_for_selector('#tts-detail:visible', timeout=5000)
+        check("TTS 另一客户端同步开启状态", page_b.locator('#tts-enabled').is_checked())
+        check("TTS 另一客户端同步播报范围",
+              "active" in page_b.locator('#tts-scope [data-scope="key"]').get_attribute('class'))
+        check("TTS 另一客户端同步最近记录", "语音播报测试" in page_b.locator('#tts-history').inner_text())
+
+        # 关闭 → 两端详情都收起
+        page_a.locator('#tts-enabled').uncheck()
+        page_b.wait_for_selector('#tts-detail', state='hidden', timeout=5000)
+        check("TTS 关闭后另一客户端同步收起", not page_b.locator('#tts-detail').is_visible())
         ctx_b.close()
         ctx_a.close()
     finally:

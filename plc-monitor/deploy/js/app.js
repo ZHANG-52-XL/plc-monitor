@@ -67,6 +67,7 @@ const state = {
   kbTokenExp: 0,             // 令牌过期时间戳（毫秒）
   alarmGlobal: { muteAt: 0, muteUntil: 0 },  // 全局静音（桥接权威，WS 同步）
   pendingAlarmPatches: {},   // 先收到状态补丁、后收到报警记录时的暂存（id -> patch）
+  tts: null,                 // 语音播报配置/状态/最近记录（桥接权威，WS 同步）
 };
 const TREND_MAX = 900;       // 30 分钟 @2s
 const ALARM_MAX = 2000;
@@ -118,6 +119,7 @@ async function boot() {
   kbLoadToken();
   renderKB();
   fetchKB();
+  fetchTTS();
   // 静音倒计时/到期自动恢复视觉状态（30 秒粒度，无需重连）
   setInterval(() => renderAgentAlarms(), 30000);
   connectWS();
@@ -174,6 +176,7 @@ function connectWS() {
     else if (msg.type === 'alarm-state') mergeAlarmState(msg);
     else if (msg.type === 'devices') mergeDevices(msg.devices || [], msg.deleted || []);
     else if (msg.type === 'kb') { state.kbItems = msg.items || []; renderKB(); }
+    else if (msg.type === 'tts') applyTTS({ config: msg.config, status: msg.status, history: msg.history });
     else if (msg.type === 'error') {
       const dev = curDevice();
       const id = msg.deviceId || (dev ? dev.id : null);
@@ -1041,6 +1044,82 @@ function renderKBLockbar() {
   document.querySelectorAll('.kb-edit-one').forEach(b => { b.disabled = !(kbUnlocked() && state.kbEditable); });
 }
 
+/* ---------- 语音播报（智能体切片四）：配置在桥接电脑，手机端设置/查看 ---------- */
+const TTS_DEFAULT = { enabled: false, scope: 'all', volume: 80, rate: 0, dedupeSec: 30, speakRecovery: false };
+async function fetchTTS() {
+  try {
+    const r = await fetch(kbApiUrl('/api/tts'), { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.ok) applyTTS(d);
+  } catch (e) { /* 桥接不可达：WS 连上后会推 */ }
+}
+function applyTTS(d) {
+  state.tts = {
+    config: { ...TTS_DEFAULT, ...(d.config || {}) },
+    status: d.status || { driver: '?', available: false, dryRun: false, voices: [] },
+    history: d.history || [],
+  };
+  renderTTS();
+}
+function renderTTS() {
+  const card = $('tts-card');
+  if (!card) return;
+  const t = state.tts;
+  if (!t) {
+    $('tts-status-text').textContent = '连接桥接后读取设置…';
+    $('tts-enabled').disabled = true;
+    return;
+  }
+  const c = t.config, s = t.status;
+  const on = !!c.enabled;
+  $('tts-enabled').disabled = false;
+  $('tts-enabled').checked = on;
+  card.classList.toggle('is-on', on);
+  // 静默模式（测试/非 Windows）明确标注，避免用户以为喇叭坏了
+  const engine = s.dryRun ? '静默模式（不发声，仅记录）'
+    : (s.available ? `系统语音${s.voices && s.voices.length ? ` · ${s.voices.length} 种语音` : ''}` : '语音引擎不可用');
+  $('tts-status-text').textContent = engine;
+  $('tts-status-text').className = 'tts-status' + (s.dryRun || !s.available ? ' muted' : '');
+  $('tts-detail').hidden = !on;
+  document.querySelectorAll('#tts-scope button').forEach(b => b.classList.toggle('active', b.dataset.scope === c.scope));
+  $('tts-volume').value = c.volume;
+  $('tts-volume-label').textContent = c.volume;
+  $('tts-rate').value = c.rate;
+  $('tts-rate-label').textContent = (c.rate > 0 ? '+' : '') + c.rate;
+  $('tts-recovery').checked = !!c.speakRecovery;
+  $('tts-dedupe').value = c.dedupeSec;
+  const hist = $('tts-history');
+  hist.innerHTML = (t.history || []).slice(0, 5).map(h => `
+    <div class="tts-hist-row${h.ok ? '' : ' failed'}">
+      <span class="tts-hist-time">${fmtHM(h.at)}</span>
+      <span class="tts-hist-text">${esc(h.text)}</span>
+    </div>`).join('') || '<div class="tts-hist-empty">还没有播报记录——开启后可点「测试播报」试听</div>';
+}
+async function saveTTS(patch) {
+  try {
+    const r = await fetch(kbApiUrl('/api/tts'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.ok) { applyTTS(d); return true; }
+    toast(d.error || '语音设置保存失败');
+  } catch (e) { toast('桥接不可达，设置未保存'); }
+  return false;
+}
+async function testTTS() {
+  const btn = $('tts-test-btn');
+  btn.disabled = true;
+  try {
+    const r = await fetch(kbApiUrl('/api/tts/test'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    const d = await r.json().catch(() => ({}));
+    toast(r.ok && d.ok ? (state.tts && state.tts.status.dryRun ? '测试已记录（静默模式，不发声）' : '测试播报已发送') : '测试播报失败');
+  } catch (e) { toast('桥接不可达，测试失败'); }
+  btn.disabled = false;
+}
+
 function kbStartTimer() {
   clearInterval(kbTimer);
   kbTimer = setInterval(() => {
@@ -1168,6 +1247,20 @@ function bindEvents() {
     }
     $('kb-edit-submit').disabled = false;
   };
+
+  /* 语音播报设置（桥接电脑全局生效） */
+  $('tts-enabled').onchange = e => saveTTS({ enabled: e.target.checked });
+  $('tts-scope').addEventListener('click', e => {
+    const b = e.target.closest('button[data-scope]'); if (!b) return;
+    saveTTS({ scope: b.dataset.scope });
+  });
+  $('tts-volume').oninput = e => { $('tts-volume-label').textContent = e.target.value; };
+  $('tts-volume').onchange = e => saveTTS({ volume: parseInt(e.target.value, 10) });
+  $('tts-rate').oninput = e => { const v = parseInt(e.target.value, 10); $('tts-rate-label').textContent = (v > 0 ? '+' : '') + v; };
+  $('tts-rate').onchange = e => saveTTS({ rate: parseInt(e.target.value, 10) });
+  $('tts-recovery').onchange = e => saveTTS({ speakRecovery: e.target.checked });
+  $('tts-dedupe').onchange = e => saveTTS({ dedupeSec: parseInt(e.target.value, 10) });
+  $('tts-test-btn').onclick = testTTS;
 
   $('alarm-seg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;

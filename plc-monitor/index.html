@@ -159,6 +159,48 @@
   <section id="view-agent" class="view">
     <header class="page-head"><h1>智能体</h1></header>
     <div id="agent-alarms"></div>
+    <div class="card tts-card" id="tts-card">
+      <div class="tts-head">
+        <div class="tts-head-text">
+          <div class="tts-title">语音播报 <span class="tts-tag">在桥接电脑上发声</span></div>
+          <div class="tts-status" id="tts-status-text">连接桥接后读取设置…</div>
+        </div>
+        <label class="switch"><input id="tts-enabled" type="checkbox" disabled><span class="slider"></span></label>
+      </div>
+      <p class="tts-note">报警触发时由接了扬声器的桥接电脑自动播报；手机端只负责设置。现场需确认电脑不睡眠、音量打开、已安装中文语音包。</p>
+      <div class="tts-detail" id="tts-detail" hidden>
+        <div class="tts-row">
+          <span class="tts-label">播报范围</span>
+          <div class="segmented tts-segmented" id="tts-scope">
+            <button data-scope="all" type="button">全部报警</button>
+            <button data-scope="active" type="button">仅未恢复</button>
+            <button data-scope="key" type="button">仅关键指标</button>
+          </div>
+        </div>
+        <div class="tts-row">
+          <label class="tts-label" for="tts-volume">音量</label>
+          <input id="tts-volume" class="tts-range" type="range" min="0" max="100" value="80">
+          <span class="tts-val" id="tts-volume-label">80</span>
+        </div>
+        <div class="tts-row">
+          <label class="tts-label" for="tts-rate">语速</label>
+          <input id="tts-rate" class="tts-range" type="range" min="-10" max="10" value="0">
+          <span class="tts-val" id="tts-rate-label">0</span>
+        </div>
+        <div class="tts-row">
+          <label class="tts-label" for="tts-dedupe">重复间隔</label>
+          <input id="tts-dedupe" class="tts-num" type="number" min="0" max="3600" value="30">
+          <span class="tts-unit">秒（同一报警内的最小间隔）</span>
+        </div>
+        <label class="tts-check"><input id="tts-recovery" type="checkbox"> 报警恢复时也播报一句</label>
+        <div class="tts-row tts-test-row">
+          <button id="tts-test-btn" class="mini-btn" type="button">测试播报</button>
+          <span class="tts-hint">点一下确认喇叭与语音包正常</span>
+        </div>
+        <div class="tts-history-head">最近播报</div>
+        <div id="tts-history" class="tts-history"></div>
+      </div>
+    </div>
     <div class="card kb-intro-card">
       <p class="kb-intro">报警发生时，这里给出对应处置步骤；也可以随时查询处置方法。确认表示已知晓，静音只暂停提醒（报警仍在记录中）；编辑处置步骤需要口令。</p>
     </div>

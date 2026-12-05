@@ -31,14 +31,18 @@ plc功能监控 — 桥接服务（单文件）
 """
 import argparse
 import asyncio
+import base64
 import concurrent.futures
 import json
 import logging
 import math
+import queue
 import random
 import secrets
 import socket
+import subprocess
 import sys
+import threading
 import time
 import uuid
 from logging.handlers import RotatingFileHandler
@@ -66,6 +70,20 @@ KB_ITEM_CAP = 200         # 对策条目上限（滚动丢弃不适用——对�
 # ---------------------------------------------------------------- 确认/静音
 ALARM_PATCH_CAP = 200     # 单次确认/静音最多操作的报警条数（防误传全量）
 ALARM_MUTE_MAX_MIN = 1440 # 静音时长上限（分钟，24 小时）；0=取消，-1=直到恢复/手动解除
+
+# ---------------------------------------------------------------- 语音播报（切片四）
+# 播报在桥接电脑（Windows 7×24、接扬声器）本地执行，手机端只做设置。
+# 默认关闭：避免装好后半夜突然出声；现场确认扬声器/语音包后在手机端开启。
+DEFAULT_TTS_CONFIG = {
+    "enabled": False,        # 总开关
+    "scope": "all",          # all=全部报警 / active=仅活跃(未恢复) / key=仅关键指标(★)
+    "volume": 80,            # 0–100
+    "rate": 0,               # -10..10（SAPI 语速）
+    "dedupeSec": 30,         # 同一报警重复播报的最小间隔（秒），0=不去重
+    "speakRecovery": False,  # 报警恢复时是否播报
+}
+TTS_SCOPE_VALUES = ("all", "active", "key")
+TTS_HISTORY_CAP = 60         # 最近播报记录保留条数（供前端展示"最近播报"）
 
 # 初始对策模板：首次启动且 kb.json 不存在时写入。措辞照顾非电气背景的同事。
 DEFAULT_KB = [
@@ -418,12 +436,256 @@ class Store:
         self.save_alarms()
 
 
+# ---------------------------------------------------------------- 语音播报
+def normalize_tts_config(base, body):
+    """TTS 配置校验：只接受白名单字段与合法范围；返回 (新配置, 错误文案)。
+    部分更新语义：未提交的字段保持 base 原值。"""
+    out = dict(base)
+    if "enabled" in body:
+        out["enabled"] = bool(body["enabled"])
+    if "scope" in body:
+        s = str(body["scope"])
+        if s not in TTS_SCOPE_VALUES:
+            return base, "播报范围须为 all / active / key"
+        out["scope"] = s
+    for key, lo, hi in (("volume", 0, 100), ("rate", -10, 10), ("dedupeSec", 0, 3600)):
+        if key in body:
+            try:
+                n = int(body[key])
+            except (TypeError, ValueError):
+                return base, f"{key} 须为整数"
+            if n < lo or n > hi:
+                return base, f"{key} 须在 {lo}–{hi} 之间"
+            out[key] = n
+    if "speakRecovery" in body:
+        out["speakRecovery"] = bool(body["speakRecovery"])
+    return out, None
+
+
+def tts_speech_text(rec):
+    """把一条报警记录转成自然中文播报文案（标点让 TTS 有停顿）。"""
+    kind = rec.get("kind", "bool")
+    kind_text = {"bool": "报警位触发", "high": "超过上限",
+                 "low": "低于下限", "stall": "计数中断"}.get(kind, "报警")
+    dev = rec.get("deviceName") or rec.get("deviceId") or "设备"
+    name = rec.get("name") or "变量"
+    if rec.get("restoredAt"):
+        return f"{dev}，{name}，已恢复。正常。"
+    parts = [f"报警，{dev}，{name}，{kind_text}"]
+    value = rec.get("value")
+    if value is not None and isinstance(value, (int, float)):
+        parts.append(f"当前值 {value:g}")
+    limit = rec.get("limit")
+    if limit is not None:
+        parts.append(f"限值 {limit:g}")
+    return "，".join(parts) + "。请到智能体页面查看处置步骤。"
+
+
+class TTSDriver:
+    """语音驱动抽象：speak(text, volume, rate) -> (ok, message)。"""
+    name = "none"
+    available = False
+    dry_run = False
+
+    def speak(self, text, volume, rate):
+        return False, "未配置语音驱动"
+
+    def voices(self):
+        return []
+
+    def close(self):
+        pass
+
+
+class NoopTTSDriver(TTSDriver):
+    """非 Windows / 测试用：只把播报内容写入历史，不真正发声。
+    这样整条链路（判定→去重→广播→前端展示）都能在任意平台测试。"""
+    name = "noop"
+    available = True   # 视为"可用"以免 UI 显示故障；状态里会标注为静音模式
+    dry_run = True
+
+    def speak(self, text, volume, rate):
+        return True, "静默模式（未发声）"
+
+
+class WindowsSapiDriver(TTSDriver):
+    """Windows 系统自带 SAPI（System.Speech）：无需 pip 安装；
+    通过 PowerShell -EncodedCommand 传 UTF-16LE 脚本，规避中文引号/编码问题。"""
+    name = "windows-sapi"
+
+    def __init__(self):
+        self.available = sys.platform == "win32"
+        self._voices = None
+        if not self.available:
+            LOG.info("[语音] 当前非 Windows 系统，自动切换为静默模式")
+
+    def _run_ps(self, script, timeout=12):
+        encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+        try:
+            p = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return False, "语音引擎超时"
+        except FileNotFoundError:
+            return False, "未找到 PowerShell"
+        if p.returncode != 0:
+            msg = p.stderr.decode("utf-8", "replace").strip().splitlines()
+            return False, (msg[-1] if msg else "语音引擎调用失败")[:200]
+        return True, p.stdout.decode("utf-8", "replace").strip()
+
+    def voices(self):
+        if self._voices is not None:
+            return self._voices
+        if not self.available:
+            self._voices = []
+            return []
+        script = ("Add-Type -AssemblyName System.Speech; "
+                  "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  "$s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }; "
+                  "$s.Dispose()")
+        ok, out = self._run_ps(script)
+        self._voices = [v.strip() for v in out.splitlines() if v.strip()] if ok else []
+        return self._voices
+
+    def speak(self, text, volume, rate):
+        if not self.available:
+            return False, "非 Windows 系统"
+        # PowerShell 单引号字符串：文本内单引号需成对转义
+        safe = text.replace("'", "''")
+        names = self.voices()
+        # 优先中文语音（Huihui/Yaoyao/Kangkang）；没有则用系统默认
+        zh = next((n for n in names if "Huihui" in n or "Yaoyao" in n
+                   or "Kangkang" in n or "中文" in n or "Chinese" in n), "")
+        voice_cmd = (f"$s.SelectVoice('{zh.replace(chr(39), chr(39)*2)}'); "
+                     if zh else "")
+        script = ("Add-Type -AssemblyName System.Speech; "
+                  "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  f"$s.Volume={int(volume)}; $s.Rate={int(rate)}; "
+                  f"{voice_cmd}$s.Speak('{safe}'); $s.Dispose()")
+        ok, msg = self._run_ps(script)
+        return (ok, "已播报" if ok else msg)
+
+
+class TTSAnnouncer:
+    """语音播报器：配置持久化 + 判定/去重 + 单线程队列串行播报（不阻塞 PLC 轮询）。
+    报警由 Monitor 在边沿触发时送入 announce()；播报在独立线程执行。"""
+    def __init__(self, data_dir, driver=None):
+        self.file = Path(data_dir) / "tts-config.json"
+        self.history_file = Path(data_dir) / "tts-history.json"
+        self.config = dict(DEFAULT_TTS_CONFIG)
+        if self.file.exists():
+            try:
+                d = json.loads(self.file.read_text(encoding="utf-8"))
+                # 容错读取：只认可字段，非法值回落默认
+                self.config, _ = normalize_tts_config(self.config, d)
+            except Exception as e:
+                LOG.warning("tts-config.json 读取失败（已忽略）: %s", e)
+        if driver is None:
+            driver = WindowsSapiDriver()
+        self.driver = driver
+        self.history = []          # 最近播报记录（新的在前）
+        if self.history_file.exists():
+            try:
+                self.history = json.loads(self.history_file.read_text(encoding="utf-8"))[:TTS_HISTORY_CAP]
+            except Exception as e:
+                LOG.warning("tts-history.json 读取失败（已忽略）: %s", e)
+        self._last_spoke = {}      # (dev,name,kind,触发/恢复) -> 上次播报时间戳(ms)
+        self._q = queue.Queue()
+        self._loop = None          # 由 main 绑定，播报完成后跨线程广播最新历史
+        self._thread = threading.Thread(target=self._work, daemon=True,
+                                        name="tts-announcer")
+        self._thread.start()
+
+    def bind_loop(self, loop, monitor):
+        """绑定事件循环：播报线程完成后把最新历史广播给所有端（含测试播报）。"""
+        self._loop = loop
+        self._monitor = monitor
+
+    def _notify(self):
+        loop = self._loop
+        if not loop:
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(
+                self._monitor.broadcast({"type": "tts", **self.payload()}), loop)
+        except Exception as e:
+            LOG.warning("[语音] 历史广播失败（已忽略）: %s", e)
+
+    def set_config(self, cfg):
+        self.config = cfg
+        _atomic_write(self.file, cfg)
+        LOG.info("[语音] 配置已更新: %s", json.dumps(cfg, ensure_ascii=False))
+
+    def payload(self):
+        return {"config": dict(self.config),
+                "status": {"driver": self.driver.name,
+                           "dryRun": bool(getattr(self.driver, "dry_run", False)),
+                           "available": self.driver.available,
+                           "voices": self.driver.voices()},
+                "history": self.history[:TTS_HISTORY_CAP]}
+
+    def announce(self, rec):
+        """报警事件入口（由监控循环调用）。返回是否入队；失败只记日志，绝不影响监控。"""
+        try:
+            cfg = self.config
+            if not cfg.get("enabled"):
+                return False
+            restored = bool(rec.get("restoredAt"))
+            if restored and not cfg.get("speakRecovery"):
+                return False
+            scope = cfg.get("scope", "all")
+            kind = rec.get("kind", "bool")
+            if scope == "active" and restored:
+                return False
+            if scope == "key" and kind == "bool":
+                return False
+            now = int(time.time() * 1000)
+            # 恢复播报与触发播报用不同去重键，避免刚触发就恢复时被误判为重复
+            key = (rec.get("deviceId"), rec.get("name"), kind, "r" if restored else "t")
+            dedupe = int(cfg.get("dedupeSec", 30))
+            if dedupe > 0 and now - self._last_spoke.get(key, 0) < dedupe * 1000:
+                return False
+            self._last_spoke[key] = now
+            text = tts_speech_text(rec)
+            self._q.put((text, int(cfg.get("volume", 80)), int(cfg.get("rate", 0)),
+                         rec.get("id", ""), now))
+            return True
+        except Exception as e:
+            LOG.warning("[语音] 入队失败（已忽略）: %s", e)
+            return False
+
+    def test_speak(self, text):
+        """手动测试播报：绕过 enabled/去重，直接入队（前端"测试播报"按钮）。"""
+        text = str(text or "语音播报测试，设备监控正常")[:120]
+        cfg = self.config
+        self._q.put((text, int(cfg.get("volume", 80)), int(cfg.get("rate", 0)),
+                     "test", int(time.time() * 1000)))
+        return text
+
+    def _work(self):
+        while True:
+            text, volume, rate, rid, ts = self._q.get()
+            ok, msg = self.driver.speak(text, volume, rate)
+            self.history.insert(0, {"id": rid, "text": text, "at": ts,
+                                    "ok": ok, "message": msg})
+            if len(self.history) > TTS_HISTORY_CAP:
+                del self.history[TTS_HISTORY_CAP:]
+            try:
+                _atomic_write(self.history_file, self.history)
+            except Exception as e:
+                LOG.warning("[语音] 播报历史落盘失败（已忽略）: %s", e)
+            LOG.info("[语音] %s: %s（%s）", "成功" if ok else "失败", text, msg)
+            self._notify()
+
+
 # ---------------------------------------------------------------- 监控管理器
 class Monitor:
     """7×24 设备监控：轮询 + 报警边沿判定 + 向所有在线客户端广播。"""
 
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, tts=None):
         self.store = store
+        self.tts = tts               # 语音播报器（可选；测试纯逻辑时可不传）
         self.clients = set()        # 已连接的 WebSocket
         self.tasks = {}             # device_id -> asyncio.Task
         self.prev_alarm = {}        # (device_id, varName, kind) -> 0/1
@@ -585,6 +847,9 @@ class Monitor:
                                       "ts": ts, "values": values})
                 for rec in self.eval_alarms(cfg, values, ts):
                     await self.broadcast({"type": "alarm", "record": rec})
+                    # 语音播报：判定/去重在专用线程内完成，绝不阻塞 PLC 轮询与 WS 广播
+                    if self.tts:
+                        self.tts.announce(rec)
                 self.last_err.pop(dev_id, None)
                 if dev_id in self._had_err:
                     self._had_err.discard(dev_id)
@@ -842,6 +1107,52 @@ async def alarms_mute_handler(request):
     return web.json_response({"ok": True, "count": len(applied), "patches": applied})
 
 
+# ---------------------------------------------------------------- 语音播报接口
+def _tts(request):
+    return request.app["tts"]
+
+
+async def tts_get_handler(request):
+    """语音播报配置 + 引擎状态 + 最近播报记录（HTTP 兜底/首屏拉取）。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    return web.json_response({"ok": True, **_tts(request).payload()})
+
+
+async def tts_post_handler(request):
+    """更新播报配置（部分字段）：范围/音量/语速/去重/恢复播报/总开关。
+    配置是桥接电脑的全局设置，改动后 WS 广播到所有端。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    if not isinstance(body, dict):
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    tts = _tts(request)
+    cfg, err = normalize_tts_config(tts.config, body)
+    if err:
+        return web.json_response({"ok": False, "error": err}, status=400)
+    tts.set_config(cfg)
+    await request.app["monitor"].broadcast({"type": "tts", **tts.payload()})
+    LOG.info("[语音] 配置已更新（来源 %s）", request.remote or "?")
+    return web.json_response({"ok": True, **tts.payload()})
+
+
+async def tts_test_handler(request):
+    """测试播报：不写配置、不受总开关影响，直接念一句（或指定文本）。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        body = {}
+    text = _tts(request).test_speak(body.get("text", "") if isinstance(body, dict) else "")
+    LOG.info("[语音] 测试播报已入队（来源 %s）", request.remote or "?")
+    return web.json_response({"ok": True, "text": text})
+
+
 # ---------------------------------------------------------------- WebSocket
 async def auth_check_handler(request):
     """口令自检端点：前端用 200/401 区分「口令错误」与「桥接断开/网络不通」。"""
@@ -874,6 +1185,9 @@ async def ws_handler(request):
                             "deleted": list(monitor.store.deleted)})
         # 推送对策库快照（智能体面板首屏直接渲染）
         await ws.send_json({"type": "kb", "items": monitor.store.kb})
+        # 推送语音播报配置/状态/最近记录（桥接电脑的全局设置，跨端同步）
+        if monitor.tts:
+            await ws.send_json({"type": "tts", **monitor.tts.payload()})
     except Exception:
         pass
     try:
@@ -946,6 +1260,8 @@ def main():
                     help="对策库编辑口令（也可用 bridge/kb-password.txt 文件；未设置 = 全端只读）")
     ap.add_argument("--data-dir", default=None,
                     help="数据目录（默认 bridge/data；模拟模式 bridge/data-demo）")
+    ap.add_argument("--tts-driver", choices=("auto", "sapi", "noop"), default="auto",
+                    help="语音驱动：auto=Windows 用系统 SAPI 否则静默；noop=只记录不发声（测试/无扬声器）；sapi=强制系统语音")
     args = ap.parse_args()
     DEMO = args.demo
 
@@ -958,7 +1274,11 @@ def main():
                 else FRONTEND_DIR / "bridge" / ("data-demo" if DEMO else "data"))
     setup_logging(data_dir)
     store = Store(data_dir)
-    monitor = Monitor(store)
+    driver = (NoopTTSDriver() if args.tts_driver == "noop" or
+              (args.tts_driver == "auto" and sys.platform != "win32")
+              else WindowsSapiDriver())
+    tts = TTSAnnouncer(data_dir, driver)
+    monitor = Monitor(store, tts)
     password = resolve_password(args.password, Path(__file__).resolve().parent)
     kb_password = resolve_kb_password(args.kb_password, Path(__file__).resolve().parent)
 
@@ -968,9 +1288,11 @@ def main():
     app["kb_password"] = kb_password
     app["kb_tokens"] = {}        # 编辑令牌 -> 过期时间戳
     app["kb_unlock_log"] = {}    # 来源 IP -> 最近失败尝试时间戳（限流）
+    app["tts"] = tts
 
     async def on_start(app_):
         asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
+        tts.bind_loop(asyncio.get_running_loop(), monitor)
         await monitor.start_all()
 
     app.on_startup.append(on_start)
@@ -982,6 +1304,9 @@ def main():
     app.router.add_get("/api/alarms/state", alarms_state_handler)
     app.router.add_post("/api/alarms/ack", alarms_ack_handler)
     app.router.add_post("/api/alarms/mute", alarms_mute_handler)
+    app.router.add_get("/api/tts", tts_get_handler)
+    app.router.add_post("/api/tts", tts_post_handler)
+    app.router.add_post("/api/tts/test", tts_test_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
@@ -994,6 +1319,9 @@ def main():
     LOG.info("  对策库: %d 条初始模板；编辑权限 %s", len(store.kb),
              "已启用（需编辑口令解锁）" if kb_password else "只读（未配置 kb-password.txt）")
     LOG.info("  报警确认/静音: 已启用（桥接本地状态，不写 PLC；跨端实时同步）")
+    LOG.info("  语音播报: 引擎 %s / %s；总开关 %s（在手机端「智能体」开启）",
+             tts.driver.name, "静默记录" if tts.driver.dry_run else "系统语音",
+             "开" if tts.config.get("enabled") else "关")
     LOG.info("  日志文件: %s（崩溃后可从此追溯现场）", data_dir / "bridge.log")
     LOG.info("  按 Ctrl+C 停止")
     LOG.info("=" * 52)

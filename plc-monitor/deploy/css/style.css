@@ -452,3 +452,44 @@ body {
 .a-flag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: 1px; }
 .a-flag.ack { background: #E6F1FB; color: #00629b; }
 .a-flag.mute { background: var(--amber-bg); color: #8a5a00; }
+
+/* ================= 智能体 · 语音播报（切片四） ================= */
+.tts-card { padding: 14px 16px; margin-bottom: 10px; border-left: 3px solid var(--border); transition: border-color var(--tr); }
+.tts-card.is-on { border-left-color: var(--accent); }
+.tts-head { display: flex; align-items: center; gap: 12px; }
+.tts-head-text { flex: 1; min-width: 0; }
+.tts-title { font-size: 15px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tts-tag { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-bg); border-radius: 5px; padding: 2px 7px; }
+.tts-status { font-size: 12px; color: var(--green); margin-top: 3px; }
+.tts-status.muted { color: var(--text3); }
+.tts-note { font-size: 12.5px; color: var(--text2); line-height: 1.7; margin-top: 8px; }
+/* iOS 风格开关（与 WorkBuddy 蓝一致） */
+.switch { flex: none; position: relative; display: inline-block; width: 46px; height: 27px; }
+.switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 2; }
+.switch input:disabled + .slider { opacity: .45; cursor: not-allowed; }
+.switch .slider { position: absolute; inset: 0; background: #cdd8e3; border-radius: 27px; transition: background var(--tr); cursor: pointer; }
+.switch .slider::before { content: ''; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,39,79,.2); transition: transform var(--tr); }
+.switch input:checked + .slider { background: var(--accent); }
+.switch input:checked + .slider::before { transform: translateX(19px); }
+.tts-detail { margin-top: 12px; padding-top: 12px; border-top: 0.5px solid var(--sep); }
+.tts-row { display: flex; align-items: center; gap: 10px; min-height: 38px; flex-wrap: wrap; }
+.tts-label { flex: none; width: 76px; font-size: 13px; color: var(--text2); }
+.tts-segmented { flex: 1; min-width: 220px; }
+.tts-segmented button { flex: 1; }
+.tts-range { flex: 1; min-width: 140px; accent-color: var(--accent); }
+.tts-val { flex: none; width: 34px; text-align: right; font-size: 13px; font-weight: 700; color: var(--text); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tts-num { flex: none; width: 74px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: 13px; font-family: var(--mono); }
+.tts-unit { font-size: 12px; color: var(--text3); }
+.tts-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); padding: 6px 0; cursor: pointer; }
+.tts-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.tts-test-row { margin-top: 4px; }
+.tts-test-row .mini-btn { padding: 7px 14px; }
+.tts-hint { font-size: 12px; color: var(--text3); }
+.tts-history-head { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--text3); margin: 10px 0 5px; }
+.tts-history { background: var(--inset); border-radius: 9px; padding: 4px 10px; }
+.tts-hist-row { display: flex; gap: 9px; font-size: 12.5px; color: var(--text2); padding: 6px 0; border-bottom: 0.5px solid var(--sep); line-height: 1.5; }
+.tts-hist-row:last-child { border-bottom: none; }
+.tts-hist-row.failed .tts-hist-text { color: #a86e12; }
+.tts-hist-time { flex: none; color: var(--text3); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.tts-hist-text { word-break: break-word; }
+.tts-hist-empty { font-size: 12.5px; color: var(--text3); padding: 8px 0; }

@@ -117,5 +117,18 @@ test('审计: 确认/静音接口前后端契约一致且不被 SW 缓存', () =
     assert.ok(appjs.includes(`'${p}'`), `前端未调用接口: ${p}`);
   }
   assert.ok(swjs.includes("url.pathname.startsWith('/api/')"), 'SW 不得缓存 /api/* 实时状态');
-  assert.ok(swjs.includes('plc-monitor-v27'), 'SW 版本应随切片三升级到 v27');
+});
+
+/* ---------- 9) 语音播报接口与 WS 契约 ---------- */
+test('审计: 语音播报接口/消息前后端契约一致且 SW 已升版', () => {
+  const bridge = read('bridge/bridge.py');
+  for (const p of ['/api/tts', '/api/tts/test']) {
+    assert.ok(bridge.includes(`"${p}"`), `桥接未注册路由: ${p}`);
+  }
+  for (const p of ['/api/tts', '/api/tts/test']) {
+    assert.ok(appjs.includes(`'${p}'`), `前端未调用接口: ${p}`);
+  }
+  assert.ok(appjs.includes("msg.type === 'tts'"), '前端未处理桥接下发的 tts 消息');
+  assert.ok(html.includes('id="tts-card"') && html.includes('id="tts-enabled"'), '智能体页缺少语音播报设置卡片');
+  assert.ok(swjs.includes('plc-monitor-v28'), 'SW 版本应随切片四升级到 v28');
 });

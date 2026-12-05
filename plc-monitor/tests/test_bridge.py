@@ -285,7 +285,7 @@ def test_always_on_alarm():
                     async with s.ws_connect(f"http://127.0.0.1:{port}/ws") as ws:
                         await ws.send_json({"type": "config", "interval": 1, "device": cfg})
                         got_ack = False
-                        for _ in range(5):   # 连接即推快照含 alarms/devices/kb，ack 窗口放宽到 5 条
+                        for _ in range(8):   # 连接即推快照含 alarms/alarm-state/devices/kb/tts，ack 窗口放宽到 8 条
                             msg = await asyncio.wait_for(ws.receive(), timeout=10)
                             d = json.loads(msg.data)
                             if d.get("type") == "ack":
@@ -752,6 +752,7 @@ def main():
     test_kb()
     test_eval_extended()
     test_ack_mute()
+    test_tts()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -886,6 +887,105 @@ def test_ack_mute():
             check("取消单条静音成功", unmute)
             check("解除全局静音成功", unglobal)
             check("撤销/取消后状态已清空", cleared)
+        finally:
+            _stop_ack_bridge(proc2)
+
+
+
+# ================================================================ 13) 语音播报（切片四）
+def test_tts():
+    print("\n[13] 语音播报：配置校验/文案/去重判定 + HTTP 接口(noop 静默) + WS 广播 + 持久化（端口 8101）")
+    import bridge
+
+    # —— 纯逻辑 ——
+    cfg, err = bridge.normalize_tts_config(dict(bridge.DEFAULT_TTS_CONFIG),
+                                            {"enabled": True, "scope": "key", "volume": 90, "rate": -3})
+    check("TTS 配置部分更新合法", err is None and cfg["enabled"] and cfg["scope"] == "key"
+          and cfg["volume"] == 90 and cfg["rate"] == -3 and cfg["dedupeSec"] == 30)
+    check("TTS 配置非法范围被拒", bridge.normalize_tts_config(dict(bridge.DEFAULT_TTS_CONFIG),
+                                                          {"volume": 101})[1] is not None
+          and bridge.normalize_tts_config(dict(bridge.DEFAULT_TTS_CONFIG),
+                                           {"scope": "bad"})[1] is not None
+          and bridge.normalize_tts_config(dict(bridge.DEFAULT_TTS_CONFIG),
+                                           {"rate": "x"})[1] is not None)
+    txt = bridge.tts_speech_text({"deviceName": "1号机", "name": "炉温", "kind": "high",
+                                  "value": 85.6, "limit": 80})
+    check("TTS 文案含设备/变量/类别/当前值/限值", all(x in txt for x in ("1号机", "炉温", "超过上限", "85.6", "80")))
+    check("TTS 恢复文案", "已恢复" in bridge.tts_speech_text({"deviceName": "A", "name": "b", "restoredAt": 1}))
+
+    # ——  announcer 判定（noop 驱动，不发声）——
+    with tempfile.TemporaryDirectory() as td:
+        ann = bridge.TTSAnnouncer(td, bridge.NoopTTSDriver())
+        base = {"id": "a1", "deviceId": "d1", "deviceName": "设备A", "name": "温度", "kind": "high"}
+        check("TTS 默认关闭时不入队", ann.announce(base) is False)
+        ann.set_config(dict(bridge.DEFAULT_TTS_CONFIG, enabled=True, scope="key", dedupeSec=30))
+        check("TTS 关键指标(scope=key)触发入队", ann.announce(base) is True)
+        check("TTS 同一报警去重窗口内不重复", ann.announce(dict(base, id="a2")) is False)
+        check("TTS 非关键报警位(scope=key)被过滤", ann.announce(dict(base, id="a3", kind="bool")) is False)
+        check("TTS 恢复默认不播报", ann.announce(dict(base, id="a4", restoredAt=1)) is False)
+        ann.set_config(dict(bridge.DEFAULT_TTS_CONFIG, enabled=True, scope="all", speakRecovery=True, dedupeSec=0))
+        check("TTS 恢复播报开启后入队", ann.announce(dict(base, id="a5", restoredAt=1)) is True)
+        check("TTS 去重关闭后重复入队", ann.announce(dict(base, id="a6")) is True)
+        time.sleep(0.3)
+        h = ann.payload()["history"]
+        check("TTS 静默驱动已记录播报历史", len(h) >= 3 and all(x["ok"] for x in h)
+              and "静默模式" in h[0]["message"])
+
+    # —— HTTP 接口 + 鉴权 + WS 广播 + 重启持久化 ——
+    port = 8101
+    base = f"http://127.0.0.1:{port}"
+    with tempfile.TemporaryDirectory() as td:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td, "--tts-driver", "noop", "--password", "secret"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run1():
+                out = {}
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(f"{base}/api/tts") as r:
+                        out["no_token"] = r.status == 401
+                    async with s.ws_connect(f"ws://127.0.0.1:{port}/ws?token=secret") as ws:
+                        init = await _wait_msg(ws, lambda d: d.get("type") == "tts", timeout=8)
+                        out["init"] = (init is not None and init["config"]["enabled"] is False
+                                       and init["status"]["dryRun"] is True)
+                        async with s.post(f"{base}/api/tts?token=secret",
+                                          json={"enabled": True, "scope": "key", "volume": 65}) as r:
+                            d = await r.json()
+                            out["post"] = (r.status == 200 and d.get("ok") and
+                                           d["config"]["enabled"] and d["config"]["scope"] == "key"
+                                           and d["config"]["volume"] == 65)
+                        upd = await _wait_msg(ws, lambda d: d.get("type") == "tts"
+                                              and d.get("config", {}).get("volume") == 65, timeout=8)
+                        out["broadcast"] = upd is not None
+                        async with s.post(f"{base}/api/tts?token=secret", json={"volume": 999}) as r:
+                            out["invalid"] = r.status == 400
+                        async with s.post(f"{base}/api/tts/test?token=secret", json={"text": "测试播报内容"}) as r:
+                            d = await r.json()
+                            out["test"] = r.status == 200 and d.get("text") == "测试播报内容"
+                        t = await _wait_msg(ws, lambda d: d.get("type") == "tts"
+                                            and any(h.get("text") == "测试播报内容" for h in d.get("history", [])), timeout=8)
+                        out["history"] = t is not None
+                return out
+            r = asyncio.run(run1())
+            for name in ("no_token", "init", "post", "broadcast", "invalid", "test", "history"):
+                check(f"TTS HTTP: {name}", r[name])
+        finally:
+            _stop_ack_bridge(proc)
+        # 重启后配置持久化
+        proc2 = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", td, "--tts-driver", "noop", "--password", "secret"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            async def run2():
+                await asyncio.sleep(1.5)
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(f"{base}/api/tts?token=secret") as r:
+                        d = await r.json()
+                        return (d["config"]["enabled"] and d["config"]["scope"] == "key"
+                                and d["config"]["volume"] == 65 and len(d["history"]) > 0)
+            check("TTS 配置与播报历史重启后仍在", asyncio.run(run2()))
         finally:
             _stop_ack_bridge(proc2)
 
