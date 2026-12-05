@@ -91,14 +91,9 @@ body {
  * 窄屏（<760px）rail 保持 80px：仅显示 Logo，不放文字；
  * 宽屏断点内显示加粗标题并把 rail 加宽，见下方 @media 块。 */
 .rail-brand {
-  position: relative;
   display: flex; flex-direction: column; align-items: center;
   gap: 7px; flex: none; padding: 0 0 4px;
 }
-/* paper-shaders 背景层：极低速主题色渐变，失败/减少动效时保持 hidden 纯色兜底 */
-.rail-brand-bg { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 12px 12px; pointer-events: none; }
-.rail-brand-bg canvas { width: 100%; height: 100%; display: block; opacity: .5; }
-.rail-brand .rail-logo, .rail-brand .rail-title { position: relative; z-index: 1; }
 .rail-logo { width: 36px; height: 36px; border-radius: 9px; display: block; }
 .rail-title {
   display: none;   /* 窄屏隐藏，避免挤压 80px 窄轨 */
@@ -350,11 +345,7 @@ body {
 /* ---------- 弹层 ---------- */
 .sheet-mask, .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
 .modal-mask { align-items: center; padding: 20px; }
-.sheet { background: #fff; border-radius: 20px 20px 0 0; width: 100%; max-width: 640px; padding: 6px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); animation: up .25s ease; }
-/* vaul 式下拉把手：视觉条 + ≥40px 触控热区，按住可拖拽关闭（js 实现） */
-.sheet-grab { padding: 9px 0 4px; cursor: grab; touch-action: none; }
-.sheet-grab i { display: block; width: 44px; height: 5px; margin: 0 auto; border-radius: 999px; background: var(--sep); }
-.sheet-grab:active { cursor: grabbing; }
+.sheet { background: #fff; border-radius: 20px 20px 0 0; width: 100%; max-width: 640px; padding: 14px 20px calc(env(safe-area-inset-bottom, 0px) + 20px); animation: up .25s ease; }
 @keyframes up { from { transform: translateY(40%); opacity: .5; } to { transform: none; opacity: 1; } }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 .sheet-title { font-size: 16px; font-weight: 600; }

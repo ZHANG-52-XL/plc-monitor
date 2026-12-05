@@ -770,40 +770,6 @@ def t16_remote_guide(browser):
     ctx.close()
 
 
-def t17_motion_fx(browser):
-    print("\n[T17] 动效落版（motion/number-flow/paper-shaders/lenis/vaul 抽屉）")
-    ctx = browser.new_context()
-    page = ctx.new_page()
-    page.goto(URL)
-    page.wait_for_selector('#status-text')
-    page.wait_for_timeout(2500)   # 等 vendor ESM module 注册完成
-    check("motion vendor 加载（window.Motion 可用）",
-          page.evaluate("() => typeof window.Motion === 'object'"))
-    check("number-flow 自定义元素已注册",
-          page.evaluate("() => !!customElements.get('number-flow')"))
-    check("lenis 平滑滚动已启用（桌面精确指针）",
-          page.evaluate("() => !!window.__lenis"), "")
-    check("品牌区 paper-shaders 背景已渲染（canvas 可见）",
-          page.evaluate("() => { const c = document.querySelector('.rail-brand-bg canvas'); return c && c.width > 0; }"))
-    check("设备切换弹层带 vaul 式下拉把手",
-          page.locator('#sheet-grab').count() == 1)
-    # 把手拖拽关闭手势（vaul）：打开 → 下拉 120px → 松手 → 弹层关闭
-    # （用合成 PointerEvent 驱动，避开入场动画位移与视口边界干扰）
-    page.click('#quick-device-btn')
-    page.wait_for_selector('#device-sheet:not([hidden])')
-    page.wait_for_timeout(400)   # 等 CSS up 入场动画结束
-    page.evaluate("""() => {
-      const grab = document.getElementById('sheet-grab');
-      const opt = { bubbles: true, pointerId: 1, isPrimary: true };
-      grab.dispatchEvent(new PointerEvent('pointerdown', { ...opt, clientY: 300 }));
-      for (const y of [320, 350, 380, 420]) grab.dispatchEvent(new PointerEvent('pointermove', { ...opt, clientY: y }));
-      grab.dispatchEvent(new PointerEvent('pointerup', { ...opt, clientY: 420 }));
-    }""")
-    page.wait_for_timeout(300)
-    check("把手下拉 120px 松手 → 弹层关闭", page.evaluate("() => document.getElementById('device-sheet').hidden"))
-    ctx.close()
-
-
 def main():
     bridge = Bridge(PORT)
     bridge.start()
@@ -826,7 +792,6 @@ def main():
             t14_ipad_and_phone_viewports(browser)
             t15_cross_client_sync(browser)
             t16_remote_guide(browser)
-            t17_motion_fx(browser)
             browser.close()
     finally:
         bridge.stop()

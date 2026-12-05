@@ -12,24 +12,14 @@
 <link rel="icon" href="/icons/icon-192.png?v=9">
 <link rel="apple-touch-icon" href="/icons/icon-192.png?v=9">
 <link rel="stylesheet" href="/css/style.css">
-<script type="importmap">
-{"imports":{
-  "esm-env":"/js/vendor/esm-env.mjs",
-  "esm-env/browser":"/js/vendor/esm-env-browser.mjs",
-  "esm-env/development":"/js/vendor/esm-env-dev.mjs",
-  "esm-env/node":"/js/vendor/esm-env-node.mjs"
-}}
-</script>
 </head>
 <body>
 <div id="shell">
 
   <!-- ========== 左侧导航窄轨（参考工作台 Parts 风格） ========== -->
   <nav class="siderail">
-    <!-- 品牌区：Logo + 中心名称（位于「总览」正上方；宽屏显示文字，窄屏仅显 Logo）
-         rail-brand-bg：paper-shaders 极低速渐变背景（加载失败/减少动效时自动隐藏，纯色兜底） -->
+    <!-- 品牌区：Logo + 中心名称（位于「总览」正上方；宽屏显示文字，窄屏仅显 Logo） -->
     <div class="rail-brand">
-      <div class="rail-brand-bg" hidden></div>
       <img class="rail-logo" src="/icons/logo.png?v=1" alt="中心标识">
       <div class="rail-title">厂区设备全流程<br>数据反馈中心</div>
     </div>
@@ -296,10 +286,9 @@ python bridge.py</pre>
 
   <!-- ========== 底部标签栏已移除：导航改用左侧窄轨 ========== -->
 
-  <!-- ========== 设备切换底部弹层（vaul 式：把手可下拉关闭） ========== -->
+  <!-- ========== 设备切换底部弹层 ========== -->
   <div id="device-sheet" class="sheet-mask" hidden>
     <div class="sheet">
-      <div class="sheet-grab" id="sheet-grab" title="下拉关闭"><i></i></div>
       <div class="sheet-head">
         <span class="sheet-title">切换设备</span>
         <button id="sheet-close" class="text-btn" type="button">取消</button>
@@ -346,10 +335,7 @@ python bridge.py</pre>
 </div>
 </div>
 
-<script src="/js/vendor/motion.js"></script>
-<script src="/js/vendor/lenis.min.js"></script>
 <script src="/js/lib.js"></script>
 <script src="/js/app.js"></script>
-<script type="module" src="/js/motion-init.js"></script>
 </body>
 </html>

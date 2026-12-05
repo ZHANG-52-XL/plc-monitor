@@ -77,36 +77,12 @@ const fmtNum = Lib.fmtNum;
 const addrText = Lib.addrText;
 const durText = Lib.durText;
 const curDevice = () => state.devices.find(d => d.id === state.currentDeviceId) || null;
-
-/* ---------- 动效层（motion / lenis / number-flow / paper-shaders，vendor 本地化） ----------
- * 原则：全部增强型——任一库缺失或 prefers-reduced-motion 时退化为原行为，监控功能零依赖动效。 */
-const FX = {
-  motion: (typeof Motion !== 'undefined') ? Motion : null,
-  reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-  finePointer: matchMedia('(pointer: fine)').matches,
-  nf: null,          // number-flow 是否已注册（vendor-ready 后为 true）
-  onVendor(fn) {     // vendor（module）就绪后执行；已就绪则立即执行
-    if (window.__nfReady) fn();
-    else addEventListener('vendor-ready', () => fn(), { once: true });
-  },
-};
-function spring(el, keyframes, opts = {}) {
-  if (!FX.motion || FX.reduced) return null;
-  return FX.motion.animate(el, keyframes, { type: 'spring', stiffness: 320, damping: 28, ...opts });
-}
-
 function toast(msg, ms = 2200) {
   const t = $('toast');
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(t._tm);
-  if (t._anim) { try { t._anim.cancel(); } catch (e) {} t._anim = null; t.style.opacity = ''; t.style.transform = ''; }
-  t._anim = spring(t, { opacity: [0, 1], transform: ['translate(-50%, 10px)', 'translate(-50%, 0px)'] }, { stiffness: 420, damping: 30 });
-  t._tm = setTimeout(() => {
-    const fin = spring(t, { opacity: [1, 0], transform: ['translate(-50%, 0px)', 'translate(-50%, 8px)'] }, { stiffness: 380, damping: 34 });
-    const hide = () => { t.hidden = true; t.style.opacity = ''; t.style.transform = ''; };
-    if (fin && fin.finished) fin.finished.then(hide).catch(hide); else hide();
-  }, ms);
+  t._tm = setTimeout(() => { t.hidden = true; }, ms);
 }
 
 /* ================= 初始化 ================= */
@@ -131,7 +107,6 @@ async function boot() {
   bindEvents();
   switchTab('overview');
   renderAll();
-  initFX();
   connectWS();
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -396,34 +371,21 @@ function renderOverview() {
   const grid = $('key-cards');
   const snap = dev ? state.snapshot[dev.id] : null;
   if (!dev) { grid.innerHTML = '<div class="empty-hint">请先添加设备</div>'; }
-  else if (!dev.variables.some(v => v.isKey)) {
-    grid.innerHTML = '<div class="empty-hint">在「实时数据」页点击变量右侧 ★，可将其设为关键指标显示在这里。</div>';
-  } else {
-    // 增量更新：按变量名复用卡片，避免每轮渲染全量重建打断 number-flow 数字动画
+  else {
     const keys = dev.variables.filter(v => v.isKey);
-    [...grid.children].forEach(c => { if (!c.classList.contains('key-card')) c.remove(); });   // 清掉旧空态提示
-    const prev = {};
-    [...grid.children].forEach(c => { if (c.dataset.k) prev[c.dataset.k] = c; });
-    const used = new Set();
-    keys.forEach((v, i) => {
-      used.add(v.name);
-      let card = prev[v.name];
-      if (!card) {
-        card = document.createElement('div');
-        card.className = 'key-card';
-        card.dataset.k = v.name;
-        card.innerHTML = `<div class="k-name"><span>${esc(v.name)}</span>${v.isKey ? '<span class="k-star">★</span>' : ''}</div>
-          <div class="k-value"><number-flow locales="zh-CN"></number-flow>${v.unit ? `<span class="k-unit">${esc(v.unit)}</span>` : ''}</div>`;
-        grid.append(card);
-        spring(card, { opacity: [0, 1], transform: ['translateY(10px) scale(.97)', 'translateY(0px) scale(1)'] }, { delay: i * 0.06 });
-      }
-      const raw = snap ? snap.values[v.name] : undefined;
-      const nf = card.querySelector('number-flow');
-      card.classList.toggle('alarm-on', !!(v.isAlarm && raw));
-      if (typeof raw === 'number' && FX.nf) nf.setAttribute('value', String(raw));   // value 属性只读，经 attribute 触发弹簧动画
-      else nf.textContent = (raw === undefined || raw === null) ? '--' : fmtNum(raw);  // 未注册/无数据：文本兜底
-    });
-    [...grid.children].forEach(c => { if (c.dataset.k && !used.has(c.dataset.k)) c.remove(); });
+    if (!keys.length) {
+      grid.innerHTML = '<div class="empty-hint">在「实时数据」页点击变量右侧 ★，可将其设为关键指标显示在这里。</div>';
+    } else {
+      grid.innerHTML = keys.map(v => {
+        const val = snap && snap.values[v.name];
+        const alarmOn = v.isAlarm && !!val;
+        const shown = (val === undefined || val === null) ? '--' : fmtNum(val);
+        return `<div class="key-card${alarmOn ? ' alarm-on' : ''}">
+          <div class="k-name"><span>${esc(v.name)}</span>${v.isKey ? '<span class="k-star">★</span>' : ''}</div>
+          <div class="k-value">${esc(shown)}${v.unit ? `<span class="k-unit">${esc(v.unit)}</span>` : ''}</div>
+        </div>`;
+      }).join('');
+    }
   }
 
   const activeCnt = state.alarms.filter(a => !a.restoredAt && (!dev || a.deviceId === dev.id)).length;
@@ -790,77 +752,8 @@ function setSegmented(segId, val) {
   document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle('active', b.dataset.sec === val || b.dataset.tab === val));
 }
 
-/* ================= 动效启动（vendor 本地化，全部可降级） ================= */
-function initFX() {
-  // 1) lenis 平滑滚动：仅精确指针（桌面鼠标/触控板）；触屏保留系统原生弹性
-  if (window.Lenis && FX.finePointer && !FX.reduced) {
-    try {
-      const lenis = new window.Lenis({ lerp: 0.12 });
-      window.__lenis = lenis;
-      const raf = t => { lenis.raf(t); requestAnimationFrame(raf); };
-      requestAnimationFrame(raf);
-    } catch (e) { /* 滚动增强失败不影响主功能 */ }
-  }
-  // 2) number-flow / paper-shaders 在 ESM module 侧注册，就绪后接管数字与品牌区背景
-  FX.onVendor(() => {
-    FX.nf = true;
-    renderOverview();          // 用 <number-flow> 接管关键指标当前值
-    initBrandShader();
-  });
-}
-
-/* 品牌区背景：paper-shaders MeshGradient，主题四色、极低饱和、低速漂移。
- * WebGL 不可用 / 减少动效偏好时保持 hidden（纯色兜底）。 */
-function initBrandShader() {
-  const host = document.querySelector('.rail-brand-bg');
-  if (!host || !window.__paper || FX.reduced) return;
-  try {
-    const { ShaderMount, meshGradientFragmentShader } = window.__paper;
-    window.__brandMount = new ShaderMount(host, meshGradientFragmentShader, {
-      u_colors: ['#0074c5', '#f9fcfe', '#e3f0fa', '#00274f'],
-      u_colorsCount: 4,
-      u_distortion: 0.3, u_swirl: 0.2, u_grainMixer: 0, u_grainOverlay: 0.1,
-    }, undefined, 0.12);
-    host.hidden = false;
-  } catch (e) { host.hidden = true; }
-}
-
-/* 设备切换弹层：vaul 式把手下拉关闭（>90px 松手关闭，否则弹簧回弹） */
-function initSheetDrag() {
-  const mask = $('device-sheet'), sheet = mask.querySelector('.sheet'), grab = $('sheet-grab');
-  if (!grab) return;
-  let startY = 0, curY = 0, dragging = false;
-  grab.addEventListener('pointerdown', e => {
-    if (mask.hidden) return;
-    dragging = true; startY = e.clientY; curY = 0;
-    try { grab.setPointerCapture(e.pointerId); } catch (err) { /* 合成指针无 capture 能力，忽略 */ }
-  });
-  grab.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    curY = Math.max(0, e.clientY - startY);
-    sheet.style.animation = 'none';
-    sheet.style.transform = `translateY(${curY}px)`;
-  });
-  const end = () => {
-    if (!dragging) return;
-    dragging = false;
-    sheet.style.animation = '';
-    if (curY > 90) {
-      mask.hidden = true;
-      sheet.style.transform = '';
-    } else {
-      const a = spring(sheet, { transform: [`translateY(${curY}px)`, 'translateY(0px)'] }, { stiffness: 380, damping: 32 });
-      if (a && a.finished) a.finished.catch(() => {}).then(() => { sheet.style.transform = ''; });
-      else sheet.style.transform = '';
-    }
-  };
-  grab.addEventListener('pointerup', end);
-  grab.addEventListener('pointercancel', end);
-}
-
 /* ---------- 事件绑定 ---------- */
 function bindEvents() {
-  initSheetDrag();
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
   $('quick-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
