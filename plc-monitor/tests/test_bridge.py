@@ -20,6 +20,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 from pathlib import Path
@@ -753,6 +754,7 @@ def main():
     test_eval_extended()
     test_ack_mute()
     test_tts()
+    test_llm()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -988,6 +990,185 @@ def test_tts():
             check("TTS 配置与播报历史重启后仍在", asyncio.run(run2()))
         finally:
             _stop_ack_bridge(proc2)
+
+
+
+# ================================================================ 14) AI 兜底（切片六）
+def _mock_llm_server(port, mode="ok"):
+    """本地 mock LLM 服务：返回 SSE 流 / 错误，替代真实免密钥端点（不联网、不消耗额度）。"""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    state = {"calls": 0, "last_body": b"", "last_headers": {}}
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            state["calls"] += 1
+            n = int(self.headers.get("Content-Length", 0))
+            state["last_body"] = self.rfile.read(n)
+            state["last_headers"] = dict(self.headers)
+            if mode == "error":
+                self.send_response(500)
+                self.end_headers()
+                self.wfile.write(b'{"error":"mock failure"}')
+                return
+            chunks = ["data: " + json.dumps({"choices": [{"delta": {"content": "先确认现场安全。"}}]}) + "\n\n",
+                      "data: " + json.dumps({"choices": [{"delta": {"content": "再看控制柜指示灯。"}}]}) + "\n\n",
+                      "data: [DONE]\n\n"]
+            raw = "".join(chunks).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    return srv, port, state
+
+
+def test_llm():
+    print("\n[14] AI 兜底：SSE 解析/上下文/配置 + HTTP 鉴权/启用/成功/降级/限流（端口 8102+8103）")
+    import bridge
+
+    # —— 纯函数 ——
+    sse = ('data: ' + json.dumps({"choices": [{"delta": {"content": "第一步，"}}]}) + '\n'
+           + 'data: ' + json.dumps({"choices": [{"delta": {"content": "第二步。", "reasoning_content": "思考"}}]}) + '\n'
+           + 'data: [DONE]\n'
+           + 'data: ' + json.dumps({"error": "ignore"}) + '\n')
+    check("LLM SSE 解析拼接 content 且忽略 reasoning/错误帧",
+          bridge.parse_llm_sse(sse) == "第一步，第二步。")
+    check("LLM SSE 空输入返回空串", bridge.parse_llm_sse("") == "")
+    store = types.SimpleNamespace(
+        alarms=[{"name": "炉温", "kind": "high", "deviceName": "1号机", "value": 85.6, "limit": 80},
+                {"name": "急停", "kind": "bool", "deviceName": "1号机", "restoredAt": 1}],
+        devices={"d1": {"name": "1号机"}}, kb=[{"title": "急停按钮触发"}])
+    ctx = bridge.build_llm_context(store)
+    check("LLM 上下文含活跃报警/值/限值/设备/对策",
+          all(x in ctx for x in ("炉温", "85.6", "80", "1号机", "急停按钮触发")))
+    check("LLM 上下文不含已恢复报警", "急停（报警位" not in ctx)
+    cfg = bridge.resolve_llm_config("", Path(__file__).resolve().parent.parent / "bridge")
+    check("LLM 默认关闭且端点可配置", cfg["enabled"] is False and cfg["endpoint"].startswith("https://"))
+
+    # —— HTTP 接口（mock server 替代真实端点）——
+    mock_server, mock_port, mock_state = _mock_llm_server(8102)
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            cfg_file = Path(td) / "llm-config.json"
+            cfg_file.write_text(json.dumps({
+                "enabled": True, "endpoint": f"http://127.0.0.1:{mock_port}",
+                "origin": "https://zxl-workbench-69134.app.workbuddy.host",
+                "publishableKey": "wbpk_test_public",
+            }, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.Popen(
+                [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+                 "--port", "8103", "--data-dir", td, "--llm-config", str(cfg_file),
+                 "--password", "secret"],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            try:
+                time.sleep(1.8)
+                base = "http://127.0.0.1:8103"
+
+                async def run():
+                    out = {}
+                    async with aiohttp.ClientSession() as s:
+                        async with s.get(f"{base}/api/llm") as r:
+                            d = await r.json()
+                            out["status"] = d.get("enabled") and d.get("configured") and "wbpk" not in json.dumps(d)
+                        async with s.post(f"{base}/api/llm/ask", json={"question": "炉温报警怎么办"}) as r:
+                            out["no_token"] = r.status == 401
+                        async with s.post(f"{base}/api/llm/ask?token=secret", json={"question": "炉温报警怎么办"}) as r:
+                            d = await r.json()
+                            out["ask"] = r.status == 200 and d.get("ok") and "先确认现场安全" in d.get("answer", "")
+                            out["notice"] = "仅供参考" in d.get("notice", "")
+                        async with s.post(f"{base}/api/llm/ask?token=secret", json={"question": "  "}) as r:
+                            out["empty"] = r.status == 400
+                        # 限流：连发 8 次后第 9 次应 429（上面的成功提问已计 1 次，总共 8 次内）
+                        codes = []
+                        for _ in range(8):
+                            async with s.post(f"{base}/api/llm/ask?token=secret", json={"question": "再问"}) as r:
+                                codes.append(r.status)
+                        out["rate"] = 429 in codes
+                    return out
+
+                r = asyncio.run(run())
+                check("LLM 状态接口 enabled/configured 且不回传凭据", r["status"])
+                check("LLM 提问无口令被拒(401)", r["no_token"])
+                check("LLM 提问成功并拼接 SSE 回答", r["ask"])
+                check("LLM 回答附带免责声明", r["notice"])
+                check("LLM 空问题被拒(400)", r["empty"])
+                check("LLM 每分钟限流生效(429)", r["rate"])
+                body = json.loads(mock_state["last_body"].decode("utf-8"))
+                check("LLM 请求体 model=auto/stream=true/system 首条",
+                      body.get("model") == "auto" and body.get("stream") is True
+                      and body["messages"][0]["role"] == "system")
+                check("LLM 请求头含自定义 key 与 Origin",
+                      mock_state["last_headers"].get("X-Wb-Webapp-Access-Key") == "wbpk_test_public"
+                      and mock_state["last_headers"].get("Origin", "").startswith("https://"))
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+        # 未启用：403 且不发请求
+        with tempfile.TemporaryDirectory() as td:
+            cfg_file = Path(td) / "llm-config.json"
+            cfg_file.write_text(json.dumps({"enabled": False, "endpoint": f"http://127.0.0.1:{mock_port}",
+                                            "origin": "https://x", "publishableKey": "wbpk_x"}), encoding="utf-8")
+            before = mock_state["calls"]
+            proc = subprocess.Popen(
+                [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+                 "--port", "8103", "--data-dir", td, "--llm-config", str(cfg_file)],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            try:
+                time.sleep(1.8)
+                async def run2():
+                    async with aiohttp.ClientSession() as s:
+                        async with s.post("http://127.0.0.1:8103/api/llm/ask", json={"question": "问一句"}) as r:
+                            d = await r.json()
+                            return r.status == 403 and "未启用" in d.get("error", "")
+                check("LLM 未启用时返回 403 且提示启用", asyncio.run(run2()))
+                check("LLM 未启用时不发起外部请求", mock_state["calls"] == before)
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+
+        # 服务失败：如实降级，不编造答案
+        mock2, mock2_port, _ = _mock_llm_server(8104, mode="error")
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                cfg_file = Path(td) / "llm-config.json"
+                cfg_file.write_text(json.dumps({"enabled": True, "endpoint": "http://127.0.0.1:8104",
+                                                "origin": "https://x", "publishableKey": "wbpk_x"}), encoding="utf-8")
+                proc = subprocess.Popen(
+                    [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+                     "--port", "8103", "--data-dir", td, "--llm-config", str(cfg_file)],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                try:
+                    time.sleep(1.8)
+                    async def run3():
+                        async with aiohttp.ClientSession() as s:
+                            async with s.post("http://127.0.0.1:8103/api/llm/ask", json={"question": "问一句"}) as r:
+                                d = await r.json()
+                                return r.status == 502 and not d.get("ok") and "AI 服务返回错误" in d.get("error", "") and not d.get("answer")
+                    check("LLM 服务失败如实降级(502)且不编造答案", asyncio.run(run3()))
+                finally:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+        finally:
+            mock2.shutdown()
+    finally:
+        mock_server.shutdown()   # 释放 8102 端口，避免影响后续测试
 
 
 if __name__ == "__main__":

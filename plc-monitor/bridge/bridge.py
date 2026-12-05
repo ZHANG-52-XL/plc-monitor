@@ -45,6 +45,8 @@ import sys
 import threading
 import time
 import uuid
+import urllib.error
+import urllib.request
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -84,6 +86,30 @@ DEFAULT_TTS_CONFIG = {
 }
 TTS_SCOPE_VALUES = ("all", "active", "key")
 TTS_HISTORY_CAP = 60         # 最近播报记录保留条数（供前端展示"最近播报"）
+
+# ---------------------------------------------------------------- AI 兜底（切片六）
+# WorkBuddy 免密钥 LLM 通道（2026-12-05 实测成功）：
+#   POST {endpoint}/.cloud/llm/chat/completions
+#   header: x-wb-webapp-access-key: <publishableKey> + Origin: <部署域名>（服务端精确校验）
+#   body: {"model":"auto","stream":true,"messages":[{system},{user}]}  ← 首条必须 system；stream 必须 true
+#   响应：SSE data: {"choices":[{"delta":{"content":"..."}}]} ... data: [DONE]
+# 注意：publishableKey 是公开标识值（非 Bearer token）；额度与工作台 AI 共享 creator quota。
+# 该用法跟随 SDK 实现，属非公开契约——端点/凭据/Origin 全部做成可配置，失效不影响保命功能。
+LLM_PATH = "/.cloud/llm/chat/completions"
+LLM_MODEL = "auto"
+LLM_TIMEOUT_SEC = 60         # 单次问答超时
+LLM_RATE_PER_MIN = 8         # 每个来源 IP 每分钟最多提问次数（防额度失控）
+LLM_MAX_QUESTION = 500       # 提问长度上限
+LLM_MAX_CONTEXT = 2500       # 附带上下文（报警/设备/对策）长度上限
+LLM_DEFAULT_ENDPOINT = "https://zxl-workbench-69134.app.workbuddy.host"
+LLM_DEFAULT_ORIGIN = "https://zxl-workbench-69134.app.workbuddy.host"
+LLM_DEFAULT_KEY = "wbpk_O1vuUG8s0OxuacIK8x1Bqq_NTn4j7qdi6ydShBm4QyaxvmoiWpft8rR"
+LLM_SYSTEM_PROMPT = (
+    "你是厂区设备监控系统的现场处置助手，服务对象是值班人员与电工。"
+    "回答要简短、具体、可执行：先给最可能的原因，再给 2-4 步排查动作，最后说明何时联系维修。"
+    "只根据提供的现场信息作答，不确定就说不确定，绝不编造设备参数或故障结论。"
+    "回答用简体中文，不要使用 Markdown 标题。"
+)
 
 # 初始对策模板：首次启动且 kb.json 不存在时写入。措辞照顾非电气背景的同事。
 DEFAULT_KB = [
@@ -1153,6 +1179,173 @@ async def tts_test_handler(request):
     return web.json_response({"ok": True, "text": text})
 
 
+# ---------------------------------------------------------------- AI 兜底接口（切片六）
+def resolve_llm_config(cli_value, bridge_dir: Path):
+    """读取 LLM 配置：CLI 覆盖 > bridge/llm-config.json > 内置默认值。
+    配置结构：{"enabled": bool, "endpoint": str, "origin": str, "publishableKey": str}
+    默认 enabled=false——须用户显式开启，避免无意间消耗工作台 AI 额度。"""
+    cfg = {"enabled": False, "endpoint": LLM_DEFAULT_ENDPOINT,
+           "origin": LLM_DEFAULT_ORIGIN, "publishableKey": LLM_DEFAULT_KEY}
+    path = Path(cli_value) if cli_value else (bridge_dir / "llm-config.json")
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                for k in ("enabled", "endpoint", "origin", "publishableKey"):
+                    if k in data:
+                        cfg[k] = data[k]
+        except (OSError, ValueError) as e:
+            LOG.warning("[AI] llm-config.json 读取失败，使用默认值：%s", e)
+    cfg["enabled"] = cfg["enabled"] is True or cfg["enabled"] == "true"
+    cfg["endpoint"] = str(cfg.get("endpoint") or "").strip().rstrip("/")
+    cfg["origin"] = str(cfg.get("origin") or "").strip().rstrip("/")
+    cfg["publishableKey"] = str(cfg.get("publishableKey") or "").strip()
+    return cfg
+
+
+def build_llm_context(store, limit=LLM_MAX_CONTEXT):
+    """从桥接侧权威数据组装现场上下文：当前进行中报警 + 最近恢复 + 设备清单。
+    只描述现场事实，不写结论，避免诱导 AI 编造。"""
+    alarms = getattr(store, "alarms", []) or []
+    active = [a for a in alarms if not a.get("restoredAt")][:8]
+    lines = []
+    if active:
+        lines.append("当前进行中的报警：")
+        for a in active:
+            kind = {"bool": "报警位", "high": "超上限", "low": "低于下限", "stall": "计数中断"}.get(a.get("kind"), "报警")
+            extra = ""
+            if a.get("value") is not None:
+                extra += f"，当前值 {a['value']}"
+            if a.get("limit") is not None:
+                extra += f"，限值 {a['limit']}"
+            lines.append(f"- {a.get('deviceName') or a.get('deviceId') or '设备'} 的 {a.get('name')}（{kind}{extra}）")
+    devices = getattr(store, "devices", {}) or {}
+    if devices:
+        names = [d.get("name") or k for k, d in devices.items()][:12]
+        lines.append("在监控的设备：" + "、".join(names))
+    kb = getattr(store, "kb", []) or []
+    if kb:
+        titles = [k.get("title") for k in kb[:10] if k.get("title")]
+        if titles:
+            lines.append("本机已有处置对策主题：" + "、".join(titles))
+    text = "\n".join(lines)
+    return text[:limit]
+
+
+def parse_llm_sse(raw):
+    """解析 SSE 文本，拼接 choices[0].delta.content；忽略 reasoning_content 与 [DONE]。
+    返回拼接后的回答字符串。测试可注入原始 SSE 文本，不依赖真实网络。"""
+    chunks = []
+    for line in (raw or "").replace("\r\n", "\n").split("\n"):
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload or payload == "[DONE]":
+            continue
+        try:
+            obj = json.loads(payload)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict) or obj.get("error"):
+            continue
+        for ch in (obj.get("choices") or []):
+            delta = ch.get("delta") if isinstance(ch, dict) else None
+            if isinstance(delta, dict) and delta.get("content"):
+                chunks.append(str(delta["content"]))
+    return "".join(chunks)
+
+
+def llm_call_sync(cfg, question, context=""):
+    """同步发起一次 LLM 问答，返回回答文本。异常向上抛，由 handler 如实转述。
+    使用标准库 urllib，不引入 pip 依赖；调用放在 executor 中避免阻塞事件循环。"""
+    endpoint = cfg["endpoint"].rstrip("/")
+    if not endpoint or not cfg["publishableKey"]:
+        raise ValueError("AI 配置不完整：缺少 endpoint 或 publishableKey")
+    messages = [{"role": "system", "content": LLM_SYSTEM_PROMPT}]
+    if context:
+        messages.append({"role": "system", "content": "现场信息（仅作参考，未提及的不要猜测）：\n" + context})
+    messages.append({"role": "user", "content": question})
+    body = json.dumps({"model": LLM_MODEL, "stream": True, "messages": messages}, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint + LLM_PATH, data=body, method="POST",
+        headers={"Content-Type": "application/json", "Accept": "text/event-stream",
+                 "Origin": cfg["origin"] or endpoint,
+                 "x-wb-webapp-access-key": cfg["publishableKey"]})
+    with urllib.request.urlopen(req, timeout=LLM_TIMEOUT_SEC) as resp:
+        raw = resp.read().decode("utf-8", errors="replace")
+    text = parse_llm_sse(raw)
+    if not text:
+        raise RuntimeError("AI 服务返回了空回答（可能是通道失效或额度不足）")
+    return text
+
+
+async def llm_get_handler(request):
+    """AI 兜底状态：是否启用 + 配置是否完整（不回传 publishableKey 明文）。"""
+    cfg = request.app["llm"]
+    configured = bool(cfg["endpoint"] and cfg["publishableKey"] and cfg["origin"])
+    return web.json_response({"ok": True, "enabled": cfg["enabled"],
+                              "configured": configured, "model": LLM_MODEL})
+
+
+async def llm_ask_handler(request):
+    """AI 问答兜底：问题 + 桥接侧现场上下文 → WorkBuddy 免密钥 LLM。
+    失败一律如实返回错误文案，前端展示跳转入口，绝不编造答案。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    cfg = request.app["llm"]
+    if not cfg["enabled"]:
+        return web.json_response({"ok": False,
+                                  "error": "AI 兜底未启用：请在桥接电脑 bridge/llm-config.json 中设置 enabled 为 true"},
+                                 status=403)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    question = str((body or {}).get("question", "")).strip()[:LLM_MAX_QUESTION]
+    if not question:
+        return web.json_response({"ok": False, "error": "请先输入要问的问题"}, status=400)
+    # 限流：每来源 IP 每分钟最多 N 次（AI 额度与工作台共享）
+    app = request.app
+    ip = request.remote or "?"
+    now = time.time()
+    log = app["llm_log"].setdefault(ip, [])
+    app["llm_log"][ip] = [t for t in log if now - t < 60]
+    if len(app["llm_log"][ip]) >= LLM_RATE_PER_MIN:
+        return web.json_response({"ok": False, "error": "提问太频繁，请稍后再试（每分钟最多 8 次）"}, status=429)
+    app["llm_log"][ip].append(now)
+
+    context = build_llm_context(app["monitor"].store)
+    loop = asyncio.get_running_loop()
+    try:
+        answer = await loop.run_in_executor(None, llm_call_sync, cfg, question, context)
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", errors="replace")[:200]
+        except Exception:
+            pass
+        LOG.warning("[AI] 服务返回 HTTP %s：%s", e.code, detail)
+        return web.json_response({"ok": False,
+                                  "error": f"AI 服务返回错误（HTTP {e.code}）。可到工作台「AI」入口重试；本地报警与对策不受影响。"},
+                                 status=502)
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        LOG.warning("[AI] 网络/超时失败：%s", e)
+        return web.json_response({"ok": False,
+                                  "error": "连接 AI 服务失败（网络不通或超时）。请检查桥接电脑联网；本地报警与对策不受影响。"},
+                                 status=502)
+    except (ValueError, RuntimeError) as e:
+        LOG.warning("[AI] 配置/响应异常：%s", e)
+        return web.json_response({"ok": False, "error": str(e)}, status=502)
+    except Exception as e:
+        LOG.exception("[AI] 未预期的问答失败")
+        return web.json_response({"ok": False,
+                                  "error": "AI 问答暂时不可用：" + str(e)[:120]}, status=502)
+    LOG.info("[AI] 问答成功（来源 %s，问题 %d 字，回答 %d 字）", ip, len(question), len(answer))
+    return web.json_response({"ok": True, "answer": answer, "model": LLM_MODEL,
+                              "notice": "AI 生成仅供参考，请以现场实际情况和规程为准"})
+
+
 # ---------------------------------------------------------------- WebSocket
 async def auth_check_handler(request):
     """口令自检端点：前端用 200/401 区分「口令错误」与「桥接断开/网络不通」。"""
@@ -1262,6 +1455,8 @@ def main():
                     help="数据目录（默认 bridge/data；模拟模式 bridge/data-demo）")
     ap.add_argument("--tts-driver", choices=("auto", "sapi", "noop"), default="auto",
                     help="语音驱动：auto=Windows 用系统 SAPI 否则静默；noop=只记录不发声（测试/无扬声器）；sapi=强制系统语音")
+    ap.add_argument("--llm-config", default="",
+                    help="AI 兜底配置文件路径（默认 bridge/llm-config.json；未启用时前端 AI 入口给出提示）")
     args = ap.parse_args()
     DEMO = args.demo
 
@@ -1281,6 +1476,7 @@ def main():
     monitor = Monitor(store, tts)
     password = resolve_password(args.password, Path(__file__).resolve().parent)
     kb_password = resolve_kb_password(args.kb_password, Path(__file__).resolve().parent)
+    llm_cfg = resolve_llm_config(args.llm_config, Path(__file__).resolve().parent)
 
     app = web.Application()
     app["monitor"] = monitor
@@ -1289,6 +1485,8 @@ def main():
     app["kb_tokens"] = {}        # 编辑令牌 -> 过期时间戳
     app["kb_unlock_log"] = {}    # 来源 IP -> 最近失败尝试时间戳（限流）
     app["tts"] = tts
+    app["llm"] = llm_cfg         # AI 兜底配置（凭据仅存桥接侧，不下发前端）
+    app["llm_log"] = {}          # 来源 IP -> 最近提问时间戳（限流）
 
     async def on_start(app_):
         asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
@@ -1307,6 +1505,8 @@ def main():
     app.router.add_get("/api/tts", tts_get_handler)
     app.router.add_post("/api/tts", tts_post_handler)
     app.router.add_post("/api/tts/test", tts_test_handler)
+    app.router.add_get("/api/llm", llm_get_handler)
+    app.router.add_post("/api/llm/ask", llm_ask_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
@@ -1322,6 +1522,9 @@ def main():
     LOG.info("  语音播报: 引擎 %s / %s；总开关 %s（在手机端「智能体」开启）",
              tts.driver.name, "静默记录" if tts.driver.dry_run else "系统语音",
              "开" if tts.config.get("enabled") else "关")
+    LOG.info("  AI 兜底: %s（配置 %s；端点可被 llm-config.json 覆盖）",
+             "已启用" if llm_cfg["enabled"] else "未启用",
+             "完整" if (llm_cfg["endpoint"] and llm_cfg["publishableKey"] and llm_cfg["origin"]) else "不完整")
     LOG.info("  日志文件: %s（崩溃后可从此追溯现场）", data_dir / "bridge.log")
     LOG.info("  按 Ctrl+C 停止")
     LOG.info("=" * 52)

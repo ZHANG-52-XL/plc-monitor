@@ -70,6 +70,9 @@ const state = {
   tts: null,                 // 语音播报配置/状态/最近记录（桥接权威，WS 同步）
   agentQuery: '',            // 智能体本地搜索关键词（切片五）
   agentQuick: '',            // 当前展开的快捷指令 kind（切片五）
+  llm: null,                 // AI 兜底状态（桥接权威：enabled/configured）
+  aiBusy: false,             // AI 提问进行中
+  aiHistory: [],             // 当前会话问答记录 [{q,a,notice,at,error}]
 };
 const TREND_MAX = 900;       // 30 分钟 @2s
 const ALARM_MAX = 2000;
@@ -122,6 +125,7 @@ async function boot() {
   renderKB();
   fetchKB();
   fetchTTS();
+  fetchLLM();
   // 静音倒计时/到期自动恢复视觉状态（30 秒粒度，无需重连）
   setInterval(() => renderAgentAlarms(), 30000);
   connectWS();
@@ -1113,6 +1117,90 @@ function renderAgentQuick() {
   </div>`;
 }
 
+/* ---------- AI 兜底问答（智能体切片六）：仅联网提问，报警/对策/本地搜索不受影响 ---------- */
+async function fetchLLM() {
+  try {
+    const r = await fetch(kbApiUrl('/api/llm'), { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d.ok) { state.llm = { enabled: d.enabled, configured: d.configured, model: d.model }; renderAIStatus(); syncAICompose(); }
+  } catch (e) { /* 桥接未连接：状态行给出提示，不编造 */ }
+}
+function renderAIStatus() {
+  const el = $('ai-status');
+  if (!el) return;
+  const l = state.llm;
+  if (!l) { el.textContent = '未连接桥接——AI 问答需桥接电脑在线'; el.className = 'ai-status off'; return; }
+  if (!l.configured) { el.textContent = 'AI 未配置：请在桥接电脑设置 llm-config.json'; el.className = 'ai-status off'; return; }
+  if (!l.enabled) { el.textContent = 'AI 兜底未启用：需在桥接的 llm-config.json 中把 enabled 设为 true'; el.className = 'ai-status off'; return; }
+  el.textContent = `AI 已就绪（${esc(l.model || 'auto')}）· 现场信息由桥接自动附带`;
+  el.className = 'ai-status on';
+}
+function renderAIThread() {
+  const box = $('ai-thread');
+  if (!box) return;
+  if (!state.aiHistory.length) {
+    box.innerHTML = '<div class="ai-empty">还没有提问。试试描述一个报警现象，或把本地搜索没找到的问题交给 AI。</div>';
+    return;
+  }
+  box.innerHTML = state.aiHistory.map((h, i) => `
+    <div class="ai-turn">
+      <div class="ai-q">我：${esc(h.q)}</div>
+      ${h.error
+        ? `<div class="ai-a ai-error">${esc(h.a)}<span class="ai-fallback">本地报警与对策不受影响，可继续用本地搜索。</span></div>`
+        : `<div class="ai-a">${esc(h.a)}<div class="ai-disclaimer">${esc(h.notice || 'AI 生成仅供参考，以现场实际情况和规程为准')}</div></div>`}
+    </div>`).join('');
+}
+function openAISheet() {
+  $('ai-sheet').hidden = false;
+  renderAIStatus();
+  renderAIThread();
+  fetchLLM();
+  setTimeout(() => { if (!$('ai-question').disabled) $('ai-question').focus(); }, 50);
+}
+function closeAISheet() { $('ai-sheet').hidden = true; }
+function aiReady() {
+  const l = state.llm;
+  return !!(l && l.enabled && l.configured && !state.aiBusy);
+}
+function syncAICompose() {
+  const send = $('ai-send'), input = $('ai-question');
+  if (!send || !input) return;
+  send.disabled = !aiReady() || !input.value.trim();
+  input.disabled = !!(state.llm && !state.llm.enabled);
+}
+async function sendQuestion() {
+  const input = $('ai-question');
+  const q = (input ? input.value : '').trim();
+  if (!q || state.aiBusy) return;
+  state.aiBusy = true;
+  state.aiHistory.unshift({ q, a: '正在分析…', at: Date.now(), pending: true });
+  renderAIThread();
+  syncAICompose();
+  try {
+    const r = await fetch(kbApiUrl('/api/llm/ask'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q }),
+    });
+    const d = await r.json();
+    const cur = state.aiHistory[0];
+    if (d.ok && d.answer) {
+      cur.a = d.answer; cur.notice = d.notice; cur.error = false;
+    } else {
+      cur.a = d.error || 'AI 问答失败，请稍后重试。'; cur.error = true;
+    }
+    cur.pending = false;
+  } catch (e) {
+    const cur = state.aiHistory[0];
+    cur.a = '连接桥接失败——AI 问答需桥接电脑在线。'; cur.error = true; cur.pending = false;
+  } finally {
+    state.aiBusy = false;
+    renderAIThread();
+    syncAICompose();
+    if (input) { input.value = ''; input.focus(); }
+  }
+}
+
 /* ---------- 语音播报（智能体切片四）：配置在桥接电脑，手机端设置/查看 ---------- */
 const TTS_DEFAULT = { enabled: false, scope: 'all', volume: 80, rate: 0, dedupeSec: 30, speakRecovery: false };
 async function fetchTTS() {
@@ -1232,6 +1320,15 @@ function bindEvents() {
   $('agent-search-clear').onclick = () => {
     state.agentQuery = ''; renderAgentSearch(); if (searchInput) searchInput.focus();
   };
+
+  /* 智能体：AI 兜底问答（切片六） */
+  $('ai-sheet-close').onclick = closeAISheet;
+  $('ai-sheet').addEventListener('click', e => { if (e.target === $('ai-sheet')) closeAISheet(); });
+  $('ai-send').onclick = sendQuestion;
+  $('ai-question').addEventListener('input', syncAICompose);
+  $('ai-question').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendQuestion(); }
+  });
   document.addEventListener('click', e => {
     // 快捷指令切换/收起
     const chip = e.target.closest('[data-quick]');
@@ -1245,7 +1342,7 @@ function bindEvents() {
     const go = e.target.closest('[data-quick-tab]');
     if (go) {
       const tab = go.dataset.quickTab, dev = go.dataset.quickDevice;
-      if (tab === 'ai') { toast('AI 问答将在后续版本接入'); return; }
+      if (tab === 'ai') { openAISheet(); state.agentQuick = ''; renderAgentQuick(); return; }
       if (dev && state.devices.find(d => d.id === dev)) switchDevice(dev);
       switchTab(tab);
       return;

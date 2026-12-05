@@ -370,6 +370,27 @@ python bridge.py</pre>
   <!-- ========== 底部标签栏已移除：导航改用左侧窄轨 ========== -->
 
   <!-- ========== 设备切换底部弹层 ========== -->
+  <!-- AI 兜底问答（切片六）：本地搜索无匹配时的联网求助入口 -->
+  <div id="ai-sheet" class="sheet-mask" hidden>
+    <div class="sheet ai-sheet">
+      <div class="sheet-head">
+        <span class="sheet-title">问 AI 找方案</span>
+        <button id="ai-sheet-close" class="text-btn" type="button">关闭</button>
+      </div>
+      <div class="sheet-body">
+        <div id="ai-status" class="ai-status">正在读取 AI 状态…</div>
+        <div id="ai-thread" class="ai-thread"></div>
+        <div class="ai-compose">
+          <textarea id="ai-question" class="ai-input" rows="3" maxlength="500" placeholder="描述现象，例如：炉温突然升到 90 度报警，现场该怎么排查？"></textarea>
+          <div class="ai-compose-foot">
+            <span class="ai-note">AI 生成仅供参考，以现场规程为准</span>
+            <button id="ai-send" class="mini-btn" type="button" disabled>发送</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="device-sheet" class="sheet-mask" hidden>
     <div class="sheet">
       <div class="sheet-head">

@@ -31,9 +31,10 @@ def check(name, cond, detail=""):
 
 
 class Bridge:
-    def __init__(self, port, extra_args=None):
+    def __init__(self, port, extra_args=None, llm_config=None):
         self.port = port
         self.extra_args = list(extra_args or [])   # 例如 ["--password", "xxx"]
+        self.llm_config = llm_config               # AI 兜底配置 dict（切片六 E2E）
         self.proc = None
 
     def start(self):
@@ -45,11 +46,14 @@ class Bridge:
             import shutil
             shutil.rmtree(self.data_dir)
         self.data_dir.mkdir(exist_ok=True)
+        args = [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+                "--port", str(self.port), "--data-dir", str(self.data_dir)] + self.extra_args
+        if self.llm_config is not None:
+            cfg_path = self.data_dir / "llm-config.json"
+            cfg_path.write_text(json.dumps(self.llm_config, ensure_ascii=False), encoding="utf-8")
+            args += ["--llm-config", str(cfg_path)]
         self.log = open(TMP / f"bridge-{self.port}.log", "ab")
-        self.proc = subprocess.Popen(
-            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
-             "--port", str(self.port), "--data-dir", str(self.data_dir)] + self.extra_args,
-            stdout=self.log, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
         time.sleep(1.8)
         if self.proc.poll() is not None:
             raise RuntimeError(f"bridge({self.port}) 启动即退出，见 tmp/bridge-{self.port}.log")
@@ -912,6 +916,7 @@ def main():
             t19_ack_mute(browser)
             t20_tts_settings(browser)
             t21_agent_search(browser)
+            t22_ai_assistant(browser)
             browser.close()
     finally:
         bridge.stop()
@@ -1130,8 +1135,8 @@ def t21_agent_search(browser):
         check("T21 今日报警快捷指令卡片出现", "今日报警" in page.locator('#agent-quick-result').inner_text())
         page.click('[data-quick="aiSearch"]')
         page.wait_for_timeout(250)
-        check("T21 AI 入口为诚实占位", "尚未启用" in page.locator('#agent-quick-result').inner_text())
-        check("T21 AI 占位无跳转按钮", page.locator('#agent-quick-result .aq-action').count() == 0)
+        check("T21 AI 入口说明需联网启用", "联网并启用" in page.locator('#agent-quick-result').inner_text())
+        check("T21 AI 入口有打开助手按钮", page.locator('#agent-quick-result .aq-action[data-quick-tab="ai"]').count() == 1)
         page.click('.aq-close')
         check("T21 收起快捷结果", page.locator('#agent-quick-result').is_hidden())
 
@@ -1147,6 +1152,113 @@ def t21_agent_search(browser):
         ctx.close()
     finally:
         b.stop()
+
+
+def t22_ai_assistant(browser):
+    """[T22] AI 兜底问答：未启用诚实提示 + mock SSE 成功回答/免责声明 + 失败降级。"""
+    print("\n[T22] AI 兜底问答（本地 mock LLM，不联网不消耗额度）")
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    def mock_llm(port, fail=False):
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length", 0))
+                self.rfile.read(n)
+                if fail:
+                    self.send_response(500); self.end_headers()
+                    self.wfile.write(b'{"error":"mock"}'); return
+                raw = ("data: " + json.dumps({"choices": [{"delta": {"content": "先看现场安全，再查指示灯。"}}]}) + "\n\n"
+                       + "data: [DONE]\n\n").encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers(); self.wfile.write(raw)
+            def log_message(self, *a): pass
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv
+
+    # --- 场景一：AI 未启用（默认）→ 状态提示 + 发送禁用 ---
+    b1 = Bridge(8096, llm_config={"enabled": False, "endpoint": "http://127.0.0.1:8199",
+                                  "origin": "https://x", "publishableKey": "wbpk_test"})
+    b1.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto("http://127.0.0.1:8096/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.click('[data-quick="aiSearch"]')
+        page.wait_for_selector('.aq-action[data-quick-tab="ai"]')
+        page.click('.aq-action[data-quick-tab="ai"]')
+        page.wait_for_selector('#ai-sheet:not([hidden])')
+        page.wait_for_selector('#ai-status')
+        page.wait_for_timeout(400)
+        check("T22 AI 未启用时状态行如实提示", "未启用" in page.locator('#ai-status').inner_text())
+        check("T22 AI 未启用时输入框禁用", page.locator('#ai-question').is_disabled())
+        check("T22 AI 未启用时发送按钮禁用", page.locator('#ai-send').is_disabled())
+        page.click('#ai-sheet-close')
+        check("T22 AI 面板可关闭", page.locator('#ai-sheet').is_hidden())
+        ctx.close()
+    finally:
+        b1.stop()
+
+    # --- 场景二：AI 启用 + mock SSE → 成功回答/免责声明 ---
+    m1 = mock_llm(8199)
+    b2 = Bridge(8097, llm_config={"enabled": True, "endpoint": "http://127.0.0.1:8199",
+                                  "origin": "https://zxl-workbench-69134.app.workbuddy.host",
+                                  "publishableKey": "wbpk_test"})
+    b2.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto("http://127.0.0.1:8097/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.click('[data-quick="aiSearch"]')
+        page.click('.aq-action[data-quick-tab="ai"]')
+        page.wait_for_selector('#ai-sheet:not([hidden])')
+        page.wait_for_function("document.getElementById('ai-status').innerText.includes('已就绪')", timeout=5000)
+        check("T22 AI 就绪状态显示", "已就绪" in page.locator('#ai-status').inner_text())
+        check("T22 AI 输入框可用", not page.locator('#ai-question').is_disabled())
+        page.fill('#ai-question', '炉温报警怎么排查？')
+        check("T22 有输入后发送按钮可用", page.locator('#ai-send').is_enabled())
+        page.click('#ai-send')
+        page.wait_for_function("document.getElementById('ai-thread').innerText.includes('指示灯')", timeout=8000)
+        check("T22 AI 回答显示(mock SSE 拼接)", "指示灯" in page.locator('#ai-thread').inner_text())
+        check("T22 AI 回答附带免责声明", "仅供参考" in page.locator('#ai-thread').inner_text())
+        check("T22 AI 提问后输入框清空", page.locator('#ai-question').input_value() == '')
+        ctx.close()
+    finally:
+        b2.stop()
+        m1.shutdown()
+
+    # --- 场景三：AI 服务失败 → 如实降级，不编造答案 ---
+    m2 = mock_llm(8200, fail=True)
+    b3 = Bridge(8098, llm_config={"enabled": True, "endpoint": "http://127.0.0.1:8200",
+                                  "origin": "https://x", "publishableKey": "wbpk_test"})
+    b3.start()
+    try:
+        ctx = browser.new_context()
+        page = ctx.new_page()
+        page.goto("http://127.0.0.1:8098/")
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="agent"]')
+        page.click('[data-quick="aiSearch"]')
+        page.click('.aq-action[data-quick-tab="ai"]')
+        page.wait_for_selector('#ai-sheet:not([hidden])')
+        page.wait_for_function("document.getElementById('ai-status').innerText.includes('已就绪')", timeout=5000)
+        page.fill('#ai-question', '设备停机怎么办？')
+        page.click('#ai-send')
+        page.wait_for_selector('.ai-a.ai-error', timeout=8000)
+        txt = page.locator('#ai-thread').inner_text()
+        check("T22 AI 失败显示错误而非编造答案", "AI 服务返回错误" in txt and "指示灯" not in txt)
+        check("T22 AI 失败提示本地功能不受影响", "不受影响" in txt)
+        ctx.close()
+    finally:
+        b3.stop()
+        m2.shutdown()
 
 
 if __name__ == "__main__":

@@ -130,7 +130,7 @@ test('审计: 语音播报接口/消息前后端契约一致且 SW 已升版', (
   }
   assert.ok(appjs.includes("msg.type === 'tts'"), '前端未处理桥接下发的 tts 消息');
   assert.ok(html.includes('id="tts-card"') && html.includes('id="tts-enabled"'), '智能体页缺少语音播报设置卡片');
-  assert.ok(/plc-monitor-v2[89]/.test(swjs), 'SW 版本应不低于切片四的 v28');
+  assert.ok(/plc-monitor-v(2[89]|30)/.test(swjs), 'SW 版本应不低于切片四的 v28');
 });
 
 /* ---------- 10) 本地搜索 / 快捷指令契约（切片五） ---------- */
@@ -142,7 +142,22 @@ test('审计: 本地搜索与快捷指令前端自洽且 SW 已升 v29', () => {
   for (const k of ['todayAlarms', 'todayOutput', 'activeAlarms', 'aiSearch']) {
     assert.ok(html.includes(`data-quick="${k}"`), `缺少快捷指令入口: ${k}`);
   }
-  // AI 兜底属切片六：切片五只做占位，不得出现真实 LLM 调用
-  assert.ok(!appjs.includes('/llm/chat/completions'), '切片五不应接入 LLM 兜底');
-  assert.ok(swjs.includes('plc-monitor-v29'), 'SW 版本应随切片五升级到 v29');
+  assert.ok(/plc-monitor-v2[9]|plc-monitor-v30/.test(swjs), 'SW 版本应不低于切片五的 v29');
+});
+
+/* ---------- 11) AI 兜底接口与诚实降级契约（切片六） ---------- */
+test('审计: AI 兜底前后端契约一致、凭据不下发、SW 已升 v30', () => {
+  const bridge = read('bridge/bridge.py');
+  for (const p of ['/api/llm', '/api/llm/ask']) {
+    assert.ok(bridge.includes(`"${p}"`), `桥接未注册路由: ${p}`);
+    assert.ok(appjs.includes(`'${p}'`), `前端未调用接口: ${p}`);
+  }
+  // 端点是 SDK 非公开契约：须可配置，凭据只在桥接侧，不下发前端
+  assert.ok(bridge.includes('llm-config.json') && bridge.includes('LLM_PATH'), 'AI 端点/配置未做成可配置');
+  assert.ok(!appjs.includes('wbpk_'), 'publishableKey 不得出现在前端代码');
+  assert.ok(!appjs.includes('/.cloud/llm/chat/completions'), '前端不得直连 LLM 端点（须经桥接代理）');
+  // 诚实降级：失败必须有 notice/error，不编造答案
+  assert.ok(bridge.includes('notice') && bridge.includes('AI 生成仅供参考'), '桥接未附带 AI 免责声明');
+  assert.ok(html.includes('id="ai-sheet"') && html.includes('id="ai-send"'), '智能体页缺少 AI 问答面板');
+  assert.ok(swjs.includes('plc-monitor-v30'), 'SW 版本应随切片六升级到 v30');
 });

@@ -314,10 +314,10 @@ const Lib = {
         action: { label: '去处理', tab: 'agent', id: '' } };
     }
     if (kind === 'aiSearch') {
-      // 切片五只做入口占位：AI 对话兜底（云端 LLM）属切片六，未接入前如实说明，不编造能力。
+      // 切片六：AI 对话兜底入口。是否可用由桥接 llm 状态决定，前端不编造能力。
       return { title: '问 AI 找方案',
-        summary: 'AI 对话兜底尚未启用——本地搜索可离线使用；联网提问将在后续版本接入',
-        items: [], action: null };
+        summary: '本地搜索没有答案时，可把现象交给 AI 分析（需桥接电脑联网并启用 AI 兜底）',
+        items: [], action: { label: '打开 AI 助手', tab: 'ai', id: '' } };
     }
     return null;
   },

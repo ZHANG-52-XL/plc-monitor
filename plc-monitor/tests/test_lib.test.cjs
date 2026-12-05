@@ -354,9 +354,10 @@ test('agentQuick: 当前报警状态聚合确认/静音/全局静音', () => {
   assert.ok(g.summary.includes('全局静音'));
 });
 
-test('agentQuick: AI 入口为诚实占位且无跳转', () => {
+test('agentQuick: AI 入口打开问答面板且说明需联网启用', () => {
   const r = Lib.agentQuick('aiSearch', {}, 1000);
-  assert.equal(r.action, null);
-  assert.ok(r.summary.includes('尚未启用'));
+  assert.equal(r.action.tab, 'ai');
+  assert.equal(r.action.label, '打开 AI 助手');
+  assert.ok(r.summary.includes('联网并启用'));
   assert.equal(Lib.agentQuick('unknown', {}, 1000), null);
 });
