@@ -172,6 +172,42 @@ const Lib = {
     return { bool: '报警位', high: '超上限', low: '低于下限', stall: '计数中断' }[kind || 'bool'] || '报警';
   },
 
+  /* ---------- 报警确认 / 静音 ---------- */
+  /* 静音判定：单条 mutedUntil=-1 表示直到恢复（记录恢复后不再展示）；
+   * 全局 muteUntil=-1 表示直到手动解除。只影响提醒，不影响报警判定/落盘。 */
+  alarmMuted(rec, now, globalUntil) {
+    if (!rec) return false;
+    const one = Number(rec.mutedUntil || 0);
+    if (one === -1 || one > now) return true;
+    const all = Number(globalUntil || 0);
+    return all === -1 || all > now;
+  },
+  /* 静音剩余文案：-1 单条=直到恢复 / 全局=直到手动解除；正数=剩余分钟；到期=空串 */
+  muteRemainText(until, now, global) {
+    const u = Number(until || 0);
+    if (u === -1) return global ? '直到手动解除' : '直到恢复';
+    if (u <= now) return '';
+    if (u - now < 60000) return '即将结束';
+    return `剩余 ${Math.ceil((u - now) / 60000)} 分钟`;
+  },
+  /* 静音时长归一化：0=取消、-1=不限时、1..1440 分钟；非法返回 null（与桥接一致） */
+  normalizeMuteMinutes(v) {
+    if (v === 0 || v === '0' || v === -1 || v === '-1') return Number(v);
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 1 || n > 1440) return null;
+    return n;
+  },
+  /* 合并确认/静音补丁：opAt 较新者胜，避免旧广播覆盖最新状态 */
+  applyAlarmPatch(rec, patch) {
+    if (!rec || !patch || !patch.id) return rec;
+    if ((rec.opAt || 0) > (patch.opAt || 0)) return rec;
+    const out = { ...rec };
+    for (const k of ['opAt', 'ackAt', 'ackBy', 'mutedAt', 'mutedUntil']) {
+      if (patch[k] !== undefined) out[k] = patch[k];
+    }
+    return out;
+  },
+
   /* ---------- 在线状态细分（v1.1-④） ---------- */
   /* 输入手机侧可观测的全部事实，输出状态卡展示（label + 圆点色）。
    * 细分目标：区分 PLC 异常 / 桥接未响应 / 网络不通 / 口令错误，远程时判断是否需要到场。

@@ -65,6 +65,8 @@ const state = {
   kbItems: [],               // 对策条目（桥接为权威源，WS 广播同步）
   kbToken: '',               // 编辑令牌（解锁后 2 小时有效，sessionStorage）
   kbTokenExp: 0,             // 令牌过期时间戳（毫秒）
+  alarmGlobal: { muteAt: 0, muteUntil: 0 },  // 全局静音（桥接权威，WS 同步）
+  pendingAlarmPatches: {},   // 先收到状态补丁、后收到报警记录时的暂存（id -> patch）
 };
 const TREND_MAX = 900;       // 30 分钟 @2s
 const ALARM_MAX = 2000;
@@ -100,6 +102,8 @@ async function boot() {
   if (set.bridgeToken) state.bridgeToken = set.bridgeToken;
   const snaps = (await dbGetKv('lastSnapshot')) || {};
   state.snapshot = snaps;
+  const gm = await dbGetKv('alarmGlobal');
+  if (gm) state.alarmGlobal = { muteAt: Number(gm.muteAt || 0), muteUntil: Number(gm.muteUntil || 0) };
 
   // 恢复报警活动状态（按 设备:变量 维度，与桥接同步/实时判定共用同一键）
   state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[Lib.alarmKey(a)] = a; });
@@ -114,6 +118,8 @@ async function boot() {
   kbLoadToken();
   renderKB();
   fetchKB();
+  // 静音倒计时/到期自动恢复视觉状态（30 秒粒度，无需重连）
+  setInterval(() => renderAgentAlarms(), 30000);
   connectWS();
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -165,6 +171,7 @@ function connectWS() {
     if (msg.type === 'data') onData(msg);
     else if (msg.type === 'alarms') (msg.records || []).forEach(mergeAlarmRecord);
     else if (msg.type === 'alarm') mergeAlarmRecord(msg.record);
+    else if (msg.type === 'alarm-state') mergeAlarmState(msg);
     else if (msg.type === 'devices') mergeDevices(msg.devices || [], msg.deleted || []);
     else if (msg.type === 'kb') { state.kbItems = msg.items || []; renderKB(); }
     else if (msg.type === 'error') {
@@ -290,6 +297,36 @@ function onData(msg) {
 }
 
 /* ================= 报警合并（数据源：桥接服务 7×24 判定） ================= */
+/* 状态补丁可能先于报警记录到达（如刚连上时跨端操作广播先到）：先按 id 暂存，记录到达时再合并。 */
+function applyPendingPatch(rec) {
+  let out = rec;
+  const p = state.pendingAlarmPatches[rec.id];
+  if (p) {
+    out = Lib.applyAlarmPatch(out, p);
+    delete state.pendingAlarmPatches[rec.id];
+  }
+  return out;
+}
+function mergeAlarmState(msg) {
+  const g = msg.global || {};
+  state.alarmGlobal = { muteAt: Number(g.muteAt || 0), muteUntil: Number(g.muteUntil || 0) };
+  dbSetKv('alarmGlobal', state.alarmGlobal);
+  for (const p of (msg.patches || [])) {
+    const idx = state.alarms.findIndex(a => a.id === p.id);
+    if (idx < 0) {
+      const old = state.pendingAlarmPatches[p.id];
+      if (!old || (p.opAt || 0) >= (old.opAt || 0)) state.pendingAlarmPatches[p.id] = p;
+      continue;
+    }
+    const next = Lib.applyAlarmPatch(state.alarms[idx], p);
+    if (next !== state.alarms[idx]) {
+      state.alarms[idx] = next;
+      if (!next.restoredAt) state.activeAlarms[Lib.alarmKey(next)] = next;
+      dbPut('alarms', next);
+    }
+  }
+  scheduleRender();   // 全局静音倒计时/解除也要刷新
+}
 function mergeAlarmRecord(rec) {
   if (!rec || !rec.deviceId || !rec.name || !rec.triggeredAt) return;
   // 去重键：设备 + 变量 + 触发时间（2 秒桶，兼容桥接与本地时钟的微小偏差）
@@ -300,6 +337,14 @@ function mergeAlarmRecord(rec) {
         && Math.round((a.triggeredAt || 0) / 2000) === bucket) { found = a; break; }
   }
   if (found) {
+    // 报警历史快照也可能带确认/静音字段（跨端操作后重连）——较新者胜
+    let next = found;
+    if (rec.opAt) {
+      next = Lib.applyAlarmPatch(next, { id: rec.id, opAt: rec.opAt, ackAt: rec.ackAt,
+                                         ackBy: rec.ackBy, mutedAt: rec.mutedAt, mutedUntil: rec.mutedUntil });
+    }
+    next = applyPendingPatch(next);
+    if (next !== found) { found = next; dbPut('alarms', found); }
     // 桥接记录优先：补全恢复时间
     if (rec.restoredAt && !found.restoredAt) {
       found.restoredAt = rec.restoredAt;
@@ -309,11 +354,49 @@ function mergeAlarmRecord(rec) {
     }
     return;
   }
-  state.alarms.unshift(rec);
-  dbPut('alarms', rec);
-  if (!rec.restoredAt) state.activeAlarms[Lib.alarmKey(rec)] = rec;
+  const next = applyPendingPatch(rec);
+  state.alarms.unshift(next);
+  dbPut('alarms', next);
+  if (!next.restoredAt) state.activeAlarms[Lib.alarmKey(next)] = next;
   trimAlarms();
   scheduleRender();
+}
+
+/* ---------- 确认/静音操作（桥接为权威源，成功后广播回推所有端） ---------- */
+async function alarmApi(path, body) {
+  const r = await fetch(kbApiUrl(path), {   // 复用桥接 HTTP 基址与访问口令
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error || '操作失败，请检查桥接连接');
+  return d;
+}
+async function ackAlarms(ids, ack = true) {
+  if (!ids.length) return;
+  try {
+    const d = await alarmApi('/api/alarms/ack', { ids, ack, by: '值班' });
+    mergeAlarmState({ global: state.alarmGlobal, patches: d.patches || [] });
+    toast(ack ? `已确认 ${d.count} 条报警` : `已撤销 ${d.count} 条确认`);
+  } catch (e) { toast(e.message || '确认失败'); }
+}
+async function muteAlarms(ids, minutes) {
+  if (!ids.length) return;
+  const n = Lib.normalizeMuteMinutes(minutes);
+  if (n === null) { toast('静音时长无效'); return; }
+  try {
+    const d = await alarmApi('/api/alarms/mute', { ids, minutes: n });
+    mergeAlarmState({ global: state.alarmGlobal, patches: d.patches || [] });
+    toast(n === 0 ? `已取消 ${d.count} 条静音` : `已静音 ${d.count} 条报警`);
+  } catch (e) { toast(e.message || '静音失败'); }
+}
+async function muteGlobal(minutes) {
+  const n = Lib.normalizeMuteMinutes(minutes);
+  if (n === null) { toast('静音时长无效'); return; }
+  try {
+    const d = await alarmApi('/api/alarms/mute', { scope: 'global', minutes: n });
+    mergeAlarmState({ global: d.global, patches: d.patches || [] });
+    toast(n === 0 ? '已解除全局静音' : (n === -1 ? '全局静音已开启（直到手动解除）' : `全局静音 ${n} 分钟`));
+  } catch (e) { toast(e.message || '全局静音失败'); }
 }
 
 async function trimAlarms() {
@@ -514,12 +597,14 @@ function renderAlarms() {
 
   const renderOne = a => {
     const dur = a.restoredAt ? durText(a.restoredAt - a.triggeredAt) : '进行中';
+    const flags = `${a.ackAt ? '<span class="a-flag ack">已确认</span>' : ''}`
+      + `${!a.restoredAt && Lib.alarmMuted(a, Date.now(), state.alarmGlobal.muteUntil) ? '<span class="a-flag mute">静音中</span>' : ''}`;
     return `<div class="alarm-item ${a.restoredAt ? 'done' : 'active'}">
       <span class="a-dot"></span>
       <div class="a-body">
         <div class="a-name">${esc(a.name)}</div>
         <div class="a-time">触发 ${fmtTs(a.triggeredAt)}${a.restoredAt ? ` → 恢复 ${fmtTs(a.restoredAt)}` : ''}</div>
-        <div class="a-device">${esc(a.deviceName || '')}${dur !== '进行中' ? ' · 持续 ' + dur : ''}</div>
+        <div class="a-device">${esc(a.deviceName || '')}${dur !== '进行中' ? ' · 持续 ' + dur : ''}${flags}</div>
       </div>
       <span class="a-state ${a.restoredAt ? 'off' : 'on'}">${a.restoredAt ? '已恢复' : '报警中'}</span>
     </div>`;
@@ -807,14 +892,32 @@ let kbTimer = null;
 function renderAgentAlarms() {
   const box = $('agent-alarms');
   if (!box) return;
+  const now = Date.now();
   const actives = Object.values(state.activeAlarms)
     .filter(a => !a.restoredAt)
     .sort((x, y) => (y.triggeredAt || 0) - (x.triggeredAt || 0));
+  const globalUntil = Number(state.alarmGlobal.muteUntil || 0);
+  const globalOn = globalUntil === -1 || globalUntil > now;
+  const globalText = globalOn ? Lib.muteRemainText(globalUntil, now, true) : '';
+  const globalBar = globalOn
+    ? `<div class="aa-global-bar">全局静音中 · ${esc(globalText)}
+         <button class="mini-btn" data-aa="global-cancel" type="button">解除全局静音</button></div>`
+    : '';
   if (!actives.length) {
-    box.innerHTML = `<div class="card agent-quiet"><span class="agent-quiet-dot"></span>当前没有活跃报警，设备运行正常</div>`;
+    // 安静态也保留全局静音入口：夜班可提前静音，避免下一轮报警突然响铃
+    box.innerHTML = `<div class="card agent-quiet"><span class="agent-quiet-dot"></span>当前没有活跃报警，设备运行正常
+      ${globalOn ? '' : '<button class="mini-btn quiet-mute-btn" data-aa="mute-global" data-min="60" type="button">全局静音 1 小时</button>'}
+    </div>` + globalBar;
     return;
   }
-  box.innerHTML = `<div class="agent-alarms-head">当前活跃报警（${actives.length}）</div>` + actives.map(a => {
+  box.innerHTML = `<div class="agent-alarms-head">
+      <span class="aa-head-title">当前活跃报警（${actives.length}）</span>
+      <span class="aa-tools">
+        <button class="mini-btn" data-aa="ack-all" type="button">全部确认</button>
+        <button class="mini-btn" data-aa="mute-global" data-min="60" type="button">全局静音 1 小时</button>
+        <button class="mini-btn" data-aa="mute-global" data-min="-1" type="button">直到解除</button>
+      </span>
+    </div>` + globalBar + actives.map(a => {
     const dev = state.devices.find(d => d.id === a.deviceId);
     const snap = state.snapshot[a.deviceId];
     const val = snap && snap.values ? snap.values[a.name] : undefined;
@@ -823,15 +926,30 @@ function renderAgentAlarms() {
     const kind = Lib.alarmKindText(a.kind);
     const limit = (a.kind === 'high' || a.kind === 'low') && a.limit !== undefined
       ? `（限值 ${fmtNum(a.limit)}）` : '';
-    return `<div class="card agent-alarm-card">
+    const ownUntil = Number(a.mutedUntil || 0);
+    const ownMuted = ownUntil === -1 || ownUntil > now;
+    const muted = Lib.alarmMuted(a, now, globalUntil);
+    const ackText = a.ackAt ? `已确认 ${fmtHM(a.ackAt)}` : '';
+    const muteText = ownMuted ? `静音中 · ${Lib.muteRemainText(ownUntil, now)}`
+      : (globalOn ? `静音中 · 全局${globalText}` : '');
+    const aid = esc(a.id || '');
+    return `<div class="card agent-alarm-card${a.ackAt ? ' acked' : ''}${muted ? ' muted' : ''}">
       <div class="aa-head">
         <span class="aa-kind"${a.kind === 'stall' ? ' data-kind="stall"' : ''}>${esc(kind)}</span>
         <span class="aa-name">${esc(dev ? dev.name : (a.deviceName || a.deviceId))} · ${esc(a.name)}${limit}</span>
         <span class="aa-val">${shown}</span>
       </div>
-      <div class="aa-meta">触发于 ${fmtHM(a.triggeredAt)}</div>
+      <div class="aa-meta">触发于 ${fmtHM(a.triggeredAt)}${ackText ? ` · ${esc(ackText)}` : ''}${muteText ? ` · ${esc(muteText)}` : ''}</div>
       ${kb ? `<div class="aa-kb"><div class="aa-kb-title">处置步骤：${esc(kb.title)}</div><pre class="kb-item-steps">${esc(kb.steps)}</pre></div>`
            : `<div class="aa-kb aa-kb-none">暂无关联对策——可在「设备」编辑该变量时选择关联，或到下方对策库查找</div>`}
+      <div class="aa-actions">
+        <button class="mini-btn" data-aa="${a.ackAt ? 'unack' : 'ack'}" data-id="${aid}" type="button"${aid ? '' : ' disabled'}>${a.ackAt ? '撤销确认' : '确认'}</button>
+        ${ownMuted
+          ? `<button class="mini-btn" data-aa="unmute" data-id="${aid}" type="button"${aid ? '' : ' disabled'}>取消静音</button>`
+          : `<button class="mini-btn" data-aa="mute" data-id="${aid}" data-min="30" type="button"${aid ? '' : ' disabled'}>静音30分</button>
+             <button class="mini-btn" data-aa="mute" data-id="${aid}" data-min="60" type="button"${aid ? '' : ' disabled'}>1小时</button>
+             <button class="mini-btn" data-aa="mute" data-id="${aid}" data-min="-1" type="button"${aid ? '' : ' disabled'}>直到恢复</button>`}
+      </div>
     </div>`;
   }).join('');
 }
@@ -951,6 +1069,25 @@ function openKBEdit(id) {
 /* ---------- 事件绑定 ---------- */
 function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  /* 智能体：报警确认 / 静音（事件委托，卡片重渲染后仍有效） */
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-aa]');
+    if (!btn || btn.disabled) return;
+    const act = btn.dataset.aa, id = btn.dataset.id;
+    if (act === 'ack') await ackAlarms([id], true);
+    else if (act === 'unack') await ackAlarms([id], false);
+    else if (act === 'unmute') await muteAlarms([id], 0);
+    else if (act === 'mute') await muteAlarms([id], Number(btn.dataset.min));
+    else if (act === 'mute-global') await muteGlobal(Number(btn.dataset.min));
+    else if (act === 'global-cancel') await muteGlobal(0);
+    else if (act === 'ack-all') {
+      const ids = Object.values(state.activeAlarms)
+        .filter(a => !a.restoredAt && a.id && !a.ackAt).map(a => a.id);
+      if (!ids.length) { toast('当前没有待确认的报警'); return; }
+      await ackAlarms(ids, true);
+    }
+  });
 
   $('quick-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
   $('data-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };

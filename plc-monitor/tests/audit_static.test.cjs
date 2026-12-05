@@ -102,7 +102,20 @@ test('审计: WS 消息类型前后端契约一致', () => {
     assert.ok(bridge.includes(`"${t}"`), `桥接未处理前端发送的消息类型: ${t}`);
   }
   // 桥接下发的类型前端都有分支（ack 为协议层确认，前端按设计静默忽略，不在此列）
-  for (const t of ['data', 'alarms', 'alarm', 'error']) {
+  for (const t of ['data', 'alarms', 'alarm', 'alarm-state', 'error']) {
     assert.ok(appjs.includes(`'${t}'`), `前端未处理桥接下发的消息类型: ${t}`);
   }
+});
+
+/* ---------- 8) 报警确认/静音接口与 SW 实时性契约 ---------- */
+test('审计: 确认/静音接口前后端契约一致且不被 SW 缓存', () => {
+  const bridge = read('bridge/bridge.py');
+  for (const p of ['/api/alarms/state', '/api/alarms/ack', '/api/alarms/mute']) {
+    assert.ok(bridge.includes(`"${p}"`), `桥接未注册路由: ${p}`);
+  }
+  for (const p of ['/api/alarms/ack', '/api/alarms/mute']) {
+    assert.ok(appjs.includes(`'${p}'`), `前端未调用接口: ${p}`);
+  }
+  assert.ok(swjs.includes("url.pathname.startsWith('/api/')"), 'SW 不得缓存 /api/* 实时状态');
+  assert.ok(swjs.includes('plc-monitor-v27'), 'SW 版本应随切片三升级到 v27');
 });

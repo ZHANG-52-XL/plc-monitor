@@ -751,12 +751,143 @@ def main():
     test_device_sync()
     test_kb()
     test_eval_extended()
+    test_ack_mute()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
             print(f"  ✗ {name} {detail}")
         sys.exit(1)
     print("BRIDGE TESTS PASSED")
+
+
+# ================================================================ 12) 报警确认/静音
+def _start_ack_bridge(port, td, extra=()):
+    proc = subprocess.Popen(
+        [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+         "--port", str(port), "--data-dir", str(td)] + list(extra),
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    time.sleep(1.5)
+    if proc.poll() is not None:
+        raise RuntimeError("bridge 启动即退出（确认/静音用例）")
+    return proc
+
+
+def _stop_ack_bridge(proc):
+    proc.terminate()
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def test_ack_mute():
+    print("\n[12] 报警确认/静音：鉴权、单条/全局、广播、重启持久化（端口 8100）")
+    port = 8100
+    base = f"http://127.0.0.1:{port}"
+    import bridge
+    check("静音时长解析：0/-1/1..1440 合法，越界拒绝",
+          bridge.parse_mute_minutes(0) == 0 and bridge.parse_mute_minutes(-1) == -1
+          and bridge.parse_mute_minutes(1440) == 1440 and bridge.parse_mute_minutes(1441) is None
+          and bridge.parse_mute_minutes("abc") is None)
+    with tempfile.TemporaryDirectory() as td:
+        seed = [
+            {"id": "a1", "deviceId": "d1", "deviceName": "设备A", "name": "温度",
+             "kind": "high", "triggeredAt": 1_700_000_000_000, "restoredAt": None},
+            {"id": "a2", "deviceId": "d1", "deviceName": "设备A", "name": "急停",
+             "kind": "bool", "triggeredAt": 1_700_000_001_000, "restoredAt": None},
+        ]
+        (Path(td) / "alarms.json").write_text(json.dumps(seed, ensure_ascii=False), encoding="utf-8")
+
+        proc = _start_ack_bridge(port, td, ["--password", "secret"])
+        try:
+            async def run1():
+                out = {}
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(f"{base}/api/alarms/state") as r:
+                        out["no_token"] = r.status == 401
+                    async with s.post(f"{base}/api/alarms/ack", json={"ids": ["a1"]}) as r:
+                        out["ack_no_token"] = r.status == 401
+                    async with s.ws_connect(f"ws://127.0.0.1:{port}/ws?token=secret") as ws:
+                        init = await _wait_msg(ws, lambda d: d.get("type") == "alarm-state", timeout=8)
+                        out["init_state"] = init is not None and init.get("global", {}).get("muteUntil") == 0
+                        async with s.post(f"{base}/api/alarms/ack?token=secret",
+                                          json={"ids": ["a1"], "by": "值班A"}) as r:
+                            d = await r.json()
+                            out["ack"] = r.status == 200 and d.get("count") == 1
+                        patch = await _wait_msg(ws, lambda d: d.get("type") == "alarm-state"
+                                                and any(p.get("id") == "a1" and p.get("ackAt")
+                                                        for p in d.get("patches", [])), timeout=8)
+                        out["broadcast"] = patch is not None
+                        async with s.post(f"{base}/api/alarms/mute?token=secret",
+                                          json={"ids": ["a2"], "minutes": 30}) as r:
+                            d = await r.json()
+                            out["mute"] = r.status == 200 and d.get("count") == 1
+                        async with s.post(f"{base}/api/alarms/mute?token=secret",
+                                          json={"scope": "global", "minutes": -1}) as r:
+                            d = await r.json()
+                            out["global"] = r.status == 200 and d.get("global", {}).get("muteUntil") == -1
+                        async with s.post(f"{base}/api/alarms/mute?token=secret",
+                                          json={"ids": ["a2"], "minutes": 1441}) as r:
+                            out["invalid"] = r.status == 400
+                        async with s.post(f"{base}/api/alarms/ack?token=secret", json={"ids": []}) as r:
+                            out["empty"] = r.status == 400
+                        async with s.get(f"{base}/api/alarms/state?token=secret") as r:
+                            d = await r.json()
+                            a1 = next((p for p in d.get("patches", []) if p.get("id") == "a1"), {})
+                            a2 = next((p for p in d.get("patches", []) if p.get("id") == "a2"), {})
+                            out["mem_state"] = (a1.get("ackBy") == "值班A" and a1.get("ackAt", 0) > 0
+                                                and a2.get("mutedUntil", 0) > time.time() * 1000 + 1_000_000)
+                return out
+            r = asyncio.run(run1())
+            check("GET 状态快照无口令被拒(401)", r["no_token"])
+            check("POST 确认无口令被拒(401)", r["ack_no_token"])
+            check("连接即推 alarm-state 初始快照", r["init_state"])
+            check("单条确认成功（count=1）", r["ack"])
+            check("确认后全端广播 alarm-state", r["broadcast"])
+            check("单条静音 30 分钟成功", r["mute"])
+            check("全局静音（直到手动解除）成功", r["global"])
+            check("非法静音时长被拒(400)", r["invalid"])
+            check("空 id 列表被拒(400)", r["empty"])
+            check("状态快照含确认人与静音到期时间", r["mem_state"])
+        finally:
+            _stop_ack_bridge(proc)
+
+        # 重启：验证 JSON 持久化 + 撤销确认/取消静音/解除全局
+        proc2 = _start_ack_bridge(port, td, ["--password", "secret"])
+        try:
+            async def run2():
+                async with aiohttp.ClientSession() as s:
+                    async with s.get(f"{base}/api/alarms/state?token=secret") as r:
+                        d = await r.json()
+                        a1 = next((p for p in d.get("patches", []) if p.get("id") == "a1"), {})
+                        a2 = next((p for p in d.get("patches", []) if p.get("id") == "a2"), {})
+                        persisted = (a1.get("ackBy") == "值班A" and a1.get("ackAt", 0) > 0
+                                     and a2.get("mutedUntil", 0) > time.time() * 1000 + 1_000_000
+                                     and d.get("global", {}).get("muteUntil") == -1)
+                    async with s.post(f"{base}/api/alarms/ack?token=secret",
+                                      json={"ids": ["a1"], "ack": False}) as r:
+                        unack = (await r.json()).get("count") == 1
+                    async with s.post(f"{base}/api/alarms/mute?token=secret",
+                                      json={"ids": ["a2"], "minutes": 0}) as r:
+                        unmute = (await r.json()).get("count") == 1
+                    async with s.post(f"{base}/api/alarms/mute?token=secret",
+                                      json={"scope": "global", "minutes": 0}) as r:
+                        unglobal = (await r.json()).get("global", {}).get("muteUntil") == 0
+                    async with s.get(f"{base}/api/alarms/state?token=secret") as r:
+                        d = await r.json()
+                        a1 = next((p for p in d.get("patches", []) if p.get("id") == "a1"), {})
+                        a2 = next((p for p in d.get("patches", []) if p.get("id") == "a2"), {})
+                        cleared = (a1.get("ackAt") == 0 and a1.get("ackBy") == ""
+                                   and a2.get("mutedUntil") == 0)
+                    return persisted, unack, unmute, unglobal, cleared
+            persisted, unack, unmute, unglobal, cleared = asyncio.run(run2())
+            check("桥接重启后确认/静音状态仍持久化", persisted)
+            check("撤销确认成功", unack)
+            check("取消单条静音成功", unmute)
+            check("解除全局静音成功", unglobal)
+            check("撤销/取消后状态已清空", cleared)
+        finally:
+            _stop_ack_bridge(proc2)
 
 
 if __name__ == "__main__":

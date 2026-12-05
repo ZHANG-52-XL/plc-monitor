@@ -21,7 +21,9 @@ plc功能监控 — 桥接服务（单文件）
 数据目录：
     默认 bridge/data（正式模式）/ bridge/data-demo（模拟模式），可用 --data-dir 覆盖。
     devices.json  保存全部已注册设备配置（手机连上后会自动注册/更新）；
-    alarms.json   报警历史（上限 2000 条滚动），手机接入时同步最近 500 条。
+    alarms.json   报警历史（上限 2000 条滚动），手机接入时同步最近 500 条；
+                  单条确认/静音以补丁字段写回记录（opAt 较新者胜）；
+    alarm-state.json  全局静音状态（确认/静音操作不写 PLC，仅改本地状态）。
 
 说明：
   - S7-1200 需在 TIA Portal 中勾选「允许来自远程对象的 PUT/GET 通信访问」。
@@ -60,6 +62,10 @@ SYNC_ALARM_COUNT = 500  # 新客户端接入时同步的最近报警条数
 KB_TOKEN_TTL = 2 * 3600   # 编辑令牌有效期（秒）：输对解锁后 2 小时内可编辑
 KB_UNLOCK_RATE = 5        # 编辑口令限流：每个来源每分钟最多尝试次数
 KB_ITEM_CAP = 200         # 对策条目上限（滚动丢弃不适用——对策库条目少，超限拒绝新增）
+
+# ---------------------------------------------------------------- 确认/静音
+ALARM_PATCH_CAP = 200     # 单次确认/静音最多操作的报警条数（防误传全量）
+ALARM_MUTE_MAX_MIN = 1440 # 静音时长上限（分钟，24 小时）；0=取消，-1=直到恢复/手动解除
 
 # 初始对策模板：首次启动且 kb.json 不存在时写入。措辞照顾非电气背景的同事。
 DEFAULT_KB = [
@@ -281,10 +287,12 @@ class Store:
         self.alarms_file = self.dir / "alarms.json"
         self.deleted_file = self.dir / "deleted.json"   # 软删除墓碑：防止离线端重连时复活已删设备
         self.kb_file = self.dir / "kb.json"             # 对策库：报警 → 处置步骤
+        self.alarm_state_file = self.dir / "alarm-state.json"  # 全局静音
         self.devices = {}   # id -> device cfg
         self.alarms = []    # 报警记录列表，新的在前
         self.deleted = []   # 已删除的设备 id（墓碑）
         self.kb = []        # 对策条目列表
+        self.alarm_state = {"global": {"muteAt": 0, "muteUntil": 0}}
         self._load()
 
     def _load(self):
@@ -309,6 +317,15 @@ class Store:
                 self.kb = json.loads(self.kb_file.read_text(encoding="utf-8"))
             except Exception as e:
                 LOG.warning("kb.json 读取失败（已忽略）: %s", e)
+        if self.alarm_state_file.exists():
+            try:
+                d = json.loads(self.alarm_state_file.read_text(encoding="utf-8"))
+                g = d.get("global") if isinstance(d, dict) else None
+                if isinstance(g, dict):
+                    self.alarm_state["global"] = {"muteAt": int(g.get("muteAt") or 0),
+                                                  "muteUntil": int(g.get("muteUntil") or 0)}
+            except Exception as e:
+                LOG.warning("alarm-state.json 读取失败（已忽略）: %s", e)
         if not self.kb:
             self.kb = [dict(x) for x in DEFAULT_KB]   # 首次运行写入初始模板
             self.save_kb()
@@ -333,6 +350,40 @@ class Store:
 
     def save_alarms(self):
         _atomic_write(self.alarms_file, self.alarms)
+
+    def save_alarm_state(self):
+        _atomic_write(self.alarm_state_file, self.alarm_state)
+
+    def patch_alarms(self, patches):
+        """把确认/静音补丁写回报警记录：opAt 较新者胜（防旧广播/并发覆盖最新状态）。
+        返回实际生效的补丁（只含成功命中的记录），供 WS 广播与 HTTP 响应复用。"""
+        by_id = {a.get("id"): a for a in self.alarms if a.get("id")}
+        applied = []
+        for p in patches:
+            rec = by_id.get(p.get("id"))
+            if not rec or (rec.get("opAt") or 0) > (p.get("opAt") or 0):
+                continue
+            out = {"id": rec["id"]}
+            for k in ("opAt", "ackAt", "ackBy", "mutedAt", "mutedUntil"):
+                if k in p:
+                    rec[k] = p[k]
+                    out[k] = p[k]
+                else:
+                    out[k] = rec.get(k, "" if k == "ackBy" else 0)
+            applied.append(out)
+        if applied:
+            self.save_alarms()
+        return applied
+
+    def alarm_state_payload(self):
+        """确认/静音状态快照：全局静音 + 最近报警的补丁字段（无补丁的记录不发送）。"""
+        patches = []
+        for a in self.alarms[:SYNC_ALARM_COUNT]:
+            if not a.get("id") or not a.get("opAt"):
+                continue
+            patches.append({k: a.get(k, "" if k == "ackBy" else 0)
+                            for k in ("id", "opAt", "ackAt", "ackBy", "mutedAt", "mutedUntil")})
+        return {"global": dict(self.alarm_state["global"]), "patches": patches}
 
     def register(self, dev):
         if dev["id"] in self.deleted:
@@ -679,6 +730,118 @@ async def kb_post_handler(request):
     return web.json_response({"ok": True, "items": store.kb})
 
 
+# ---------------------------------------------------------------- 报警确认 / 静音
+def parse_mute_minutes(value):
+    """静音时长解析：0=取消、-1=直到恢复/手动解除、1..1440 分钟；非法返回 None。"""
+    if value in (0, "0", -1, "-1"):
+        return int(value)
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if 1 <= n <= ALARM_MUTE_MAX_MIN else None
+
+
+def mute_until(minutes, now_ms):
+    return -1 if minutes == -1 else (now_ms + minutes * 60000 if minutes else 0)
+
+
+def patch_ids(body):
+    """从请求体取 id 列表：支持单条字符串或数组，去重并限量。"""
+    raw = body.get("ids", body.get("id"))
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for x in raw:
+        s = str(x or "").strip()
+        if s and s not in out:
+            out.append(s)
+        if len(out) >= ALARM_PATCH_CAP:
+            break
+    return out
+
+
+async def alarms_state_handler(request):
+    """确认/静音状态快照（HTTP 兜底：WS 未连或页面刷新时可直接拉取）。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    store: Store = request.app["monitor"].store
+    return web.json_response({"ok": True, **store.alarm_state_payload()})
+
+
+async def alarms_ack_handler(request):
+    """单条/批量确认（ack=false 撤销确认）。不写 PLC，只改桥接本地报警记录。
+    桥接设置了访问口令时须携带 ?token=（与 /api/kb 一致）。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    ids = patch_ids(body)
+    if not ids:
+        return web.json_response({"ok": False, "error": "请指定报警记录"}, status=400)
+    now = int(time.time() * 1000)
+    by = str(body.get("by") or "值班")[:32]
+    ack = body.get("ack", True) not in (False, 0, "0", "false", "False")
+    store: Store = request.app["monitor"].store
+    by_id = {a.get("id"): a for a in store.alarms if a.get("id")}
+    patches = []
+    for aid in ids:
+        rec = by_id.get(aid)
+        if not rec:
+            continue
+        patches.append({"id": aid, "opAt": now,
+                        "ackAt": now if ack else 0, "ackBy": by if ack else "",
+                        "mutedAt": rec.get("mutedAt", 0), "mutedUntil": rec.get("mutedUntil", 0)})
+    applied = store.patch_alarms(patches)
+    await request.app["monitor"].broadcast({"type": "alarm-state", **store.alarm_state_payload()})
+    LOG.info("[报警] %s %d 条报警（来源 %s）", "确认" if ack else "撤销确认", len(applied), request.remote or "?")
+    return web.json_response({"ok": True, "count": len(applied), "patches": applied})
+
+
+async def alarms_mute_handler(request):
+    """静音：scope=global 全局（minutes=0/-1/1..1440）；否则按 ids 单条/批量。
+    -1 表示「直到恢复」（单条）或「直到手动解除」（全局）；不写 PLC。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    try:
+        body = await request.json()
+    except ValueError:
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    minutes = parse_mute_minutes(body.get("minutes"))
+    if minutes is None:
+        return web.json_response({"ok": False, "error": f"静音时长须为 0、-1 或 1–{ALARM_MUTE_MAX_MIN} 分钟"}, status=400)
+    now = int(time.time() * 1000)
+    until = mute_until(minutes, now)
+    store: Store = request.app["monitor"].store
+    if body.get("scope") == "global":
+        store.alarm_state["global"] = {"muteAt": now, "muteUntil": until}
+        store.save_alarm_state()
+        payload = store.alarm_state_payload()
+        await request.app["monitor"].broadcast({"type": "alarm-state", **payload})
+        LOG.info("[报警] 全局静音 %s（来源 %s）", "解除" if minutes == 0 else ("直到手动解除" if minutes == -1 else f"{minutes} 分钟"), request.remote or "?")
+        return web.json_response({"ok": True, "count": 0, **payload})
+    ids = patch_ids(body)
+    if not ids:
+        return web.json_response({"ok": False, "error": "请指定报警记录或 scope=global"}, status=400)
+    by_id = {a.get("id"): a for a in store.alarms if a.get("id")}
+    patches = []
+    for aid in ids:
+        rec = by_id.get(aid)
+        if not rec:
+            continue
+        patches.append({"id": aid, "opAt": now,
+                        "ackAt": rec.get("ackAt", 0), "ackBy": rec.get("ackBy", ""),
+                        "mutedAt": now, "mutedUntil": until})
+    applied = store.patch_alarms(patches)
+    await request.app["monitor"].broadcast({"type": "alarm-state", **store.alarm_state_payload()})
+    LOG.info("[报警] 单条静音 %d 条（来源 %s）", len(applied), request.remote or "?")
+    return web.json_response({"ok": True, "count": len(applied), "patches": applied})
+
+
 # ---------------------------------------------------------------- WebSocket
 async def auth_check_handler(request):
     """口令自检端点：前端用 200/401 区分「口令错误」与「桥接断开/网络不通」。"""
@@ -704,6 +867,8 @@ async def ws_handler(request):
         # 连接建立即同步报警历史（与是否已注册设备无关，保证新手机也能拿到全部历史）
         await ws.send_json({"type": "alarms",
                             "records": monitor.store.recent_alarms(SYNC_ALARM_COUNT)})
+        # 确认/静音状态快照：新端连上即可看到其他端的操作（全局静音 + 单条补丁）
+        await ws.send_json({"type": "alarm-state", **monitor.store.alarm_state_payload()})
         # 并推送权威设备列表与墓碑：新端连上即可看到其他端添加的设备（跨端同步）
         await ws.send_json({"type": "devices", "devices": list(monitor.store.devices.values()),
                             "deleted": list(monitor.store.deleted)})
@@ -814,6 +979,9 @@ def main():
     app.router.add_get("/api/kb", kb_get_handler)
     app.router.add_post("/api/kb/unlock", kb_unlock_handler)
     app.router.add_post("/api/kb", kb_post_handler)
+    app.router.add_get("/api/alarms/state", alarms_state_handler)
+    app.router.add_post("/api/alarms/ack", alarms_ack_handler)
+    app.router.add_post("/api/alarms/mute", alarms_mute_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
@@ -825,6 +993,7 @@ def main():
     LOG.info("  访问口令: %s", "已启用（连接需携带口令）" if password else "未启用（局域网内任何人可查看数据）")
     LOG.info("  对策库: %d 条初始模板；编辑权限 %s", len(store.kb),
              "已启用（需编辑口令解锁）" if kb_password else "只读（未配置 kb-password.txt）")
+    LOG.info("  报警确认/静音: 已启用（桥接本地状态，不写 PLC；跨端实时同步）")
     LOG.info("  日志文件: %s（崩溃后可从此追溯现场）", data_dir / "bridge.log")
     LOG.info("  按 Ctrl+C 停止")
     LOG.info("=" * 52)

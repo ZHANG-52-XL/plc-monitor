@@ -226,3 +226,45 @@ test('backupDue: 30 天阈值边界（29 天不提醒 / 31 天提醒）', () => 
   assert.equal(Lib.backupDue(now - 31 * 86400000, now, true), true);
   assert.equal(Lib.backupDue(now - 30 * 86400000 - 1000, now, true), true);
 });
+
+/* ---------- 报警确认 / 静音（切片三） ---------- */
+test('alarmMuted: 单条限时静音 / 直到恢复 / 全局静音', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(Lib.alarmMuted({ mutedUntil: 0 }, now, 0), false);
+  assert.equal(Lib.alarmMuted({ mutedUntil: now + 60000 }, now, 0), true);
+  assert.equal(Lib.alarmMuted({ mutedUntil: now - 1 }, now, 0), false);
+  assert.equal(Lib.alarmMuted({ mutedUntil: -1 }, now, 0), true);
+  assert.equal(Lib.alarmMuted({ mutedUntil: 0 }, now, -1), true);
+  assert.equal(Lib.alarmMuted({ mutedUntil: 0 }, now, now + 60000), true);
+  assert.equal(Lib.alarmMuted({ mutedUntil: 0 }, now, now - 1), false);
+});
+test('muteRemainText: 直到恢复/手动解除、剩余分钟与到期', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(Lib.muteRemainText(-1, now, false), '直到恢复');
+  assert.equal(Lib.muteRemainText(-1, now, true), '直到手动解除');
+  assert.equal(Lib.muteRemainText(now + 30 * 60000, now), '剩余 30 分钟');
+  assert.equal(Lib.muteRemainText(now + 1000, now), '即将结束');
+  assert.equal(Lib.muteRemainText(now - 1, now), '');
+});
+test('normalizeMuteMinutes: 0/-1/1..1440 合法，越界与非整数拒绝', () => {
+  assert.equal(Lib.normalizeMuteMinutes(0), 0);
+  assert.equal(Lib.normalizeMuteMinutes('-1'), -1);
+  assert.equal(Lib.normalizeMuteMinutes(30), 30);
+  assert.equal(Lib.normalizeMuteMinutes(1440), 1440);
+  assert.equal(Lib.normalizeMuteMinutes(1441), null);
+  assert.equal(Lib.normalizeMuteMinutes(0.5), null);
+  assert.equal(Lib.normalizeMuteMinutes('abc'), null);
+});
+test('applyAlarmPatch: 较新补丁覆盖，旧补丁不回退，缺省字段保留', () => {
+  const rec = { id: 'a1', opAt: 100, ackAt: 100, ackBy: '值班', mutedUntil: 0 };
+  const newer = Lib.applyAlarmPatch(rec, { id: 'a1', opAt: 200, ackAt: 0, ackBy: '', mutedUntil: -1 });
+  assert.equal(newer.ackAt, 0);
+  assert.equal(newer.ackBy, '');
+  assert.equal(newer.mutedUntil, -1);
+  assert.equal(rec.ackAt, 100, '原记录不被就地修改（避免脏数据）');
+  const older = Lib.applyAlarmPatch(newer, { id: 'a1', opAt: 150, ackAt: 150, ackBy: '旧' });
+  assert.equal(older, newer, '旧补丁整包忽略');
+  const partial = Lib.applyAlarmPatch(newer, { id: 'a1', opAt: 300, mutedUntil: 0 });
+  assert.equal(partial.ackAt, 0, '补丁未携带的字段保持原值');
+  assert.equal(partial.mutedUntil, 0);
+});

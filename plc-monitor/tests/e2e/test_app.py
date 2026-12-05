@@ -12,6 +12,7 @@ import json
 import subprocess
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
@@ -908,6 +909,7 @@ def main():
             t16_remote_guide(browser)
             t17_kb_ui(browser)
             t18_agent_alarms(browser)
+            t19_ack_mute(browser)
             browser.close()
     finally:
         bridge.stop()
@@ -918,6 +920,87 @@ def main():
             print(f"  ✗ {name} {detail}")
         sys.exit(1)
     print("E2E TESTS PASSED")
+
+
+def t19_ack_mute(browser):
+    """[T19] 智能体报警确认/静音：确认、单条静音、全局静音、跨端同步与桥接快照。"""
+    print("\n[T19] 智能体报警确认/静音（demo 阈值越限）")
+    b = Bridge(8099)
+    b.start()
+    try:
+        ctx_a = browser.new_context(viewport={"width": 1280, "height": 900})
+        page_a = ctx_a.new_page()
+        page_a.goto("http://127.0.0.1:8099/")
+        page_a.wait_for_selector('#status-text')
+        # 演示设备：★关键 + 上限 80（demo 16 秒方波，9 秒越限）
+        page_a.click('[data-tab="devices"]')
+        page_a.click('#btn-add-device')
+        page_a.fill('#f-name', '静音演示机')
+        page_a.fill('#f-ip', '192.168.0.1')
+        item = page_a.locator('.var-editor-item').first
+        item.locator('.ve-name').fill('炉温')
+        item.locator('.ve-type').select_option('Real')
+        item.locator('.ve-db').fill('1')
+        item.locator('.ve-off').fill('0')
+        item.locator('.ve-key').check()
+        page_a.wait_for_selector('.ve-ext:not([hidden])')
+        item.locator('.ve-limit-hi').fill('80')
+        page_a.click('#editor-save')
+        page_a.wait_for_timeout(600)
+        page_a.click('[data-tab="agent"]')
+
+        def click_in_window(selector):
+            """报警方波每 16 秒有 9 秒活跃窗口：卡片的按钮可能在点击前恢复消失，重试下一轮。"""
+            end = time.time() + 75
+            while time.time() < end:
+                try:
+                    page_a.wait_for_selector('.agent-alarm-card', timeout=4000)
+                    page_a.locator(selector).first.click(timeout=2500)
+                    return True
+                except Exception:
+                    continue
+            return False
+
+        check("活跃报警卡片可点击确认", click_in_window('.agent-alarm-card [data-aa="ack"]'))
+        page_a.wait_for_selector('.agent-alarm-card [data-aa="unack"]', timeout=5000)
+        meta = page_a.locator('.agent-alarm-card .aa-meta').first.inner_text()
+        check("确认后卡片标记已确认", "已确认" in meta)
+        check("活跃报警卡片可点击静音30分钟", click_in_window('.agent-alarm-card [data-aa="mute"][data-min="30"]'))
+        page_a.wait_for_selector('.agent-alarm-card [data-aa="unmute"]', timeout=5000)
+        meta = page_a.locator('.agent-alarm-card .aa-meta').first.inner_text()
+        check("静音后卡片标记静音中", "静音中" in meta)
+
+        # 桥接快照：确认人/静音到期时间已落盘（权威源，不受 UI 刷新影响）
+        state = json.loads(urllib.request.urlopen("http://127.0.0.1:8099/api/alarms/state", timeout=3).read())
+        patches = state.get("patches", [])
+        check("桥接状态快照含确认人与静音到期时间",
+              bool(patches) and patches[0].get("ackBy") == "值班"
+              and patches[0].get("mutedUntil", 0) > time.time() * 1000)
+
+        # 全局静音 + 跨端同步
+        page_a.click('[data-aa="mute-global"][data-min="60"]')
+        page_a.wait_for_selector('.aa-global-bar', timeout=5000)
+        check("全局静音条出现", "全局静音中" in page_a.locator('.aa-global-bar').inner_text())
+        ctx_b = browser.new_context()
+        page_b = ctx_b.new_page()
+        page_b.goto("http://127.0.0.1:8099/")
+        page_b.wait_for_selector('#status-text')
+        page_b.click('[data-tab="agent"]')
+        page_b.wait_for_selector('.aa-global-bar', timeout=5000)
+        check("另一客户端同步全局静音", "全局静音中" in page_b.locator('.aa-global-bar').inner_text())
+        page_a.click('[data-aa="global-cancel"]')
+        page_b.wait_for_selector('.aa-global-bar', state='detached', timeout=5000)
+        check("解除后另一客户端同步取消", page_b.locator('.aa-global-bar').count() == 0)
+
+        # 报警页标记同步可见（进行中或已恢复都带确认标记）
+        page_a.click('[data-tab="alarms"]')
+        page_a.wait_for_timeout(400)
+        body = page_a.locator('#alarm-current').inner_text() + page_a.locator('#alarm-history').inner_text()
+        check("报警页显示已确认标记", "已确认" in body)
+        ctx_b.close()
+        ctx_a.close()
+    finally:
+        b.stop()
 
 
 if __name__ == "__main__":
