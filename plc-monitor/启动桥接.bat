@@ -17,7 +17,12 @@ if not defined PY (
     pause
     goto :eof
 )
-cd /d C:\Users\XZL\Desktop\my-fitness-app\plc-monitor\bridge
+rem ---- Work dir: D drive (migrated 2026-12-05); fall back to old C path if missing ----
+if exist "D:\my-fitness-app\plc-monitor\bridge\bridge.py" (
+    cd /d D:\my-fitness-app\plc-monitor\bridge
+) else (
+    cd /d C:\Users\XZL\Desktop\my-fitness-app\plc-monitor\bridge
+)
 echo ================================================
 echo   PLC Monitor Bridge (REAL MODE)
 echo   Keep this window OPEN. Stop: close window.
