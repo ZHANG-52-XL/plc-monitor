@@ -10,6 +10,9 @@
 | 2026-12-06 | Live bridge restart and real LLM question | passed | SW served `plc-monitor-v32`; `/api/llm` reported `enabled=true`; SSE trace emitted security/context/kb/llm steps plus true streaming deltas; answer was field-grounded and contained no PLC write advice. |
 | 2026-12-06 | `git status -sb` before handoff setup | passed | `main...origin/main`, clean working tree at `fd73614`. |
 | 2026-12-06 | Handoff bootstrap dry-run then apply | passed | Multi-layout scaffold created; no overwrite of existing handoff state because none existed. |
+| 2026-12-06 | `maintain_handoff.py --check` and `--compact-if-needed` | passed | changed=0, warnings=0, unresolved=0. |
+| 2026-12-06 | Full suite rerun after handoff setup | passed | 390 checks green; no product code changed. |
+| 2026-12-06 | Handoff commit and push | passed | Commit `f37fffc` pushed; `main...origin/main` clean. |
 | 2026-12-06 | Cloudflare v32 publish | not run | Awaiting explicit user confirmation; production still v31. |
 
 ## Validation Guidelines

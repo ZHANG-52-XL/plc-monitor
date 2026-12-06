@@ -17,6 +17,8 @@
   - `AGENT_SESSION_PROMPTS.md`: reusable startup/continuation/closeout prompts.
   - `.gitignore`: local handoff override entries added by bootstrap.
 - Result: Initial handoff mechanism scaffolded and populated with verified repository facts; no `UNKNOWN` placeholders remain in workspace/snapshot/backlog/risks except explicitly unresolved site state.
+- Bootstrap default gitignore entries for handoff files were removed so continuity state is committed and灾备 via GitHub.
+- Full suite rerun unchanged at 390 green; maintenance check `changed=0 warnings=0 unresolved=0`; committed as `f37fffc` and pushed to `origin/main`.
 - Remaining risks: Cloudflare v32 publish awaits user confirmation; A12 site work is user-side only.
 
 ## 2026-12-06 Earlier: Slice Seven (AI thinking trace)
