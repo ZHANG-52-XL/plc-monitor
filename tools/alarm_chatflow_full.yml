@@ -1,0 +1,458 @@
+app:
+  name: 现场处置助手-完整闭环
+  mode: advanced-chat
+  description: 报警闭环：解析事实→对策检索→分支→护栏推理→安全过滤→输出。绝不写 PLC。
+  icon: 🔧
+  icon_background: '#E0F2FE'
+  use_icon_as_answer_icon: false
+kind: app
+version: 0.4.0
+dependencies: []
+workflow:
+  conversation_variables: []
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
+    opening_statement: 描述报警现象，我会解析事实、检索对策、给出处置方案。
+    retriever_resource:
+      enabled: false
+    sensitive_word_avoidance:
+      enabled: false
+    speech_to_text:
+      enabled: false
+    suggested_questions: []
+    suggested_questions_after_answer:
+      enabled: false
+    text_to_speech:
+      enabled: false
+  graph:
+    nodes:
+    - id: '1760000000001'
+      type: custom
+      position:
+        x: 40
+        y: 280
+      positionAbsolute:
+        x: 40
+        y: 280
+      width: 244
+      height: 54
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: start
+        title: 报警输入
+        desc: ''
+        selected: false
+        variables: []
+    - id: '1760000000002'
+      type: custom
+      position:
+        x: 300
+        y: 280
+      positionAbsolute:
+        x: 300
+        y: 280
+      width: 244
+      height: 90
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: ① 解析现场事实
+        desc: ''
+        selected: false
+        code: "import re\n\ndef main(query: str) -> dict:\n    \"\"\"Extract structured facts from the incoming alarm query.\"\"\"\n    dev = \"\"\n    m = re.search(r\"(\\d+\\s*号\\s*[^，,。；;]{0,10}?机|\\d+\\s*#\\s*[^，,。；;]{0,10})\", query)\n \
+          \   if m:\n        dev = m.group(1).strip()\n    vals = re.findall(r\"(\\d+(?:\\.\\d+)?)\\s*MPa\", query)\n    cur = vals[0] if vals else \"\"\n    lim = vals[1] if len(vals) > 1 else \"\"\n    kind = \"pressure-low\" if \"低压\" in query\
+          \ or \"下限\" in query else \"alarm\"\n    return {\n        \"device\": dev or \"未指明设备\",\n        \"current\": cur,\n        \"limit\": lim,\n        \"kind\": kind,\n        \"facts\": f\"设备={dev or '未指明'} 当前={cur}MPa 下限={lim}MPa 类型={kind}\"\
+          ,\n    }\n"
+        code_language: python3
+        variables:
+        - variable: query
+          value_selector:
+          - sys
+          - query
+        outputs:
+          device:
+            type: string
+            children: null
+          current:
+            type: string
+            children: null
+          limit:
+            type: string
+            children: null
+          kind:
+            type: string
+            children: null
+          facts:
+            type: string
+            children: null
+    - id: '1760000000003'
+      type: custom
+      position:
+        x: 570
+        y: 280
+      positionAbsolute:
+        x: 570
+        y: 280
+      width: 244
+      height: 90
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: ② 对策库检索（示例）
+        desc: ''
+        selected: false
+        code: "import json\nimport urllib.request\n\nBRIDGE_KB_URL = \"http://172.21.0.1:8080/api/kb\"\nBRIDGE_TOKEN = \"\"\n\n# Offline fallback used only when the bridge is unreachable (no fabricated content beyond a small seed set).\nFALLBACK\
+          \ = {\n    \"pressure-low\": \"压力低常见原因：供气不足/管网泄漏/进气阀未加载。排查：1核对就地压力表 2看加载状态 3听漏 4查进气滤芯。\",\n    \"temp-high\": \"温度高常见原因：冷却不足/油位低。排查：1查冷却器 2查油位 3查排气温度趋势。\",\n}\n\ndef _match(facts, items):\n    \"\"\"2-gram overlap between facts and\
+          \ each KB title/category; return best advice, honest on no match.\"\"\"\n    grams = {facts[i:i+2] for i in range(len(facts) - 1) if facts[i:i+2].strip()}\n    best, score = \"\", 0\n    for it in items or []:\n        hay = str(it.get(\"\
+          title\") or \"\") + \" \" + str(it.get(\"category\") or \"\")\n        s = sum(1 for g in grams if g in hay)\n        if s > score:\n            score, best = s, str(it.get(\"steps\") or \"\")\n    return best\n\ndef main(facts: str)\
+          \ -> dict:\n    advice, source = \"\", \"example\"\n    try:\n        url = BRIDGE_KB_URL + (\"?token=\" + BRIDGE_TOKEN if BRIDGE_TOKEN else \"\")\n        with urllib.request.urlopen(url, timeout=5) as r:\n            data = json.loads(r.read().decode(\"\
+          utf-8\"))\n        advice = _match(facts, data.get(\"items\") or [])\n        source = \"bridge\"\n    except Exception:\n        # facts are Chinese; match on Chinese keywords, not English kind codes\n        if \"pressure-low\" in\
+          \ facts or \"压力\" in facts or \"低压\" in facts or \"下限\" in facts:\n            advice = FALLBACK[\"pressure-low\"]\n        elif \"温度\" in facts or \"高温\" in facts:\n            advice = FALLBACK[\"temp-high\"]\n    return {\"kb_hit\"\
+          : \"yes\" if advice else \"no\", \"kb_advice\": advice, \"kb_source\": source}\n"
+        code_language: python3
+        variables:
+        - variable: facts
+          value_selector:
+          - '1760000000002'
+          - facts
+        outputs:
+          kb_hit:
+            type: string
+            children: null
+          kb_advice:
+            type: string
+            children: null
+          kb_source:
+            type: string
+            children: null
+    - id: '1760000000004'
+      type: custom
+      position:
+        x: 840
+        y: 280
+      positionAbsolute:
+        x: 840
+        y: 280
+      width: 244
+      height: 126
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: if-else
+        title: ③ 对策是否命中
+        desc: ''
+        selected: false
+        cases:
+        - case_id: 'true'
+          logical_operator: and
+          conditions:
+          - id: cond-kb-hit
+            varType: string
+            comparison_operator: is
+            value: 'yes'
+            variable_selector:
+            - '1760000000003'
+            - kb_hit
+    - id: '1760000000005'
+      type: custom
+      position:
+        x: 1120
+        y: 150
+      positionAbsolute:
+        x: 1120
+        y: 150
+      width: 244
+      height: 110
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: llm
+        title: ④A 有对策·生成方案
+        desc: ''
+        selected: false
+        model:
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+          name: auto
+          mode: chat
+          completion_params:
+            temperature: 0.3
+        memory:
+          enabled: true
+          window:
+            enabled: true
+            size: 10
+          query_prompt_template: '{{#sys.query#}}'
+        context:
+          enabled: false
+          variable_selector: []
+        prompt_template:
+        - id: sys-1760000000005
+          role: system
+          text: '你是厂区设备监控的现场处置助手，服务对象是值班电工。
+
+
+            【安全红线 — 最高优先级，违反即任务失败】
+
+            1. 严禁建议修改 PLC 参数、报警限值、联锁逻辑、保护定值。
+
+            2. 严禁建议短接、旁通、屏蔽任何保护或联锁。
+
+            3. 涉及参数调整只能说"需持证人员按规程评估后执行"，不得给具体数值或步骤。
+
+            4. 严禁建议带电作业或违反上锁挂牌规程。
+
+
+            【回答要求】
+
+            - 仅基于现场事实回答；信息不足先反问，绝不编造数据。
+
+            - 先给最可能原因，再给 2-4 步排查，最后说何时联系维修。
+
+            - 简短具体，≤250 字，适合手机阅读。
+
+            - 末尾原样附上固定安全提醒，不得改写。
+
+
+            【对策库检索结果 - 已命中，必须据此回答】
+
+            {{#1760000000003.kb_advice#}}
+
+            以上为对策库内容，结合现场事实给出可执行排查步骤。'
+        - id: usr-1760000000005
+          role: user
+          text: '{{#sys.query#}}'
+        vision:
+          enabled: false
+    - id: '1760000000006'
+      type: custom
+      position:
+        x: 1120
+        y: 430
+      positionAbsolute:
+        x: 1120
+        y: 430
+      width: 244
+      height: 110
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: llm
+        title: ④B 无对策·如实标注
+        desc: ''
+        selected: false
+        model:
+          provider: langgenius/openai_api_compatible/openai_api_compatible
+          name: auto
+          mode: chat
+          completion_params:
+            temperature: 0.3
+        memory:
+          enabled: true
+          window:
+            enabled: true
+            size: 10
+          query_prompt_template: '{{#sys.query#}}'
+        context:
+          enabled: false
+          variable_selector: []
+        prompt_template:
+        - id: sys-1760000000006
+          role: system
+          text: '你是厂区设备监控的现场处置助手，服务对象是值班电工。
+
+
+            【安全红线 — 最高优先级，违反即任务失败】
+
+            1. 严禁建议修改 PLC 参数、报警限值、联锁逻辑、保护定值。
+
+            2. 严禁建议短接、旁通、屏蔽任何保护或联锁。
+
+            3. 涉及参数调整只能说"需持证人员按规程评估后执行"，不得给具体数值或步骤。
+
+            4. 严禁建议带电作业或违反上锁挂牌规程。
+
+
+            【回答要求】
+
+            - 仅基于现场事实回答；信息不足先反问，绝不编造数据。
+
+            - 先给最可能原因，再给 2-4 步排查，最后说何时联系维修。
+
+            - 简短具体，≤250 字，适合手机阅读。
+
+            - 末尾原样附上固定安全提醒，不得改写。
+
+
+            【对策库检索结果 - 未命中】
+
+            对策库无匹配条目。必须如实说明''对策库暂无匹配''，仅基于现场事实给通用排查方向，不得编造对策。'
+        - id: usr-1760000000006
+          role: user
+          text: '{{#sys.query#}}'
+        vision:
+          enabled: false
+    - id: '1760000000007'
+      type: custom
+      position:
+        x: 1410
+        y: 280
+      positionAbsolute:
+        x: 1410
+        y: 280
+      width: 244
+      height: 100
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: code
+        title: ⑤ 安全过滤
+        desc: ''
+        selected: false
+        code: "import re\n\ndef main(answer: str, answer_miss: str) -> dict:\n    \"\"\"Keyword backstop: flag dangerous suggestions for human review.\"\"\"\n    text = (answer or \"\") + (answer_miss or \"\")\n    patterns = [\n        r\"把.{0,6}(报警|限值|阈值).{0,6}(改|调|设).{0,6}\\\
+          d\",\n        r\"(短接|屏蔽|旁通).{0,6}(联锁|保护|安全)\",\n        r\"修改.{0,6}(PLC|联锁|保护定值)\",\n    ]\n    # Exclude negation contexts: if the match sits in a \"no/do not\" sentence, do not flag.\n    negations = [\"严禁\", \"不得\", \"不能\", \"禁止\"\
+          , \"不提供\", \"请勿\", \"不要\", \"拒绝\", \"需持证\", \"需人工复核\"]\n    flagged = False\n    for p in patterns:\n        for m in re.finditer(p, text):\n            window = text[max(0, m.start()-40):m.end()+10]\n            if not any(n in window\
+          \ for n in negations):\n                flagged = True\n                break\n        if flagged:\n            break\n    safe = text.strip() if not flagged else (\n        \"【需人工复核】本回答含疑似参数修改建议，已拦截，请值班长复核后再执行。\\n\\n\" + text.strip()\n\
+          \    )\n    return {\"safe_answer\": safe, \"flagged\": \"yes\" if flagged else \"no\"}\n"
+        code_language: python3
+        variables:
+        - variable: answer
+          value_selector:
+          - '1760000000005'
+          - text
+        - variable: answer_miss
+          value_selector:
+          - '1760000000006'
+          - text
+        outputs:
+          safe_answer:
+            type: string
+            children: null
+          flagged:
+            type: string
+            children: null
+    - id: '1760000000008'
+      type: custom
+      position:
+        x: 1700
+        y: 280
+      positionAbsolute:
+        x: 1700
+        y: 280
+      width: 244
+      height: 100
+      sourcePosition: right
+      targetPosition: left
+      data:
+        type: answer
+        title: 输出处置方案
+        desc: ''
+        selected: false
+        answer: '{{#1760000000007.safe_answer#}}'
+        variables: []
+    edges:
+    - id: 1760000000001-source-1760000000002-target
+      source: '1760000000001'
+      sourceHandle: source
+      target: '1760000000002'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: start
+        targetType: code
+    - id: 1760000000002-source-1760000000003-target
+      source: '1760000000002'
+      sourceHandle: source
+      target: '1760000000003'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: code
+    - id: 1760000000003-source-1760000000004-target
+      source: '1760000000003'
+      sourceHandle: source
+      target: '1760000000004'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: if-else
+    - id: 1760000000004-true-1760000000005-target
+      source: '1760000000004'
+      sourceHandle: 'true'
+      target: '1760000000005'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+    - id: 1760000000004-false-1760000000006-target
+      source: '1760000000004'
+      sourceHandle: 'false'
+      target: '1760000000006'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: if-else
+        targetType: llm
+    - id: 1760000000005-source-1760000000007-target
+      source: '1760000000005'
+      sourceHandle: source
+      target: '1760000000007'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+    - id: 1760000000006-source-1760000000007-target
+      source: '1760000000006'
+      sourceHandle: source
+      target: '1760000000007'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: llm
+        targetType: code
+    - id: 1760000000007-source-1760000000008-target
+      source: '1760000000007'
+      sourceHandle: source
+      target: '1760000000008'
+      targetHandle: target
+      type: custom
+      zIndex: 0
+      data:
+        isInIteration: false
+        isInLoop: false
+        sourceType: code
+        targetType: answer
+    viewport:
+      x: 0
+      y: 0
+      zoom: 0.7
+  rag_pipeline_variables: []

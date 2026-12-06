@@ -38,6 +38,7 @@ import logging
 import math
 import queue
 import random
+import re
 import secrets
 import socket
 import subprocess
@@ -110,6 +111,16 @@ LLM_SYSTEM_PROMPT = (
     "只根据提供的现场信息作答，不确定就说不确定，绝不编造设备参数或故障结论。"
     "回答用简体中文，不要使用 Markdown 标题。"
 )
+
+# ---------------------------------------------------------------- Dify 报警智能体（Step2）
+# 报警触发时异步调用本地 Dify Chatflow（/v1/chat-messages，一次报警一个会话）。
+# 默认关闭（总开关）：须 bridge/dify-config.json {"enabled": true} 显式开启。
+# 懒连接：启动时不探测 Dify；报警来了才调，失败/超时走 WorkBuddy 通道兜底。
+# 红线：Dify 只做决策层；报警判定/播报/显示全在桥接，Dify 挂了保命功能照常。
+DIFY_DEFAULT_URL = "http://host.docker.internal:8081/v1/chat-messages"  # Dify 容器访问宿主机桥接同机
+DIFY_TIMEOUT_SEC = 30            # Dify 调用超时（超时即走兜底）
+DIFY_ADVICE_MAX = 1500           # 写回 advice 的长度上限（防异常长文刷屏）
+DIFY_QUERY_PREFIX = "现场报警，请给出处置方案："
 
 # 初始对策模板：首次启动且 kb.json 不存在时写入。措辞照顾非电气背景的同事。
 DEFAULT_KB = [
@@ -419,6 +430,21 @@ class Store:
             self.save_alarms()
         return applied
 
+    def set_alarm_advice(self, alarm_id, advice, conversation_id=""):
+        """按 id 写回智能体方案（advice）+ 会话 id，供工作台显示与后续追问。
+        只改这两个字段，不碰 ack/mute/opAt（防覆盖确认状态）。返回是否命中。"""
+        hit = False
+        for a in self.alarms:
+            if a.get("id") == alarm_id:
+                a["advice"] = advice
+                if conversation_id:
+                    a["conversationId"] = conversation_id
+                hit = True
+                break
+        if hit:
+            self.save_alarms()
+        return hit
+
     def alarm_state_payload(self):
         """确认/静音状态快照：全局静音 + 最近报警的补丁字段（无补丁的记录不发送）。"""
         patches = []
@@ -681,6 +707,31 @@ class TTSAnnouncer:
             LOG.warning("[语音] 入队失败（已忽略）: %s", e)
             return False
 
+    def speak_advice(self, advice, alarm_id=""):
+        """两段式播报第二段：方案回来后补播处置要点。
+        受 enabled 总开关约束；用独立去重键（advice-{id}），不与报警摘要互撞。
+        文本截断到适合播报的长度，去掉 Markdown 符号。失败只记日志。"""
+        try:
+            if not self.config.get("enabled"):
+                return False
+            text = str(advice or "").replace("*", "").replace("#", "").strip()
+            text = re.sub(r"\s+", " ", text)[:220]
+            if not text:
+                return False
+            key = ("advice", alarm_id)
+            now = int(time.time() * 1000)
+            dedupe = int(self.config.get("dedupeSec", 30))
+            if dedupe > 0 and now - self._last_spoke.get(key, 0) < dedupe * 1000:
+                return False
+            self._last_spoke[key] = now
+            cfg = self.config
+            self._q.put((text, int(cfg.get("volume", 80)), int(cfg.get("rate", 0)),
+                         alarm_id, now))
+            return True
+        except Exception as e:
+            LOG.warning("[语音] 方案补播入队失败（已忽略）: %s", e)
+            return False
+
     def test_speak(self, text):
         """手动测试播报：绕过 enabled/去重，直接入队（前端"测试播报"按钮）。"""
         text = str(text or "语音播报测试，设备监控正常")[:120]
@@ -709,9 +760,12 @@ class TTSAnnouncer:
 class Monitor:
     """7×24 设备监控：轮询 + 报警边沿判定 + 向所有在线客户端广播。"""
 
-    def __init__(self, store: Store, tts=None):
+    def __init__(self, store: Store, tts=None, dify_cfg=None, llm_cfg=None):
         self.store = store
         self.tts = tts               # 语音播报器（可选；测试纯逻辑时可不传）
+        self.dify_cfg = dify_cfg     # Dify 报警智能体配置（含 enabled 总开关）
+        self.llm_cfg = llm_cfg       # WorkBuddy 兜底配置（Dify 失败时用）
+        self._advice_tasks = set()   # 在途的方案生成任务（防 GC）
         self.clients = set()        # 已连接的 WebSocket
         self.tasks = {}             # device_id -> asyncio.Task
         self.prev_alarm = {}        # (device_id, varName, kind) -> 0/1
@@ -772,6 +826,49 @@ class Monitor:
                 dead.append(ws)
         for ws in dead:
             self.clients.discard(ws)
+
+    async def _alarm_advice(self, rec):
+        """报警异步生成处置方案（不阻塞轮询/广播/播报）。
+        流程：Dify Chatflow（一次报警一会话）→ 失败走 WorkBuddy 兜底 → 写回 advice
+        → WS 广播 alarm-advice（工作台显示）→ 两段式播报（补播方案要点）。
+        全程吞掉异常只记日志：智能体挂掉绝不影响保命功能。"""
+        loop = asyncio.get_running_loop()
+        answer, cid, source = "", "", "dify"
+        try:
+            cfg = self.dify_cfg or {}
+            # 总开关：关闭时不做任何方案生成（即使被误调用），保命功能零依赖
+            if not cfg.get("enabled") and not (self.llm_cfg or {}).get("enabled"):
+                return
+            question = build_alarm_question(rec, self.store)
+            if cfg.get("enabled"):
+                try:
+                    answer, cid = await loop.run_in_executor(
+                        None, dify_call_sync, cfg, question, rec.get("deviceId") or "bridge")
+                except Exception as e:
+                    LOG.warning("[智能体] Dify 调用失败，尝试兜底：%s", e)
+            if not answer and (self.llm_cfg or {}).get("enabled"):
+                source = "workbuddy"
+                context = build_llm_context(self.store)
+                try:
+                    answer = await loop.run_in_executor(
+                        None, llm_call_sync, self.llm_cfg, question, context)
+                except Exception as e:
+                    LOG.warning("[智能体] WorkBuddy 兜底也失败：%s", e)
+            if not answer:
+                LOG.info("[智能体] 未生成方案（Dify/兜底均未启用或失败），跳过")
+                return
+            hit = self.store.set_alarm_advice(rec.get("id"), answer, cid)
+            if not hit:
+                LOG.info("[智能体] 报警 %s 已不在历史中，跳过写回", rec.get("id"))
+                return
+            await self.broadcast({"type": "alarm-advice", "id": rec.get("id"),
+                                  "advice": answer, "conversationId": cid,
+                                  "source": source, "at": int(time.time() * 1000)})
+            # 两段式播报：报警触发时已播摘要（_monitor），这里补播方案要点
+            if self.tts:
+                self.tts.speak_advice(answer, rec.get("id"))
+        except Exception as e:
+            LOG.warning("[智能体] 方案生成异常（已忽略）: %s", e)
 
     def _edge(self, dev_id, cfg, name, kind, active, ts, kb_id, value=None, extra=None):
         """通用报警边沿判定：0→1 触发，1→0 恢复。键 (dev, name, kind)——
@@ -873,9 +970,14 @@ class Monitor:
                                       "ts": ts, "values": values})
                 for rec in self.eval_alarms(cfg, values, ts):
                     await self.broadcast({"type": "alarm", "record": rec})
-                    # 语音播报：判定/去重在专用线程内完成，绝不阻塞 PLC 轮询与 WS 广播
+                    # 语音播报第一段：摘要（判定/去重在专用线程，绝不阻塞 PLC 轮询与 WS 广播）
                     if self.tts:
                         self.tts.announce(rec)
+                    # 智能体方案：仅新触发（非恢复）才生成；异步任务，失败不影响保命功能
+                    if not rec.get("restoredAt") and (self.dify_cfg or {}).get("enabled"):
+                        task = asyncio.create_task(self._alarm_advice(rec))
+                        self._advice_tasks.add(task)
+                        task.add_done_callback(self._advice_tasks.discard)
                 self.last_err.pop(dev_id, None)
                 if dev_id in self._had_err:
                     self._had_err.discard(dev_id)
@@ -1201,6 +1303,65 @@ def resolve_llm_config(cli_value, bridge_dir: Path):
     cfg["origin"] = str(cfg.get("origin") or "").strip().rstrip("/")
     cfg["publishableKey"] = str(cfg.get("publishableKey") or "").strip()
     return cfg
+
+
+def resolve_dify_config(cli_value, bridge_dir: Path):
+    """读取 Dify 报警智能体配置：CLI 覆盖 > bridge/dify-config.json > 默认值。
+    结构：{"enabled": bool, "url": str, "apiKey": str}
+    默认 enabled=false（总开关）——须显式开启；url 指向本地 Dify Service API。"""
+    cfg = {"enabled": False, "url": DIFY_DEFAULT_URL, "apiKey": ""}
+    path = Path(cli_value) if cli_value else (bridge_dir / "dify-config.json")
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                for k in ("enabled", "url", "apiKey"):
+                    if k in data:
+                        cfg[k] = data[k]
+        except (OSError, ValueError) as e:
+            LOG.warning("[Dify] dify-config.json 读取失败，使用默认值：%s", e)
+    cfg["enabled"] = cfg["enabled"] is True or cfg["enabled"] == "true"
+    cfg["url"] = str(cfg.get("url") or "").strip().rstrip("/")
+    cfg["apiKey"] = str(cfg.get("apiKey") or "").strip()
+    return cfg
+
+
+def dify_call_sync(cfg, question, user, conversation_id=""):
+    """同步调用 Dify Chatflow，返回 (answer, conversation_id)。异常向上抛，由调用方走兜底。
+    使用标准库 urllib（与 llm_call_sync 同口径），调用放在 executor 中避免阻塞事件循环。"""
+    url = cfg.get("url") or DIFY_DEFAULT_URL
+    if not url or not cfg.get("apiKey"):
+        raise ValueError("Dify 配置不完整：缺少 url 或 apiKey")
+    body = {"query": question, "inputs": {}, "user": user, "stream": False}
+    if conversation_id:
+        body["conversation_id"] = conversation_id
+    req = urllib.request.Request(
+        url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + cfg["apiKey"]})
+    with urllib.request.urlopen(req, timeout=DIFY_TIMEOUT_SEC) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    answer = str(data.get("answer") or "").strip()
+    cid = str(data.get("conversation_id") or "")
+    if not answer:
+        raise RuntimeError("Dify 返回了空回答")
+    return answer[:DIFY_ADVICE_MAX], cid
+
+
+def build_alarm_question(rec, store):
+    """把一条报警记录转成给 Dify 的提问文本：只用现场事实，不写结论（防幻觉）。"""
+    kind = {"bool": "报警位", "high": "超上限", "low": "低于下限", "stall": "计数中断"}.get(
+        rec.get("kind"), "报警")
+    parts = [f"{rec.get('deviceName') or rec.get('deviceId') or '设备'}",
+             f"变量 {rec.get('name')}", f"类型 {kind}"]
+    if rec.get("value") is not None:
+        parts.append(f"当前值 {rec['value']}")
+    if rec.get("limit") is not None:
+        parts.append(f"限值 {rec['limit']}")
+    kb = rec.get("kbId") or ""
+    if kb:
+        parts.append(f"对策主题 {kb}")
+    return DIFY_QUERY_PREFIX + "；".join(parts) + "。请给出最可能原因、2-4 步排查动作、何时联系维修。"
 
 
 def build_llm_context(store, limit=LLM_MAX_CONTEXT):
@@ -1637,6 +1798,8 @@ def main():
                     help="语音驱动：auto=Windows 用系统 SAPI 否则静默；noop=只记录不发声（测试/无扬声器）；sapi=强制系统语音")
     ap.add_argument("--llm-config", default="",
                     help="AI 兜底配置文件路径（默认 bridge/llm-config.json；未启用时前端 AI 入口给出提示）")
+    ap.add_argument("--dify-config", default="",
+                    help="Dify 报警智能体配置路径（默认 bridge/dify-config.json；enabled=true 才启用）")
     args = ap.parse_args()
     DEMO = args.demo
 
@@ -1653,10 +1816,11 @@ def main():
               (args.tts_driver == "auto" and sys.platform != "win32")
               else WindowsSapiDriver())
     tts = TTSAnnouncer(data_dir, driver)
-    monitor = Monitor(store, tts)
     password = resolve_password(args.password, Path(__file__).resolve().parent)
     kb_password = resolve_kb_password(args.kb_password, Path(__file__).resolve().parent)
     llm_cfg = resolve_llm_config(args.llm_config, Path(__file__).resolve().parent)
+    dify_cfg = resolve_dify_config(args.dify_config, Path(__file__).resolve().parent)
+    monitor = Monitor(store, tts, dify_cfg=dify_cfg, llm_cfg=llm_cfg)
 
     app = web.Application()
     app["monitor"] = monitor
@@ -1667,6 +1831,7 @@ def main():
     app["tts"] = tts
     app["llm"] = llm_cfg         # AI 兜底配置（凭据仅存桥接侧，不下发前端）
     app["llm_log"] = {}          # 来源 IP -> 最近提问时间戳（限流）
+    app["dify"] = dify_cfg       # Dify 报警智能体配置（apiKey 仅存桥接侧）
 
     async def on_start(app_):
         asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
@@ -1705,6 +1870,8 @@ def main():
     LOG.info("  AI 兜底: %s（配置 %s；端点可被 llm-config.json 覆盖）",
              "已启用" if llm_cfg["enabled"] else "未启用",
              "完整" if (llm_cfg["endpoint"] and llm_cfg["publishableKey"] and llm_cfg["origin"]) else "不完整")
+    LOG.info("  报警智能体(Dify): %s（懒连接：报警时才调；失败走兜底；%s）",
+             "已启用" if dify_cfg["enabled"] else "未启用（总开关关）", dify_cfg["url"])
     LOG.info("  日志文件: %s（崩溃后可从此追溯现场）", data_dir / "bridge.log")
     LOG.info("  按 Ctrl+C 停止")
     LOG.info("=" * 52)

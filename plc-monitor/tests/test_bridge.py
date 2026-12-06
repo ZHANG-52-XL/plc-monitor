@@ -756,6 +756,7 @@ def main():
     test_tts()
     test_llm()
     test_llm_trace()
+    test_dify()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -1331,6 +1332,125 @@ def test_llm_trace():
             mock2.shutdown()
     finally:
         mock_server.shutdown()
+
+
+# ================================================================ 16) Dify 报警智能体（Step2）
+def test_dify():
+    print("\n[16] Dify 报警智能体：配置解析/提问构造/调用写回广播/兜底/总开关（纯逻辑 + mock server）")
+    import bridge
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading as _th
+
+    # —— 配置解析（默认关闭 + 显式启用 + 字段容错）——
+    with tempfile.TemporaryDirectory() as td:
+        p = Path(td) / "dify-config.json"
+        c0 = bridge.resolve_dify_config("", Path(td))
+        check("Dify 默认关闭（总开关）", c0["enabled"] is False and c0["url"] == bridge.DIFY_DEFAULT_URL)
+        p.write_text(json.dumps({"enabled": True, "url": "http://x/v1/chat-messages", "apiKey": "k"}), encoding="utf-8")
+        c1 = bridge.resolve_dify_config("", Path(td))
+        check("Dify 配置读取", c1["enabled"] is True and c1["url"] == "http://x/v1/chat-messages" and c1["apiKey"] == "k")
+        p.write_text("{bad json", encoding="utf-8")
+        c2 = bridge.resolve_dify_config("", Path(td))
+        check("Dify 配置损坏回落默认", c2["enabled"] is False)
+
+    # —— 提问构造：只含现场事实，不含结论 ——
+    rec = {"id": "al1", "deviceId": "d1", "deviceName": "3号空压机", "name": "压力",
+           "kind": "low", "value": 0.4, "limit": 0.5, "kbId": "kb-x"}
+    q = bridge.build_alarm_question(rec, None)
+    check("Dify 提问含设备/变量/当前值/限值/对策",
+          all(x in q for x in ("3号空压机", "压力", "低于下限", "0.4", "0.5", "kb-x")))
+
+    # —— dify_call_sync：真实 HTTP 走 mock server，验证首轮无 cid / 追问带 cid ——
+    seen = {}
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            seen["body"] = json.loads(self.rfile.read(n).decode("utf-8"))
+            seen["auth"] = self.headers.get("Authorization", "")
+            resp = json.dumps({"answer": "排查：先看压力表", "conversation_id": "cid-99"}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp))); self.end_headers(); self.wfile.write(resp)
+        def log_message(self, *a): pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    _th.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{srv.server_port}/v1/chat-messages"
+        cfg = {"enabled": True, "url": url, "apiKey": "app-test"}
+        ans, cid = bridge.dify_call_sync(cfg, q, "d1")
+        check("Dify 调用返回方案与会话 id", ans == "排查：先看压力表" and cid == "cid-99")
+        check("Dify 请求带 Bearer apiKey", seen["auth"] == "Bearer app-test")
+        check("Dify 首轮不带 conversation_id", "conversation_id" not in seen["body"])
+        check("Dify 请求体含 query/user/stream=false",
+              seen["body"].get("user") == "d1" and seen["body"].get("stream") is False and seen["body"].get("query") == q)
+        ans2, cid2 = bridge.dify_call_sync(cfg, "下一步呢？", "d1", "cid-99")
+        check("Dify 追问带 conversation_id", seen["body"].get("conversation_id") == "cid-99")
+    finally:
+        srv.shutdown()
+
+    # —— _alarm_advice：写回 advice + WS 广播 + 两段式播报补播 ——
+    with tempfile.TemporaryDirectory() as td:
+        store = bridge.Store(td)
+        store.add_alarms([dict(rec)])
+        class FakeTTS:
+            def __init__(self): self.advice = []
+            def speak_advice(self, text, rid): self.advice.append((text, rid))
+        tts = FakeTTS()
+        def fake_call(cfg, question, user, cid=""):
+            return ("排查：先看压力表，再查阀门", "cid-77")
+        orig_call = bridge.dify_call_sync
+        bridge.dify_call_sync = fake_call
+        mon = bridge.Monitor(store, tts, dify_cfg={"enabled": True, "url": "http://x", "apiKey": "k"},
+                             llm_cfg={"enabled": False})
+        broadcasted = []
+        async def fake_broadcast(payload): broadcasted.append(payload)
+        mon.broadcast = fake_broadcast
+        try:
+            asyncio.run(mon._alarm_advice(dict(rec)))
+        finally:
+            bridge.dify_call_sync = orig_call
+        saved = [a for a in store.alarms if a.get("id") == "al1"][0]
+        check("方案写回 advice + conversationId",
+              "先看压力表" in saved.get("advice", "") and saved.get("conversationId") == "cid-77")
+        check("写回不破坏 ack/mute 字段", saved.get("ackAt", 0) == 0 and saved.get("mutedUntil", 0) == 0)
+        adv = next((b for b in broadcasted if b.get("type") == "alarm-advice"), None)
+        check("WS 广播 alarm-advice 供工作台显示",
+              bool(adv) and adv.get("id") == "al1" and adv.get("source") == "dify" and adv.get("conversationId") == "cid-77")
+        check("两段式播报补播方案", len(tts.advice) == 1 and "先看压力表" in tts.advice[0][0])
+
+        # —— 兜底：Dify 失败走 WorkBuddy ——
+        store2 = bridge.Store(Path(td) / "s2")
+        store2.add_alarms([dict(rec, id="al2")])
+        tts2 = FakeTTS()
+        def boom(*a, **k): raise RuntimeError("dify down")
+        bridge.dify_call_sync = boom
+        def fake_llm(cfg, question, context=""): return "兜底方案：检查电源"
+        orig_llm = bridge.llm_call_sync
+        bridge.llm_call_sync = fake_llm
+        mon2 = bridge.Monitor(store2, tts2, dify_cfg={"enabled": True, "url": "http://x", "apiKey": "k"},
+                              llm_cfg={"enabled": True, "endpoint": "x", "publishableKey": "y", "origin": "z"})
+        bc2 = []
+        async def fb2(p): bc2.append(p)
+        mon2.broadcast = fb2
+        try:
+            asyncio.run(mon2._alarm_advice(dict(rec, id="al2")))
+        finally:
+            bridge.dify_call_sync = orig_call
+            bridge.llm_call_sync = orig_llm
+        a2 = [a for a in store2.alarms if a.get("id") == "al2"][0]
+        adv2 = next((b for b in bc2 if b.get("type") == "alarm-advice"), None)
+        check("Dify 失败走 WorkBuddy 兜底",
+              "兜底方案" in a2.get("advice", "") and bool(adv2) and adv2.get("source") == "workbuddy")
+
+        # —— 总开关关闭时不产生方案 ——
+        store3 = bridge.Store(Path(td) / "s3")
+        store3.add_alarms([dict(rec, id="al3")])
+        mon3 = bridge.Monitor(store3, FakeTTS(), dify_cfg={"enabled": False}, llm_cfg={"enabled": False})
+        bc3 = []
+        async def fb3(p): bc3.append(p)
+        mon3.broadcast = fb3
+        asyncio.run(mon3._alarm_advice(dict(rec, id="al3")))
+        a3 = [a for a in store3.alarms if a.get("id") == "al3"][0]
+        check("总开关关闭不生成方案（保命功能零依赖）", not a3.get("advice") and not bc3)
 
 
 if __name__ == "__main__":

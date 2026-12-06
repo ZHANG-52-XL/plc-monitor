@@ -5,20 +5,35 @@
 - Last updated: 2026-12-06
 - Last agent: WorkBuddy (agent session)
 - Workspace root: `D:\my-fitness-app`
-- Current objective: Maintain plc-monitor project continuity; agent-handoff mechanism established 2026-12-06.
-- Current status: feature-complete for slice seven (AI thinking trace); awaiting user confirmation to publish Cloudflare v32.
-- Git state: `main` clean and equal to `origin/main` at commit `fd73614` (2026-12-06 AI thinking trace). Local branch `feature/wf-view` holds parked static workflow-view WIP at `54a0ccc`.
+- Current objective: Dify Step 1 COMPLETE 2026-12-07 ~04:45 — local Dify 1.20.0 deployed (16 containers healthy, port 8081), WorkBuddy channel bridged via local `wb-proxy` container. User reviewed 3-node minimum version and asked for MORE NODES; built 8-node full closed-loop Chatflow "现场处置助手-完整闭环" (app `2ffe4d25-fbe2-4474-b307-55bc42a2b209`, key `<Dify Service API Key，见本地>`, DSL `tools/alarm_chatflow_full.yml`): Start→Parse(code)→KB lookup(code, EXAMPLE data)→IF/ELSE→LLM(hit)/LLM(miss)→SafetyFilter(code)→Answer. 4 E2E tests passed (alarm/kb-hit, dangerous-advice refusal, kb-miss honesty, multi-turn). Canvas: `http://localhost:8081/app/2ffe4d25-fbe2-4474-b307-55bc42a2b209/workflow`, login `admin@plc-monitor.local`/`<本地Dify管理员密码，见 .workbuddy/memory/>`. Details `DIFY_LOCAL_DEPLOY.md`. User canvas review PASSED 2026-12-07 04:38 ("节点数量对，结构也符合预期"). Step 1 formally accepted. Next: Step 2 bridge integration on user go-ahead (swap example KB for real bridge HTTP, alarm trigger, TTS, UI). No product code changed yet.
+- Prior objective context: 14 requirements decisions locked 2026-12-07 in `DIFY_INTEGRATION_PLAN.md` §6 (phased implementation, local self-host, ALL alarms auto-trigger with master switch, one conversation per alarm, two-stage TTS, follow-up display-only via alarm-card button, KB single-source kb.json, fallback to WorkBuddy channel, v32 published with closed loop, A12 near-term standalone, push notification + MCGS heartbeat for next version).
+
+- Current status: feature-complete for slice seven (AI thinking trace); awaiting user confirmation to publish Cloudflare v32. Cloudflare production verified still `plc-monitor-v31` on 2026-12-06; local `deploy/sw.js` is v32. Bridge port 8080 was NOT listening at 2026-12-06 15:37.
+- Git state: `main` clean and equal to `origin/main` at commit `4163629` (2026-12-06; two handoff-mechanism commits beyond `fd73614`). Local branch `feature/wf-view` holds parked static workflow-view WIP at `54a0ccc`.
 - Immediate next actions:
   - If user confirms, publish Cloudflare v32 from `plc-monitor/deploy/` and verify `https://plc-monitor.pages.dev/sw.js` returns `plc-monitor-v32`.
   - If asked to resume parked work, restore `feature/wf-view` and finish static workflow view / demo page.
+  - Dify channel verification COMPLETE 2026-12-06 23:15: real openai SDK 3.65.0 + real endpoint, 44 streaming chunks, answer "通". Final config: API Key placeholder "x" (NOT empty — SDK rejects empty) + `extra_headers` with `Authorization: "Bearer"` (NO trailing space — httpx rejects "Bearer "), `x-wb-webapp-access-key`, `Origin`; streaming forced. Script `tools/verify_dify_channel.py`. Full Dify stack deployment deemed unnecessary — core hypothesis proven with same SDK Dify uses.
+  - WSL2 kernel INSTALLED 2026-12-06 16:27: user ran Microsoft-signed MSI; `wsl --status` now reports kernel version 5.10.16, `\System32\lxss\tools\kernel` exists. `wsl --set-default-version 2` returned success.
+  - Docker Desktop 4.101.0 INSTALLED 2026-12-06 16:30 per-user via silent flags: `install --user --accept-license --backend=wsl-2 --wsl-default-data-root=D:\Docker\wsl`; installer log "Installation succeeded". CLI at `C:\Users\XZL\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe` (v29.10.1). `install-settings.json` confirms wslDefaultDataRoot=D:\Docker\wsl.
+  - BIOS virtualization NOW ENABLED by user 2026-12-06 20:28 (Task Manager shows 虚拟化: 已启用; systeminfo reports "已检测到虚拟机监控程序"). Note `Win32_Processor.VirtualizationFirmwareEnabled` still reads False — WMI false negative when hypervisor active; Task Manager + systeminfo are authoritative.
+  - Docker engine still not running, root cause from Docker logs: `wsl update required`. Docker Desktop 4.101.0 needs WSL >=2.1.5; installed inbox WSL old (kernel 5.10.16, client 10.0.19041.4522). `wsl --update --web-download` unsupported. Winget install/download of WSL 3.0.5 repeatedly fails `0x80070020` (file in use) even with --force, --shutdown, cleared processes — winget cannot run in this sandbox. WSL 3.0.5.0 UPGRADED 2026-12-06 21:40 by user via admin PowerShell winget (0x80073d28 in non-admin → succeeded in admin). Verified `wsl --version` = 3.0.5.0, kernel 6.18.58.1-1, both `C:\Windows\System32\wsl.exe` and `C:\Program Files\WSL\wsl.exe` work from agent session. DOCKER ENGINE RUNNING as of 2026-12-06 21:55: user launched from desktop; verified `docker info` = Server 29.10.1 / overlayfs / Docker Desktop, docker-desktop WSL distro v2 created, D drive has 136 GB free.
+RESOLVED 2026-12-06: registry mirrors took effect after user restarted Docker from tray; `docker pull hello-world` succeeded. Docker engine is ready for Dify image pulls.
+Note: local proxy 127.0.0.1:63753 is WorkBuddy session-scoped and previously broke desktop.docker.com TLS; registry mirrors preferred over proxy for Docker.
+  - Ubuntu AppxBundle abandoned: Docker Desktop does NOT require a preinstalled distro (official docs); 70 MB partial file remains and can be deleted.
+  - Current WorkBuddy process runs as non-admin (`IsAdmin: False`); system-level MSI/Appx install requires user action in an admin window.
+  - Dify ADOPTED 2026-12-07, phased implementation: Step 1 deploy local Dify stack + Chatflow + standalone test (Docker ready, mirrors working, 16 GB RAM). Step 2 after user validates workflow output: bridge integration — alarm-trigger POST /v1/chat-messages, conversation_id per alarm, advice callback, two-stage TTS, alarm-card follow-up button, master switch.
   - A12 on-site PLC connection remains user-side only; do not attempt remotely.
 - Active files:
   - `AGENT_HANDOFF.md`, `.agent-handoff/*.md`
+  - `plc-monitor/DIFY_RESOURCE_PLAN.md` (2026-12-06, evaluation)
+  - `plc-monitor/DIFY_INTEGRATION_PLAN.md` (2026-12-07, integration plan, §6 decisions confirmed)
+  - `plc-monitor/DIFY_LOCAL_DEPLOY.md` (new 2026-12-07, Step 1 deployment + verification record; contains app ID, API key, proxy config, DSL paths, E2E results)
   - `plc-monitor/bridge/bridge.py`, `plc-monitor/js/app.js`, `plc-monitor/index.html`, `plc-monitor/css/style.css`, `plc-monitor/sw.js`, `plc-monitor/deploy/`
-- Blockers: none technical; user confirmation required for Cloudflare v32 publish.
+- Blockers: none technical for Dify Step 1 (Docker ready). v32 publish deferred by user until closed-loop completion (decided 2026-12-07).
 - Open questions:
-  - Whether to publish v32 now (confirmed policy: publish only after explicit user approval).
-  - Whether to resume parked `feature/wf-view` work and when.
+  - Whether/when to resume parked `feature/wf-view` work.
+  - Exact timing of A12 on-site execution (user: 近期单独安排; agent must not attempt remotely).
 
 ## Recovery Summary
 

@@ -1,5 +1,100 @@
 # Current Work Log
 
+## 2026-12-07 04:38: User accepted 8-node canvas
+
+- User confirmed canvas node count and structure match expectations ("节点数量对，结构也符合预期"). Step 1 formally accepted. Awaiting go-ahead for Step 2 bridge integration. No code changes this turn.
+
+## 2026-12-07 04:45: Full 8-node Chatflow replaces minimum version
+
+- User reviewed 3-node canvas and said "节点数量太少"; chose full closed-loop orchestration + example KB data for now.
+- Built `tools/build_chatflow_full.py` → `alarm_chatflow_full.yml` with 8 nodes: Start → Parse(Code) → KB lookup(Code, EXAMPLE data) → IF/ELSE(kb_hit) → LLM(hit)/LLM(miss) → SafetyFilter(Code) → Answer. Imported as new app "现场处置助手-完整闭环" `2ffe4d25-fbe2-4474-b307-55bc42a2b209`, key `<Dify Service API Key，见本地>`. Minimum 3-node app kept for reference.
+- Debugged 3 DSL issues: (1) code node `\\n` became real newline → SyntaxError, fixed by removing newline concat; (2) safety filter false-flagged negated dangerous phrases ("严禁短接") → added negation-context exclusion; (3) dual LLM branches converge on safety node → node takes both `answer` and `answer_miss` inputs.
+- 4 E2E tests PASS: alarm+kb-hit, dangerous-advice refusal, kb-miss honesty, multi-turn memory. Publish warning about skipped-branch refs is benign (verified).
+- Updated `DIFY_LOCAL_DEPLOY.md` (canvas URL, credentials, node map, pitfalls), snapshot, validation. No product code changed; no test suite run.
+
+## 2026-12-07 04:30: Dify Step 1 complete — local deploy + Chatflow verified
+
+- User launched Docker Desktop from desktop session (agent session cannot host it). Engine 29.10.1 verified.
+- Downloaded Dify 1.20.0 source via codeload (51 MB; raw + git clone TLS-blocked), extracted to `tools/dify-src/dify-main/`, prepared `docker/.env` (sandbox token, ports 8081/8443).
+- `docker compose up -d` initially failed twice: (1) weaviate image on `cr.weaviate.io` unreachable → pulled `semitechnologies/weaviate:1.39.13` from Docker Hub mirror and retagged; (2) mirror `docker.1ms.run` transient blob failure → retry succeeded. All 16 containers healthy ~11.3 GB images.
+- Initialized admin via `POST /console/api/setup` (CSRF token from login cookie), installed `openai_api_compatible` 0.0.87 plugin via marketplace API.
+- Key obstacle: Dify plugin credential validation re-applies `Authorization: Bearer {api_key}` AFTER `extra_headers`, so non-empty api_key always 401s — the SDK-level `extra_headers` trick from earlier verification does NOT work in Dify's validation path. Solved by building local `wb-proxy` container (standard Bearer in, injects required headers to WorkBuddy endpoint out). Credential validation PASS.
+- Built Chatflow via DSL (`tools/build_chatflow_dsl.py` → `alarm_chatflow.yml`): 3 nodes Start→LLM→Answer, two guardrails in System Prompt. Fixed two DSL pitfalls: numeric-only node IDs (hyphen IDs break `{{#id.text#}}`), and `memory.enabled=true` (Chatflow LLM otherwise has no conversation history). Imported, published, created Service API key.
+- Three Service API tests passed: alarm advice (~250 chars + fixed safety footer), dangerous-advice refusal, multi-turn follow-up without device name. Created `DIFY_LOCAL_DEPLOY.md` with all config/keys/results. Snapshot/validation updated. No product code changed; no test suite run (deployment + verification only).
+
+## 2026-12-07 04:00: Dify Step 1 preparation (engine blocked on user)
+
+- User confirmed "continue unfinished tasks" = authorization to begin Step 1 (local Dify deployment + Chatflow standalone test).
+- Docker engine NOT running at session start: all Docker Desktop processes exited, `docker-desktop` WSL distro Stopped. Agent-launched Docker Desktop fails due to session isolation (process exits immediately, no new backend log entries). Attempted `schtasks` detached launch — BLOCKED by security Program Blacklist (cannot bypass). User must launch Docker Desktop from their own desktop session.
+- Downloaded official Dify source via codeload.github.com (raw.githubusercontent.com and git clone both TLS-blocked; codeload works) 51 MB to `tools/dify-main.zip`, extracted to `tools/dify-src/dify-main/`. Version 1.20.0; requires Compose v2.35+ (installed v5.8.1 OK), OpenSSL present.
+- Prepared `docker/.env` from `.env.example`: generated 32-byte sandbox token, set `EXPOSE_NGINX_PORT=8081` / `EXPOSE_NGINX_SSL_PORT=8443` to avoid bridge port 8080. Default `COMPOSE_PROFILES=weaviate,postgresql,collaboration` kept.
+- Next once engine runs: `docker compose up -d` from `tools/dify-src/dify-main/docker/`, wait health checks, open `http://localhost:8081/install`, then build the alarm-advice Chatflow.
+
+## 2026-12-07 03:55: Requirements locked via 4-round Q&A
+
+- Asked the user all 14 pending/uncertain items across 4 AskUserQuestion rounds; every item answered. Confirmed table written into `DIFY_INTEGRATION_PLAN.md` §6.
+- Key decisions: phased implementation (deploy Dify + Chatflow first, bridge integration second); local Docker self-host (user hard requirement: "真正能看见是怎么工作的" — both Cloud and local have the visual canvas; local chosen for unlimited use and offline capability, 16 GB RAM verified); ALL alarms auto-trigger with a bridge master switch, triggered on alarm creation; one conversation per alarm; two-stage TTS (alarm summary then advice); follow-up answers display-only; follow-up entry via alarm-card button; KB single-source `kb.json` (user edits it in the workbench page, Dify reads via HTTP); fallback to WorkBuddy no-key channel on Dify failure; v32 published together with the closed loop; A12 near-term standalone; alarm push notification + MCGS heartbeat both queued for next version.
+- Housekeeping: deleted 1.14 GB download residues in `tools/` (user-approved; kept `verify_dify_channel.py` and `pylibs/`).
+- Updated decisions.md (14-decision row), snapshot (objective, stale docker-pull blocker resolved, blockers/open questions), backlog (Dify items unblocked and split into Step 1/2, next-version queue). No product code changed; no tests run (requirements capture only).
+
+## 2026-12-07 03:40: Integration plan documented with guardrails
+
+- Created `plc-monitor/DIFY_INTEGRATION_PLAN.md`: full event-driven closed loop, layer responsibilities, reuse inventory, multi-turn Chatflow design, two mandatory guardrails, risks/red lines, five decision points, verification evidence table.
+- Guardrail 1: System Prompt forbids suggesting PLC/alarm-limit/interlock changes + bridge-side keyword filter as backstop. Guardrail 2: force structured JSON output with fixed safety template, rendered as cards (no free-form long text).
+- Updated snapshot (active files, objective), backlog (new blocked item). No product code changed; no tests run.
+
+## 2026-12-07 03:38: Dify Cloud multi-turn manual test
+
+- User created free Chatbot at cloud.dify.ai (Sandbox 200 one-time credits), tested 3号空压机 low-pressure alarm scenario with a two-turn conversation. Second turn deliberately omitted the device name.
+- Result: multi-turn memory CONFIRMED (answer referenced "前面步骤" and "3号机", escalated rather than repeated). Two problems surfaced: verbose output despite brevity prompt; repeated suggestion to lower the alarm limit to 0.45 MPa (project red line violation + self-contradictory safety note).
+- Implication for the proposed closed loop: multi-turn is viable, but System Prompt must forbid suggesting PLC/alarm-limit/interlock changes, and output must be structured (JSON fields rendered as cards) rather than free-form long text.
+- No code changed; planning only, awaiting user confirmation.
+
+## 2026-12-06 23:15: Dify verification complete, task closed
+
+- Docker environment fully built (user-side BIOS/winget/Docker launch; agent-side MSI install, registry mirrors). Details in validation.md.
+- Rather than pulling 5-9 GB of Dify images, ran a targeted end-to-end verification using the same openai SDK 3.65.0 that Dify's plugin uses: installed SDK to `tools/pylibs` via Aliyun mirror, wrote `tools/verify_dify_channel.py`, got real streamed answer "通" in 44 chunks.
+- Corrected the auth config: `Authorization: "Bearer"` (no trailing space) with placeholder api_key "x"; trailing-space variant rejected by httpx. API Key must be non-empty (SDK 3.65 rejects empty).
+- Updated `DIFY_RESOURCE_PLAN.md` §0.1 and rewrote §6 as a final status table. No product code changed; no tests run (evaluation/documentation only).
+- Task outcome: Dify can replace only AI Q&A + thinking trace; channel proven; full stack deployment deemed unnecessary for the verification goal.
+
+## 2026-12-06 WSL2 kernel installed and Docker download started
+
+- User installed the Microsoft-signed `wsl_update_x64.msi`; verified kernel version 5.10.16 and `wsl --set-default-version 2` success. Ubuntu preinstall no longer needed per Docker docs.
+- Discovered local proxy breaks `desktop.docker.com` TLS (curl 35); `--noproxy '*'` works. Docker Desktop installer 603,889,584 bytes downloading in background to `D:\my-fitness-app\tools\DockerDesktopInstaller.exe` with resumable ranges.
+- Updated `DIFY_RESOURCE_PLAN.md`, snapshot, validation. No product code changed.
+
+## 2026-12-06 WSL2 manual install after reboot
+
+- User executed DISM commands in admin PowerShell and rebooted. Verified both WSL features Enabled; `wsl --status` reports missing WSL2 kernel; no Linux distro installed.
+- Downloaded official WSL2 kernel MSI to `D:\my-fitness-app\tools\wsl_update_x64.msi` (17 MB); Authenticode signature Valid / Microsoft Corporation.
+- Ubuntu 22.04 AppxBundle official URL resolved via `aka.ms/wslubuntu2204` to `Ubuntu2204-221101.AppxBundle` (1,116,834,851 bytes); background resumable download started to `D:\my-fitness-app\tools\`.
+- Updated `DIFY_RESOURCE_PLAN.md` §6 and handoff snapshot/validation. User still needs to install MSI in an admin window; agent cannot elevate.
+
+## 2026-12-06 WSL install attempt and Dify plugin source review
+
+- User removed `wsl.exe` from security Program Blacklist; verified runnable but WSL2 absent (old inbox client 10.0.19041.4522, empty Lxss registry).
+- Agent cannot elevate (`IsAdmin: False`); handed user an admin PowerShell `wsl --install` command. It failed immediately with "与服务器的连接被重置" (network/download stage). Official manual install steps documented in `plc-monitor/DIFY_RESOURCE_PLAN.md` §6.
+- Read Dify OpenAI-API-compatible plugin source from GitHub main: `extra_headers` merged into credentials and passed as `default_headers` to `OpenAI(...)`, overriding SDK-generated Authorization; empty `api_key` falls back to `"dummy"`. Updated §0.1 and §6 with the correct config: API Key arbitrary placeholder + `extra_headers.Authorization="Bearer "` + x-wb key + Origin.
+- Updated handoff snapshot/validation accordingly.
+
+## 2026-12-06 Later: WorkBuddy LLM channel probe for Dify
+
+- User asked to verify whether the WorkBuddy no-key LLM channel can be connected to Dify. Read-only network probe against the real endpoint with the real publishableKey (9 requests, minimal tokens).
+- Results: standard request shape works; any non-empty `Authorization: Bearer` returns 401 `invalid_grant`; empty `Authorization: Bearer ` works; no auth headers returns 401 `invalid_client`; Base URL + `/chat/completions` path concatenation is correct; `stream:false` returns 400; first message non-system works but degrades answer quality; response contains `reasoning_content` alongside `content`.
+- Conclusion: technically connectable with workaround — Dify plugin API Key left empty + `extra_headers` supplying `x-wb-webapp-access-key` and `Origin`, streaming forced. Still needs real Dify instance verification of empty-API-Key acceptance.
+- Local environment check: `docker` command not found; `wsl.exe` blocked by security Program Blacklist (agent cannot bypass). Documented in `DIFY_RESOURCE_PLAN.md` §0.1 and §6.
+- Updated `plc-monitor/DIFY_RESOURCE_PLAN.md` with §0.1 probe table, implementation order, and corrected numbering. No product code changed; no tests run.
+
+## 2026-12-06 Later: Dify feasibility and resource planning
+
+- User asked whether Dify can replace the built-in agent, with explicit instruction "先看能不能做，先不直接行动".
+- Read-only analysis: confirmed current agent boundary (bridge owns PLC polling, alarms, ack/mute, TTS, KB, LLM proxy; AI is optional bridge-proxied fallback). Concluded Dify can replace only slice six/seven (AI Q&A + thinking trace), not deterministic bridge logic.
+- Verified Dify facts via web search: OpenAI-API-compatible plugin supports custom headers (`x-wb-webapp-access-key` theoretically configurable), but the WorkBuddy non-standard endpoint `/.cloud/llm/chat/completions` has NOT been tested with Dify. Dify workflow API provides native node-level SSE events (`node_started`/`node_finished`/`text_chunk`).
+- Resource research: 15-container Dify stack idle ~2,257 MB / peak ~3,172 MB; Docker images 5–9 GB depending on version; Windows Docker Desktop data lives on C by default and should be migrated to D.
+- Created `plc-monitor/DIFY_RESOURCE_PLAN.md`: deployment shapes, memory/disk budgets for C and D drives, migration commands, component checklist, red lines, implementation order, and a source table with links.
+- No code, config, or dependency changes. No services started. No tests run (documentation-only change).
+
 ## 2026-12-06
 
 - Objective: Establish durable multi-document Agent handoff mechanism for this repository.

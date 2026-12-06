@@ -31,3 +31,19 @@ plc-monitor/bridge/password.txt
 # wrangler 本地缓存（部署工具状态，不入库）
 plc-monitor/.wrangler/
 
+# Dify 验证临时产物：大下载包/解压源码/第三方库不入库
+tools/dify-main.zip
+tools/dify-src/
+tools/pylibs/
+tools/dify_openapi.json
+tools/dify_plugin_meta.json
+tools/dify_export.yml
+tools/header_probe.py
+tools/header_probe.log
+tools/dify_app_id.txt
+
+# 安全凭据：API Key / 应用 ID 等不入库（凭据只在桥接侧与本地）
+tools/*_key.txt
+tools/*_app_id.txt
+plc-monitor/bridge/dify-config.json
+
