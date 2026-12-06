@@ -65,7 +65,7 @@ Dify 侧配置：`openai_api_compatible` 插件（v0.0.87）→ 模型 `auto` / 
    ↓
 ② 解析现场事实(Code) — 从 query 提取设备/当前值/下限/类型
    ↓
-③ 对策库检索(Code，示例数据) — Step2 换成 HTTP 读桥接 kb.json
+③ 对策库检索(Code) — Step2 已换成 HTTP 读真实桥接 /api/kb（失败回退示例）
    ↓
 ④ IF/ELSE 对策是否命中
    ├─true→ ④A 有对策·生成方案(LLM)
@@ -85,7 +85,7 @@ Dify 侧配置：`openai_api_compatible` 插件（v0.0.87）→ 模型 `auto` / 
 - 节点 ID 必须为纯数字，否则 `{{#ID.text#}}` 变量引用不解析
 - Code 节点里 `\n` 会被 YAML 转义成真实换行破坏 Python 语法——用 `\\n` 或避免换行拼接
 - 双 LLM 分支汇合时，安全过滤节点需同时接收两路变量
-- 对策库当前是**示例数据**（仅 pressure-low/temp-high 两条），Step2 换成 HTTP GET 桥接 `/api/kb?token=`
+- 对策库（Step2 已改）：Code 节点经 urllib GET `http://172.21.0.1:8080/api/kb?token=`（桥接单源），读不到时回退两条示例。注意：Dify Code 沙箱在 `docker_ssrf_proxy_network`，网关 172.21.0.1 是否可达宿主桥接**须在桥接运行时现场验证**；桥接设了访问口令时须把 `BRIDGE_TOKEN` 填入 Dify 节点代码
 
 ### 四、端到端验证结果（真实 Service API 调用，非模拟）
 

@@ -16,7 +16,9 @@
 
 ## Unknowns / Confirmations Needed
 
-- Whether to publish v32 to Cloudflare now: await explicit user approval.
+- Dify Code sandbox network reachability to host bridge: UNKNOWN. Sandbox container lives on `docker_ssrf_proxy_network` (172.21.0.x), gateway 172.21.0.1. The KB node uses `http://172.21.0.1:8080/api/kb` with example fallback, but the bridge was not running during Step2 testing, so real connectivity is unverified. Must be checked on-site with bridge running; if unreachable, fall back to example or move KB read to bridge side.
+- Dify KB node token: `BRIDGE_TOKEN` in `tools/build_chatflow_full.py` is empty; if the bridge access password is set, the node will get 401 from `/api/kb`. Must set the token in the Dify node code when deploying with a password-protected bridge.
+- Whether to publish v32 (+ Step2 frontend) to Cloudflare now: await explicit user approval. Per user flow, commit+push is done but production not published.
 - Whether and when to resume parked `feature/wf-view` static workflow work.
 - A12 real PLC site status: UNKNOWN; requires user on-site execution and feedback.
 

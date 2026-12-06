@@ -1,5 +1,18 @@
 # Current Work Log
 
+## 2026-12-07 05:00: Step2 first half (bridge) complete — commit 30c8ccc
+
+- User chose lazy-connect + split delivery (bridge first, frontend second). Bridge-side changes implemented in `bridge.py`:
+  - Config `dify-config.json` (`enabled` default false master switch, url, apiKey) via `resolve_dify_config`; CLI `--dify-config`.
+  - `dify_call_sync` (urllib, Bearer apiKey, query/inputs/user/stream=false, optional conversation_id) and `build_alarm_question` (site facts only, no conclusions).
+  - `Monitor._alarm_advice`: async task on each new alarm → Dify → WorkBuddy fallback → `Store.set_alarm_advice` (advice/conversationId only, never touches ack/mute) → WS `alarm-advice` broadcast → `TTSAnnouncer.speak_advice` (two-stage TTS).
+  - Trigger in `_monitor` only for non-restored alarms when master switch on; `asyncio.create_task` so PLC polling/WS/TTS never blocked.
+- Dify KB node swapped from example to real bridge `/api/kb` (urllib in Code node, 2-gram match on real items, example fallback on failure). `tools/build_chatflow_full.py` regenerated DSL, re-imported + published to app `2ffe4d25-...`. Smoke test with bridge down verified fallback path.
+- Tests: 15 new bridge tests (`test_dify`) covering config/question/call/writeback/broadcast/TTS/fallback/master-switch. Full suite 405 green (lib46/static12/bridge174/E2E173).
+- Security: sanitized Dify admin password + API keys out of all repo files; `.gitignore` excludes tools big downloads/pylibs/credential files. `git add -A` staged only source/docs/DSL.
+- COMMIT `30c8ccc` pushed to origin/main. NO Cloudflare publish (user flow: confirm first). Frontend multi-turn = Step2 second half, not started.
+- Known unknown recorded in risks.md: Dify Code sandbox (172.21.0.x) → host bridge (172.21.0.1:8080) reachability not verified (bridge not running); BRIDGE_TOKEN empty.
+
 ## 2026-12-07 04:38: User accepted 8-node canvas
 
 - User confirmed canvas node count and structure match expectations ("节点数量对，结构也符合预期"). Step 1 formally accepted. Awaiting go-ahead for Step 2 bridge integration. No code changes this turn.
