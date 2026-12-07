@@ -47,3 +47,4 @@ tools/*_key.txt
 tools/*_app_id.txt
 plc-monitor/bridge/dify-config.json
 
+plc-monitor/bridge/data-live/

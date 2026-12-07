@@ -1397,7 +1397,7 @@ def test_dify():
             def __init__(self): self.advice = []
             def speak_advice(self, text, rid): self.advice.append((text, rid))
         tts = FakeTTS()
-        def fake_call(cfg, question, user, cid=""):
+        def fake_call(cfg, question, user, cid="", kb_items=None):
             return ("排查：先看压力表，再查阀门", "cid-77")
         orig_call = bridge.dify_call_sync
         bridge.dify_call_sync = fake_call
@@ -1516,7 +1516,7 @@ def test_dify_followup():
         store.set_alarm_advice("FU1", "首轮方案", "cid-A", round_no=1)
         mon._register_followup(dict(rec), "cid-A", base_cfg)
         mon._followup_sessions["FU1"]["nextAt"] = 1  # 强制到期
-        def fake_call(cfg, question, user, cid=""):
+        def fake_call(cfg, question, user, cid="", kb_items=None):
             check("跟进沿用同一 conversationId", cid == "cid-A")
             check("跟进问题含持续时长", "持续" in question and "下一步" in question)
             return ("跟进方案：换备用机", "cid-A")

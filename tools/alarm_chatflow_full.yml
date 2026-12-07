@@ -103,23 +103,27 @@ workflow:
       targetPosition: left
       data:
         type: code
-        title: ② 对策库检索（示例）
+        title: ② 对策库检索（桥接推送）
         desc: ''
         selected: false
-        code: "import json\nimport urllib.request\n\nBRIDGE_KB_URL = \"http://172.21.0.1:8080/api/kb\"\nBRIDGE_TOKEN = \"\"\n\n# Offline fallback used only when the bridge is unreachable (no fabricated content beyond a small seed set).\nFALLBACK\
-          \ = {\n    \"pressure-low\": \"压力低常见原因：供气不足/管网泄漏/进气阀未加载。排查：1核对就地压力表 2看加载状态 3听漏 4查进气滤芯。\",\n    \"temp-high\": \"温度高常见原因：冷却不足/油位低。排查：1查冷却器 2查油位 3查排气温度趋势。\",\n}\n\ndef _match(facts, items):\n    \"\"\"2-gram overlap between facts and\
-          \ each KB title/category; return best advice, honest on no match.\"\"\"\n    grams = {facts[i:i+2] for i in range(len(facts) - 1) if facts[i:i+2].strip()}\n    best, score = \"\", 0\n    for it in items or []:\n        hay = str(it.get(\"\
-          title\") or \"\") + \" \" + str(it.get(\"category\") or \"\")\n        s = sum(1 for g in grams if g in hay)\n        if s > score:\n            score, best = s, str(it.get(\"steps\") or \"\")\n    return best\n\ndef main(facts: str)\
-          \ -> dict:\n    advice, source = \"\", \"example\"\n    try:\n        url = BRIDGE_KB_URL + (\"?token=\" + BRIDGE_TOKEN if BRIDGE_TOKEN else \"\")\n        with urllib.request.urlopen(url, timeout=5) as r:\n            data = json.loads(r.read().decode(\"\
-          utf-8\"))\n        advice = _match(facts, data.get(\"items\") or [])\n        source = \"bridge\"\n    except Exception:\n        # facts are Chinese; match on Chinese keywords, not English kind codes\n        if \"pressure-low\" in\
-          \ facts or \"压力\" in facts or \"低压\" in facts or \"下限\" in facts:\n            advice = FALLBACK[\"pressure-low\"]\n        elif \"温度\" in facts or \"高温\" in facts:\n            advice = FALLBACK[\"temp-high\"]\n    return {\"kb_hit\"\
-          : \"yes\" if advice else \"no\", \"kb_advice\": advice, \"kb_source\": source}\n"
+        code: "import json\nimport re\n\n# Offline fallback used only when the bridge is unreachable (no fabricated content beyond a small seed set).\nFALLBACK = {\n    \"pressure-low\": \"压力低常见原因：供气不足/管网泄漏/进气阀未加载。排查：1核对就地压力表 2看加载状态 3听漏 4查进气滤芯。\"\
+          ,\n    \"temp-high\": \"温度高常见原因：冷却不足/油位低。排查：1查冷却器 2查油位 3查排气温度趋势。\",\n}\n\ndef _match(facts, items):\n    \"\"\"2-gram overlap between facts and each KB title/category; return best advice, honest on no match.\"\"\"\n    grams = {facts[i:i+2]\
+          \ for i in range(len(facts) - 1) if facts[i:i+2].strip()}\n    best, score = \"\", 0\n    for it in items or []:\n        hay = str(it.get(\"title\") or \"\") + \" \" + str(it.get(\"category\") or \"\")\n        s = sum(1 for g in grams\
+          \ if g in hay)\n        if s > score:\n            score, best = s, str(it.get(\"steps\") or \"\")\n    return best\n\ndef main(facts: str, query: str) -> dict:\n    \"\"\"facts = structured facts from CODE_PARSE; query = raw query\
+          \ possibly carrying <KB_JSON> block.\"\"\"\n    advice, source = \"\", \"example\"\n    m = re.search(r\"<KB_JSON>(.*?)</KB_JSON>\", query or \"\", re.S)\n    if m:\n        try:\n            items = json.loads(m.group(1))\n       \
+          \     advice = _match(facts, items if isinstance(items, list) else (items or {}).get(\"items\") or [])\n            source = \"bridge\"\n        except Exception:\n            pass\n    if not advice:\n        # facts are Chinese; match\
+          \ on Chinese keywords, not English kind codes\n        if \"pressure-low\" in facts or \"压力\" in facts or \"低压\" in facts or \"下限\" in facts:\n            advice = FALLBACK[\"pressure-low\"]\n        elif \"温度\" in facts or \"高温\" in\
+          \ facts:\n            advice = FALLBACK[\"temp-high\"]\n    return {\"kb_hit\": \"yes\" if advice else \"no\", \"kb_advice\": advice, \"kb_source\": source}\n"
         code_language: python3
         variables:
         - variable: facts
           value_selector:
           - '1760000000002'
           - facts
+        - variable: query
+          value_selector:
+          - sys
+          - query
         outputs:
           kb_hit:
             type: string

@@ -85,7 +85,8 @@ Dify 侧配置：`openai_api_compatible` 插件（v0.0.87）→ 模型 `auto` / 
 - 节点 ID 必须为纯数字，否则 `{{#ID.text#}}` 变量引用不解析
 - Code 节点里 `\n` 会被 YAML 转义成真实换行破坏 Python 语法——用 `\\n` 或避免换行拼接
 - 双 LLM 分支汇合时，安全过滤节点需同时接收两路变量
-- 对策库（Step2 已改）：Code 节点经 urllib GET `http://172.21.0.1:8080/api/kb?token=`（桥接单源），读不到时回退两条示例。注意：Dify Code 沙箱在 `docker_ssrf_proxy_network`，网关 172.21.0.1 是否可达宿主桥接**须在桥接运行时现场验证**；桥接设了访问口令时须把 `BRIDGE_TOKEN` 填入 Dify 节点代码
+- 对策库（2026-12-07 联调后最终方案 A）：**桥接推送，Dify 不反向访问**。联调实测确认：Dify Code 沙箱的通向宿主的 HTTP 被自带 Squid SSRF 代理拦截（403 Forbidden，请求根本不到桥接），因此放弃沙箱读 `/api/kb`。改为桥接在调 `dify_call_sync` 时把 `store.kb` 序列化成 `<KB_JSON>...</KB_JSON>` 段拼进 query；Dify ③节点从 `sys.query` 提取该段并解析、做 2-gram 匹配；读不到时回退两条示例。零外网、零 SSRF 风险。
+  - 联调证据：用真实 kb 中"急停按钮触发"对策触发，Dify 回答出现示例库没有的"顺时针旋出/复位按钮"步骤。
 
 ### 四、端到端验证结果（真实 Service API 调用，非模拟）
 
@@ -156,5 +157,24 @@ Dify 侧配置：`openai_api_compatible` 插件（v0.0.87）→ 模型 `auto` / 
 | SW | `sw.js` | v33（端上重新拉新 JS） |
 
 **测试**：bridge 200 项（新增 9 项覆盖鉴权/总开关/同会话/不写回/不播报）、E2E 173 项、lib 46、static 12 = **431 项全绿**。新 UI 的浏览器交互级测试未单独编写（E2E 无 WS 注入工具），靠 node --check + 静态 id 审计 + 全套回归保证。
+
+### 八、现场联调记录（2026-12-07 12:25）
+
+**环境**：Docker Desktop 4.101.0 手动启动 → 16 容器健康；`wb-proxy` 容器需 `docker start wb-proxy` 单独拉起；Dify 8081 → 200；桥接 demo 模式 8080（data-live 独立目录，不碰真实数据）；dify-config.json 已启用。
+
+**联调发现并解决的问题**：
+1. `DIFY_DEFAULT_URL` 原为 `host.docker.internal`（容器视角），桥接在 Windows 宿主机须用 `127.0.0.1:8081`——已修（commit `14c82b8`）。
+2. **Dify Code 沙箱无法反访问宿主桥接**：沙箱 HTTP 走自带 Squid SSRF 代理，`172.21.0.1:8080/api/kb` 返回 403（请求未到桥接）。改用方案 A（桥接推送 kb 到 query 的 `<KB_JSON>` 段），彻底绕开。
+3. **Dify conversation_id 与 user 绑定**：追问必须用与首轮相同的 `user`（代码里首轮与追问均用 `deviceId`，一致；联调 seeding 时误用不同 user 导致 404，非产品 bug）。
+
+**联调验证结果**：
+| 项 | 结果 |
+|---|---|
+| Dify Chatflow 直调 | ✅ 返回处置方案 |
+| 桥接推送真实 kb → Dify 命中 | ✅ 回答含真实对策"顺时针旋出/复位按钮"（示例库无此内容） |
+| 首轮方案写回 + conversationId + WS 广播 | ✅ advice/conversationId/round=1 全部正确 |
+| `/api/agent/ask` 追问 | ✅ 同会话延续（回答"主急停已复位但回路其他按钮未复位"），source=dify |
+
+**注意**：联调测试数据（LIVE* 报警）已清理；桥接 demo 进程为临时验证用，现场正式使用后应停掉，改用 `启动桥接.bat` 正常启动真实模式。
 
 任何产品代码改动仍需：测试全绿 → commit + push → 用户确认后发布。

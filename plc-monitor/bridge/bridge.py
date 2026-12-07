@@ -856,7 +856,8 @@ class Monitor:
             if cfg.get("enabled"):
                 try:
                     answer, cid = await loop.run_in_executor(
-                        None, dify_call_sync, cfg, question, rec.get("deviceId") or "bridge")
+                        None, dify_call_sync, cfg, question, rec.get("deviceId") or "bridge", "",
+                        self.store.kb)
                 except Exception as e:
                     LOG.warning("[智能体] Dify 调用失败，尝试兜底：%s", e)
             if not answer and (self.llm_cfg or {}).get("enabled"):
@@ -977,7 +978,7 @@ class Monitor:
             try:
                 answer, cid = await loop.run_in_executor(
                     None, dify_call_sync, cfg, question,
-                    session.get("deviceId") or "bridge", session.get("cid", ""))
+                    session.get("deviceId") or "bridge", session.get("cid", ""), self.store.kb)
             except Exception as e:
                 LOG.warning("[智能体] 跟进 %s 第 %s 轮 Dify 失败，尝试兜底：%s", alarm_id, round_no, e)
             if not answer and (self.llm_cfg or {}).get("enabled"):
@@ -1507,12 +1508,17 @@ def resolve_dify_config(cli_value, bridge_dir: Path):
     return cfg
 
 
-def dify_call_sync(cfg, question, user, conversation_id=""):
+def dify_call_sync(cfg, question, user, conversation_id="", kb_items=None):
     """同步调用 Dify Chatflow，返回 (answer, conversation_id)。异常向上抛，由调用方走兜底。
+    kb_items（对策库条目）拼进 query 的 <KB_JSON> 段传给 Dify——桥接单源推送，避免 Dify 沙箱穿透内网
+    （沙箱 HTTP 被 SSRF 代理拦截，无法反向访问宿主桥接）。
     使用标准库 urllib（与 llm_call_sync 同口径），调用放在 executor 中避免阻塞事件循环。"""
     url = cfg.get("url") or DIFY_DEFAULT_URL
     if not url or not cfg.get("apiKey"):
         raise ValueError("Dify 配置不完整：缺少 url 或 apiKey")
+    if kb_items:
+        kb_block = json.dumps(kb_items, ensure_ascii=False)[:LLM_MAX_CONTEXT]
+        question = f"{question}\n<KB_JSON>{kb_block}</KB_JSON>"
     body = {"query": question, "inputs": {}, "user": user, "stream": False}
     if conversation_id:
         body["conversation_id"] = conversation_id
@@ -1913,7 +1919,8 @@ async def agent_ask_handler(request):
     full_q = f"{context}。值班人员追问：{question}"
     try:
         answer, returned_cid = await loop.run_in_executor(
-            None, dify_call_sync, cfg, full_q, rec.get("deviceId") or "bridge", cid)
+            None, dify_call_sync, cfg, full_q, rec.get("deviceId") or "bridge", cid,
+            monitor.store.kb)
     except urllib.error.HTTPError as e:
         detail = ""
         try:

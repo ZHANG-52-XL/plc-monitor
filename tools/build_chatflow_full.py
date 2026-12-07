@@ -43,14 +43,10 @@ def main(query: str) -> dict:
     }
 '''
 
-# --- Code: KB lookup — reads REAL bridge /api/kb; falls back to examples if bridge unreachable ---
-# Bridge runs on the Windows host. Dify code sandbox reaches it via the docker gateway IP.
-# If the bridge has an access password, set BRIDGE_TOKEN to that password (edit node code in UI).
+# --- Code: KB lookup — reads REAL bridge kb pushed in query (<KB_JSON>...</KB_JSON>); falls back to examples ---
+# Bridge pushes kb.json into the query as a delimited JSON block (SSRF-safe: no container->host HTTP).
 CODE_KB = '''import json
-import urllib.request
-
-BRIDGE_KB_URL = "http://172.21.0.1:8080/api/kb"
-BRIDGE_TOKEN = ""
+import re
 
 # Offline fallback used only when the bridge is unreachable (no fabricated content beyond a small seed set).
 FALLBACK = {
@@ -69,15 +65,18 @@ def _match(facts, items):
             score, best = s, str(it.get("steps") or "")
     return best
 
-def main(facts: str) -> dict:
+def main(facts: str, query: str) -> dict:
+    """facts = structured facts from CODE_PARSE; query = raw query possibly carrying <KB_JSON> block."""
     advice, source = "", "example"
-    try:
-        url = BRIDGE_KB_URL + ("?token=" + BRIDGE_TOKEN if BRIDGE_TOKEN else "")
-        with urllib.request.urlopen(url, timeout=5) as r:
-            data = json.loads(r.read().decode("utf-8"))
-        advice = _match(facts, data.get("items") or [])
-        source = "bridge"
-    except Exception:
+    m = re.search(r"<KB_JSON>(.*?)</KB_JSON>", query or "", re.S)
+    if m:
+        try:
+            items = json.loads(m.group(1))
+            advice = _match(facts, items if isinstance(items, list) else (items or {}).get("items") or [])
+            source = "bridge"
+        except Exception:
+            pass
+    if not advice:
         # facts are Chinese; match on Chinese keywords, not English kind codes
         if "pressure-low" in facts or "压力" in facts or "低压" in facts or "下限" in facts:
             advice = FALLBACK["pressure-low"]
@@ -158,9 +157,10 @@ nodes = [
         "outputs": {k: {"type": "string", "children": None}
                     for k in ["device", "current", "limit", "kind", "facts"]},
     }, 300, 280, h=90),
-    node(N_KB, "code", "② 对策库检索（示例）", {
+    node(N_KB, "code", "② 对策库检索（桥接推送）", {
         "code": CODE_KB, "code_language": "python3",
-        "variables": [{"variable": "facts", "value_selector": [N_PARSE, "facts"]}],
+        "variables": [{"variable": "facts", "value_selector": [N_PARSE, "facts"]},
+                      {"variable": "query", "value_selector": ["sys", "query"]}],
         "outputs": {"kb_hit": {"type": "string", "children": None},
                     "kb_advice": {"type": "string", "children": None},
                     "kb_source": {"type": "string", "children": None}},

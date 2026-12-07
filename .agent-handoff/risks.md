@@ -17,8 +17,9 @@
 ## Unknowns / Confirmations Needed
 
 - Docker Desktop must be started by user from the desktop session (GUI process exits immediately when launched from agent command/PowerShell session). For live integration: user starts Docker Desktop, then `cd tools/dify-src/dify-main/docker && docker compose up -d`.
-- Dify Code sandbox network reachability to host bridge: UNKNOWN. Sandbox container lives on `docker_ssrf_proxy_network` (172.21.0.x), gateway 172.21.0.1. The KB node uses `http://172.21.0.1:8080/api/kb` with example fallback, but the bridge was not running during Step2 testing, so real connectivity is unverified. Must be checked on-site with bridge running; if unreachable, fall back to example or move KB read to bridge side.
-- Dify KB node token: `BRIDGE_TOKEN` in `tools/build_chatflow_full.py` is empty; if the bridge access password is set, the node will get 401 from `/api/kb`. Must set the token in the Dify node code when deploying with a password-protected bridge.
+- RESOLVED 2026-12-07: Dify Code sandbox cannot reach host bridge — Squid SSRF proxy returns 403 for `172.21.0.1:8080`; request never reaches bridge. Fixed by bridge-pushing KB via query `<KB_JSON>` block (方案 A). Do NOT reintroduce container→host HTTP reads in DSL.
+- Dify conversation_id is user-scoped: follow-up must use the same `user` as the first round. Code uses `deviceId` in both paths (consistent). When seeding test data manually, use the same user or Dify returns 404.
+- wb-proxy container does NOT auto-restart with Docker Desktop; after Docker restart run `docker start wb-proxy` or the WorkBuddy LLM channel breaks.
 - Whether to publish v32 (+ Step2 frontend) to Cloudflare now: await explicit user approval. Per user flow, commit+push is done but production not published.
 - Whether and when to resume parked `feature/wf-view` static workflow work.
 - A12 real PLC site status: UNKNOWN; requires user on-site execution and feedback.
