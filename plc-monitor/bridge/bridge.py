@@ -117,7 +117,7 @@ LLM_SYSTEM_PROMPT = (
 # 默认关闭（总开关）：须 bridge/dify-config.json {"enabled": true} 显式开启。
 # 懒连接：启动时不探测 Dify；报警来了才调，失败/超时走 WorkBuddy 通道兜底。
 # 红线：Dify 只做决策层；报警判定/播报/显示全在桥接，Dify 挂了保命功能照常。
-DIFY_DEFAULT_URL = "http://host.docker.internal:8081/v1/chat-messages"  # Dify 容器访问宿主机桥接同机
+DIFY_DEFAULT_URL = "http://127.0.0.1:8081/v1/chat-messages"  # 桥接在 Windows 宿主机，Dify 同机 Docker 映射到 localhost:8081
 DIFY_TIMEOUT_SEC = 30            # Dify 调用超时（超时即走兜底）
 DIFY_ADVICE_MAX = 1500           # 写回 advice 的长度上限（防异常长文刷屏）
 DIFY_QUERY_PREFIX = "现场报警，请给出处置方案："
