@@ -121,6 +121,11 @@ DIFY_DEFAULT_URL = "http://host.docker.internal:8081/v1/chat-messages"  # Dify �
 DIFY_TIMEOUT_SEC = 30            # Dify 调用超时（超时即走兜底）
 DIFY_ADVICE_MAX = 1500           # 写回 advice 的长度上限（防异常长文刷屏）
 DIFY_QUERY_PREFIX = "现场报警，请给出处置方案："
+# 持续跟进（用户选定：30 分钟间隔 / 最多 5 次 / 跟进方案播报）
+DIFY_FOLLOWUP_INTERVAL_MIN = 30   # 报警持续未恢复时，每隔多少分钟自动跟进一次
+DIFY_FOLLOWUP_MAX = 5             # 同一报警最多跟进次数（防额度失控）
+DIFY_FOLLOWUP_SCAN_SEC = 20       # 调度器扫描周期（秒）
+DIFY_FOLLOWUP_QUERY_PREFIX = "该报警仍在进行，请评估下一步："
 
 # 初始对策模板：首次启动且 kb.json 不存在时写入。措辞照顾非电气背景的同事。
 DEFAULT_KB = [
@@ -430,15 +435,21 @@ class Store:
             self.save_alarms()
         return applied
 
-    def set_alarm_advice(self, alarm_id, advice, conversation_id=""):
-        """按 id 写回智能体方案（advice）+ 会话 id，供工作台显示与后续追问。
-        只改这两个字段，不碰 ack/mute/opAt（防覆盖确认状态）。返回是否命中。"""
+    def set_alarm_advice(self, alarm_id, advice, conversation_id="", round_no=1):
+        """按 id 写回智能体方案：advice 保留最新，adviceHistory 累积每轮（持续跟进）。
+        只改这几个字段，不碰 ack/mute/opAt（防覆盖确认状态）。返回是否命中。"""
         hit = False
         for a in self.alarms:
             if a.get("id") == alarm_id:
                 a["advice"] = advice
                 if conversation_id:
                     a["conversationId"] = conversation_id
+                history = a.get("adviceHistory")
+                if not isinstance(history, list):
+                    history = []
+                history.append({"round": round_no, "advice": advice,
+                                "at": int(time.time() * 1000)})
+                a["adviceHistory"] = history[-50:]   # 上限防无限膨胀
                 hit = True
                 break
         if hit:
@@ -766,6 +777,8 @@ class Monitor:
         self.dify_cfg = dify_cfg     # Dify 报警智能体配置（含 enabled 总开关）
         self.llm_cfg = llm_cfg       # WorkBuddy 兜底配置（Dify 失败时用）
         self._advice_tasks = set()   # 在途的方案生成任务（防 GC）
+        # 持续跟进会话：alarm_id -> {"cid": str, "nextAt": ms, "count": int, "deviceId": str}
+        self._followup_sessions = {}
         self.clients = set()        # 已连接的 WebSocket
         self.tasks = {}             # device_id -> asyncio.Task
         self.prev_alarm = {}        # (device_id, varName, kind) -> 0/1
@@ -857,18 +870,168 @@ class Monitor:
             if not answer:
                 LOG.info("[智能体] 未生成方案（Dify/兜底均未启用或失败），跳过")
                 return
-            hit = self.store.set_alarm_advice(rec.get("id"), answer, cid)
+            hit = self.store.set_alarm_advice(rec.get("id"), answer, cid, round_no=1)
             if not hit:
                 LOG.info("[智能体] 报警 %s 已不在历史中，跳过写回", rec.get("id"))
                 return
             await self.broadcast({"type": "alarm-advice", "id": rec.get("id"),
                                   "advice": answer, "conversationId": cid,
-                                  "source": source, "at": int(time.time() * 1000)})
+                                  "source": source, "round": 1,
+                                  "at": int(time.time() * 1000)})
             # 两段式播报：报警触发时已播摘要（_monitor），这里补播方案要点
             if self.tts:
                 self.tts.speak_advice(answer, rec.get("id"))
+            # 注册持续跟进会话（同一 conversationId 继续，非新对话）
+            self._register_followup(rec, cid, cfg)
         except Exception as e:
             LOG.warning("[智能体] 方案生成异常（已忽略）: %s", e)
+
+    # ---------------------------------------------------------------- 持续跟进
+    def _register_followup(self, rec, cid, cfg):
+        """首次方案成功后注册跟进会话：同一 cid 继续，按间隔定下次时间。"""
+        if not cfg.get("enabled") or not cfg.get("followUpEnabled"):
+            return
+        if cfg.get("followUpMax", 0) <= 0:
+            return
+        if not cid:
+            LOG.info("[智能体] 无 conversationId，跳过跟进注册（兜底通道不支持多轮）")
+            return
+        interval_ms = int(cfg.get("followUpIntervalMin", DIFY_FOLLOWUP_INTERVAL_MIN)) * 60000
+        self._followup_sessions[rec.get("id")] = {
+            "cid": cid, "nextAt": int(time.time() * 1000) + interval_ms,
+            "count": 1,   # 已完成轮数（首轮方案算第 1 轮；跟进从第 2 轮起）
+            "deviceId": rec.get("deviceId") or "bridge",
+        }
+        LOG.info("[智能体] 报警 %s 已注册跟进：每 %s 分钟，最多 %s 次",
+                 rec.get("id"), cfg.get("followUpIntervalMin"), cfg.get("followUpMax"))
+
+    def _clear_followup(self, alarm_id, reason=""):
+        """报警恢复/达上限/关闭时清理会话。"""
+        removed = self._followup_sessions.pop(alarm_id, None)
+        if removed:
+            LOG.info("[智能体] 报警 %s 跟进结束（%s）", alarm_id, reason or "已恢复")
+        return removed
+
+    def _alarm_is_active(self, alarm_id):
+        """报警是否仍活动：在历史中且未恢复。"""
+        for a in self.store.alarms:
+            if a.get("id") == alarm_id:
+                return not a.get("restoredAt")
+        return False
+
+    def rebuild_followups(self):
+        """重启后从活动报警重建跟进会话（adviceHistory 最后一轮的 cid + 轮次）。
+        按 triggeredAt + 间隔计算 nextAt；已过期的立即到期（下轮扫描处理）。"""
+        cfg = self.dify_cfg or {}
+        if not cfg.get("enabled") or not cfg.get("followUpEnabled"):
+            return
+        max_n = int(cfg.get("followUpMax", 0))
+        if max_n <= 0:
+            return
+        interval_ms = int(cfg.get("followUpIntervalMin", DIFY_FOLLOWUP_INTERVAL_MIN)) * 60000
+        for a in self.store.alarms:
+            if a.get("restoredAt") or not a.get("advice"):
+                continue
+            cid = a.get("conversationId") or ""
+            if not cid:
+                continue
+            hist = a.get("adviceHistory") or []
+            count = max([int(h.get("round") or 0) for h in hist if isinstance(h, dict)] or [1])
+            if count >= max_n:
+                continue
+            base = int(a.get("triggeredAt") or 0)
+            self._followup_sessions[a["id"]] = {
+                "cid": cid,
+                "nextAt": base + (count + 1) * interval_ms,
+                "count": count,
+                "deviceId": a.get("deviceId") or "bridge",
+            }
+        if self._followup_sessions:
+            LOG.info("[智能体] 重启后重建 %d 个跟进会话", len(self._followup_sessions))
+
+    async def _followup_once(self, alarm_id, session, cfg):
+        """对一条持续报警执行一次跟进（同一 conversationId 继续会话）。"""
+        loop = asyncio.get_running_loop()
+        try:
+            if not self._alarm_is_active(alarm_id):
+                self._clear_followup(alarm_id, "报警已恢复")
+                return
+            rec = next((a for a in self.store.alarms if a.get("id") == alarm_id), None)
+            if not rec:
+                self._clear_followup(alarm_id, "记录已不存在")
+                return
+            round_no = int(session.get("count", 0)) + 1
+            max_n = int(cfg.get("followUpMax", DIFY_FOLLOWUP_MAX))
+            if round_no > max_n:
+                await self.broadcast({"type": "alarm-advice", "id": alarm_id,
+                                      "advice": "已达跟进上限（%s 次），请人工处理。" % max_n,
+                                      "conversationId": session.get("cid", ""),
+                                      "source": "system", "round": round_no,
+                                      "at": int(time.time() * 1000)})
+                self._clear_followup(alarm_id, "达上限 %s 次" % max_n)
+                return
+            base = build_alarm_question(rec, self.store)
+            minutes = max(1, int((time.time() * 1000 - int(rec.get("triggeredAt") or time.time() * 1000)) / 60000))
+            question = f"{DIFY_FOLLOWUP_QUERY_PREFIX}报警已持续约 {minutes} 分钟，仍在处理中。现场事实：{base[ len(DIFY_QUERY_PREFIX): ]}请给出下一步评估，避免重复之前的建议。"
+            answer, cid, source = "", "", "dify"
+            try:
+                answer, cid = await loop.run_in_executor(
+                    None, dify_call_sync, cfg, question,
+                    session.get("deviceId") or "bridge", session.get("cid", ""))
+            except Exception as e:
+                LOG.warning("[智能体] 跟进 %s 第 %s 轮 Dify 失败，尝试兜底：%s", alarm_id, round_no, e)
+            if not answer and (self.llm_cfg or {}).get("enabled"):
+                source = "workbuddy"
+                try:
+                    answer = await loop.run_in_executor(
+                        None, llm_call_sync, self.llm_cfg, question, build_llm_context(self.store))
+                except Exception as e:
+                    LOG.warning("[智能体] 跟进兜底失败：%s", e)
+            if not answer:
+                LOG.info("[智能体] 跟进 %s 第 %s 轮未生成方案，跳过", alarm_id, round_no)
+                session["nextAt"] = int(time.time() * 1000) + int(cfg.get("followUpIntervalMin", 30)) * 60000
+                return
+            hit = self.store.set_alarm_advice(alarm_id, answer, cid or session.get("cid", ""), round_no=round_no)
+            if not hit:
+                self._clear_followup(alarm_id, "记录已消失")
+                return
+            await self.broadcast({"type": "alarm-advice", "id": alarm_id,
+                                  "advice": answer, "conversationId": cid or session.get("cid", ""),
+                                  "source": source, "round": round_no,
+                                  "at": int(time.time() * 1000)})
+            if cfg.get("followUpSpeak") and self.tts:
+                self.tts.speak_advice(answer, alarm_id)
+            session["count"] = round_no
+            session["cid"] = cid or session.get("cid", "")
+            session["nextAt"] = int(time.time() * 1000) + int(cfg.get("followUpIntervalMin", 30)) * 60000
+            LOG.info("[智能体] 报警 %s 跟进第 %s/%s 轮完成", alarm_id, round_no, max_n)
+        except Exception as e:
+            LOG.warning("[智能体] 跟进 %s 异常（已忽略）: %s", alarm_id, e)
+            # 异常时推迟到下一轮，不丢会话
+            session["nextAt"] = int(time.time() * 1000) + int(cfg.get("followUpIntervalMin", 30)) * 60000
+
+    async def _followup_loop(self):
+        """后台调度器：每 20 秒扫描到期的跟进会话。异常全吞，不影响保命功能。"""
+        cfg = self.dify_cfg or {}
+        while True:
+            try:
+                await asyncio.sleep(DIFY_FOLLOWUP_SCAN_SEC)
+                if not cfg.get("enabled") or not cfg.get("followUpEnabled"):
+                    continue
+                now = int(time.time() * 1000)
+                due = [(aid, s) for aid, s in list(self._followup_sessions.items())
+                       if s.get("nextAt", 0) <= now]
+                for aid, session in due:
+                    if not self._alarm_is_active(aid):
+                        self._clear_followup(aid, "报警已恢复")
+                        continue
+                    task = asyncio.create_task(self._followup_once(aid, session, cfg))
+                    self._advice_tasks.add(task)
+                    task.add_done_callback(self._advice_tasks.discard)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                LOG.warning("[智能体] 跟进调度异常（已忽略）: %s", e)
 
     def _edge(self, dev_id, cfg, name, kind, active, ts, kb_id, value=None, extra=None):
         """通用报警边沿判定：0→1 触发，1→0 恢复。键 (dev, name, kind)——
@@ -973,8 +1136,11 @@ class Monitor:
                     # 语音播报第一段：摘要（判定/去重在专用线程，绝不阻塞 PLC 轮询与 WS 广播）
                     if self.tts:
                         self.tts.announce(rec)
-                    # 智能体方案：仅新触发（非恢复）才生成；异步任务，失败不影响保命功能
-                    if not rec.get("restoredAt") and (self.dify_cfg or {}).get("enabled"):
+                    if rec.get("restoredAt"):
+                        # 报警恢复：停止该报警的持续跟进
+                        self._clear_followup(rec.get("id"), "报警已恢复")
+                    elif (self.dify_cfg or {}).get("enabled"):
+                        # 智能体方案：仅新触发（非恢复）才生成；异步任务，失败不影响保命功能
                         task = asyncio.create_task(self._alarm_advice(rec))
                         self._advice_tasks.add(task)
                         task.add_done_callback(self._advice_tasks.discard)
@@ -1307,15 +1473,20 @@ def resolve_llm_config(cli_value, bridge_dir: Path):
 
 def resolve_dify_config(cli_value, bridge_dir: Path):
     """读取 Dify 报警智能体配置：CLI 覆盖 > bridge/dify-config.json > 默认值。
-    结构：{"enabled": bool, "url": str, "apiKey": str}
-    默认 enabled=false（总开关）——须显式开启；url 指向本地 Dify Service API。"""
-    cfg = {"enabled": False, "url": DIFY_DEFAULT_URL, "apiKey": ""}
+    结构：{"enabled": bool, "url": str, "apiKey": str,
+          "followUpEnabled": bool, "followUpIntervalMin": int, "followUpMax": int, "followUpSpeak": bool}
+    默认 enabled=false（总开关）——须显式开启；url 指向本地 Dify Service API。
+    持续跟进默认开启：30 分钟间隔 / 最多 5 次 / 播报（用户 2026-12-07 选定）。"""
+    cfg = {"enabled": False, "url": DIFY_DEFAULT_URL, "apiKey": "",
+           "followUpEnabled": True, "followUpIntervalMin": DIFY_FOLLOWUP_INTERVAL_MIN,
+           "followUpMax": DIFY_FOLLOWUP_MAX, "followUpSpeak": True}
     path = Path(cli_value) if cli_value else (bridge_dir / "dify-config.json")
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
-                for k in ("enabled", "url", "apiKey"):
+                for k in ("enabled", "url", "apiKey", "followUpEnabled",
+                          "followUpIntervalMin", "followUpMax", "followUpSpeak"):
                     if k in data:
                         cfg[k] = data[k]
         except (OSError, ValueError) as e:
@@ -1323,6 +1494,16 @@ def resolve_dify_config(cli_value, bridge_dir: Path):
     cfg["enabled"] = cfg["enabled"] is True or cfg["enabled"] == "true"
     cfg["url"] = str(cfg.get("url") or "").strip().rstrip("/")
     cfg["apiKey"] = str(cfg.get("apiKey") or "").strip()
+    cfg["followUpEnabled"] = cfg["followUpEnabled"] is not False and cfg["followUpEnabled"] != "false"
+    cfg["followUpSpeak"] = cfg["followUpSpeak"] is not False and cfg["followUpSpeak"] != "false"
+    try:
+        cfg["followUpIntervalMin"] = max(1, min(240, int(cfg["followUpIntervalMin"])))
+    except (TypeError, ValueError):
+        cfg["followUpIntervalMin"] = DIFY_FOLLOWUP_INTERVAL_MIN
+    try:
+        cfg["followUpMax"] = max(0, min(50, int(cfg["followUpMax"])))
+    except (TypeError, ValueError):
+        cfg["followUpMax"] = DIFY_FOLLOWUP_MAX
     return cfg
 
 
@@ -1834,9 +2015,18 @@ def main():
     app["dify"] = dify_cfg       # Dify 报警智能体配置（apiKey 仅存桥接侧）
 
     async def on_start(app_):
-        asyncio.get_running_loop().set_exception_handler(_loop_exception_handler)
-        tts.bind_loop(asyncio.get_running_loop(), monitor)
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(_loop_exception_handler)
+        tts.bind_loop(loop, monitor)
         await monitor.start_all()
+        # 持续跟进：重建活动报警会话 + 启动后台调度器（总开关关闭时内部不做事）
+        monitor.rebuild_followups()
+        followup_task = asyncio.create_task(monitor._followup_loop())
+
+        async def on_cleanup(app_):
+            followup_task.cancel()
+
+        app.on_cleanup.append(on_cleanup)
 
     app.on_startup.append(on_start)
     app.router.add_get("/ws", ws_handler)

@@ -96,15 +96,48 @@ Dify 侧配置：`openai_api_compatible` 插件（v0.0.87）→ 模型 `auto` / 
 | 未命中分支（冷却塔风机电流高） | ✅ 如实说「对策库暂无匹配」，仅给通用排查方向，不编造对策 |
 | 多轮追问（故意不提设备名） | ✅ 接上上下文，围绕空压机压力递进排查，不反问「哪台设备」 |
 
-### 五、与闭环的关系（Step 2 待做）
+### 五、Step 2 桥接侧改造（2026-12-07 commit `30c8ccc` 已完成）
 
-本 Step 1 只验证了 Dify 侧的工作流质量。**保命功能不受影响**：报警判定、确认静音、TTS 播报、工作台显示全部仍在桥接侧，未改一行产品代码。
+- 报警产生 → 异步 POST `/v1/chat-messages`（首轮带现场事实，conversation_id 按报警独立）
+- 方案接回 → 写回 `advice`/`conversationId` → 两段式播报 → WS 广播 `alarm-advice`
+- 失败/超时 → 回退 WorkBuddy 通道；总开关 `dify-config.json` 默认关闭
+- 对策库 `kb.json` 单源：Dify Code 节点读 `http://172.21.0.1:8080/api/kb`（网关 IP，失败回退示例）
 
-Step 2（桥接改造）要点：
-- 桥接启动时 Dify 须已运行；报警产生 → 异步 POST `/v1/chat-messages`（首轮带现场事实，conversation_id 按报警独立）
-- 桥接接收方案 → 写回该报警 advice → 本地 SAPI 播报（两段式）→ WS 广播工作台显示
-- 桥接失败/超时 → 回退现有 WorkBuddy 通道（已验证）
-- 对策库 `kb.json` 单源：Dify 将来读 `http://host.docker.internal:8080/api/kb?token=...`（桥接须运行且配口令）
-- 总开关：桥接配置控制是否触发 AI
+### 六、持续跟进机制（2026-12-07 用户选定 B）
+
+**问题**：报警不是一次性的，持续未恢复时需要 AI 定期重新评估。
+
+**设计**：监控与对话解耦——轮询 7×24 不停；AI 只在报警"0→1 跳变"发起首轮对话，之后对持续未恢复的报警定期跟进（同一 conversationId，属同一会话延续，非新对话）。
+
+| 参数 | 值 | 配置键 |
+|---|---|---|
+| 跟进间隔 | 30 分钟 | `followUpIntervalMin` |
+| 次数上限 | 5 次 | `followUpMax` |
+| 跟进播报 | 开启 | `followUpSpeak` |
+| 总开关 | 默认关闭 | `enabled` |
+| 扫描周期 | 20 秒（内置） | — |
+
+**dify-config.json 示例**（含 apiKey 需填真实值）：
+```json
+{
+  "enabled": true,
+  "url": "http://host.docker.internal:8081/v1/chat-messages",
+  "apiKey": "<Dify Service API Key>",
+  "followUpEnabled": true,
+  "followUpIntervalMin": 30,
+  "followUpMax": 5,
+  "followUpSpeak": true
+}
+```
+
+**生命周期**：
+- 首轮方案成功 → 注册会话（count=1, nextAt=now+30min）
+- 到期且报警仍活动 → 跟进第 2..6 轮，每轮 `adviceHistory` 累积、广播带 round、可选播报
+- 报警恢复 → 立即清理会话（不再跟进）
+- 达上限 → 广播"已达跟进上限，请人工处理"并清理
+- 服务异常 → 异常吞掉、推迟下一轮，绝不影响报警判定/播报/显示
+- 桥接重启 → 从活动报警的 `adviceHistory` 最后一轮重建会话（cid/count/nextAt）
+
+**注意**：跟进只在 Dify 通道下生效（WorkBuddy 兜底无 conversationId，不支持多轮），这符合"一次报警一个会话"。
 
 任何产品代码改动仍需：测试全绿 → commit + push → 用户确认后发布。

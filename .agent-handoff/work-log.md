@@ -1,5 +1,19 @@
 # Current Work Log
 
+## 2026-12-07 11:45: Continuous follow-up mechanism implemented
+
+- User asked when AI starts new conversations; clarified monitoring (7x24 polling) vs conversation (0→1 edge). User chose option B: periodic re-evaluation for persistent alarms. Confirmed params: 30 min interval / max 5 rounds / speak each follow-up.
+- Implemented in `bridge.py`:
+  - Config: `dify-config.json` gains `followUpEnabled/IntervalMin/Max/Speak` with defaults and range clamps (1..240 min, 0..50 rounds).
+  - `Store.set_alarm_advice` gains `round_no` and `adviceHistory` (capped 50 entries).
+  - `Monitor._followup_sessions` registry (alarm_id → cid/nextAt/count/deviceId), count = completed rounds incl. first.
+  - `_register_followup` on first advice; `_clear_followup` on recovery/limit; `_alarm_is_active`; `rebuild_followups` on restart from adviceHistory last round.
+  - `_followup_once` calls `dify_call_sync` with SAME conversation_id, builds duration-aware question, writes back round N, broadcasts `alarm-advice` with `round`, optional TTS; WorkBuddy fallback available but no cid (no multi-turn).
+  - `_followup_loop` background task every 20s; started in `on_start`, cancelled in `on_cleanup`. All exceptions swallowed.
+  - Recovery path in `_monitor` now clears follow-up sessions.
+- Debugged count semantics: registration count=1 (first round), follow-up round=count+1=2; fixed test accordingly.
+- 17 new tests in `test_dify_followup`; full suite 422 green. Doc `DIFY_LOCAL_DEPLOY.md` §6 rewritten with config example and lifecycle. Pending commit+push.
+
 ## 2026-12-07 05:00: Step2 first half (bridge) complete — commit 30c8ccc
 
 - User chose lazy-connect + split delivery (bridge first, frontend second). Bridge-side changes implemented in `bridge.py`:

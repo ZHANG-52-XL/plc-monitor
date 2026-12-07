@@ -757,6 +757,7 @@ def main():
     test_llm()
     test_llm_trace()
     test_dify()
+    test_dify_followup()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -1451,6 +1452,136 @@ def test_dify():
         asyncio.run(mon3._alarm_advice(dict(rec, id="al3")))
         a3 = [a for a in store3.alarms if a.get("id") == "al3"][0]
         check("总开关关闭不生成方案（保命功能零依赖）", not a3.get("advice") and not bc3)
+
+
+# ================================================================ 17) Dify 持续跟进（定时机制）
+def test_dify_followup():
+    print("\n[17] Dify 持续跟进：配置默认值/会话注册/到期触发/上限停止/恢复停止/历史累积/重启重建")
+    import bridge
+
+    # —— 配置默认值与覆盖 ——
+    with tempfile.TemporaryDirectory() as td:
+        c = bridge.resolve_dify_config("", Path(td))
+        check("跟进配置默认值（30分钟/5次/开启/播报）",
+              c["followUpEnabled"] is True and c["followUpIntervalMin"] == 30
+              and c["followUpMax"] == 5 and c["followUpSpeak"] is True)
+        (Path(td) / "dify-config.json").write_text(json.dumps({
+            "enabled": True, "followUpEnabled": False,
+            "followUpIntervalMin": 999, "followUpMax": -1, "followUpSpeak": "false"}), encoding="utf-8")
+        c2 = bridge.resolve_dify_config("", Path(td))
+        check("跟进配置可关闭+范围钳制",
+              c2["followUpEnabled"] is False and c2["followUpIntervalMin"] == 240
+              and c2["followUpMax"] == 0 and c2["followUpSpeak"] is False)
+
+    rec = {"id": "FU1", "deviceId": "d1", "deviceName": "3号机", "name": "压力",
+           "kind": "low", "value": 0.4, "limit": 0.5, "triggeredAt": int(time.time() * 1000)}
+
+    def new_mon(td, dify_cfg, llm_cfg=None):
+        store = bridge.Store(td)
+        class FakeTTS:
+            def __init__(self): self.spoke = []
+            def speak_advice(self, text, rid): self.spoke.append((text, rid))
+        tts = FakeTTS()
+        mon = bridge.Monitor(store, tts, dify_cfg=dify_cfg, llm_cfg=llm_cfg or {"enabled": False})
+        return store, tts, mon
+
+    base_cfg = {"enabled": True, "url": "http://x", "apiKey": "k",
+                "followUpEnabled": True, "followUpIntervalMin": 30,
+                "followUpMax": 5, "followUpSpeak": True}
+
+    # —— 会话注册：首次方案成功后登记，同一 cid ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, base_cfg)
+        mon._register_followup(dict(rec), "cid-A", base_cfg)
+        s = mon._followup_sessions.get("FU1")
+        check("首次方案后注册跟进会话（同 cid / count=1 / nextAt 在未来）",
+              bool(s) and s["cid"] == "cid-A" and s["count"] == 1
+              and s["nextAt"] > int(time.time() * 1000))
+
+    # —— 关闭总开关 / followUp 关闭 / 无 cid 不注册 ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, base_cfg)
+        mon._register_followup(dict(rec), "cid-A", {"enabled": False, "followUpEnabled": True})
+        check("总开关关闭不注册", "FU1" not in mon._followup_sessions)
+        mon._register_followup(dict(rec), "cid-A", dict(base_cfg, followUpEnabled=False))
+        check("跟进开关关闭不注册", "FU1" not in mon._followup_sessions)
+        mon._register_followup(dict(rec), "", base_cfg)
+        check("无 conversationId 不注册（兜底通道不支持多轮）", "FU1" not in mon._followup_sessions)
+
+    # —— 到期触发一轮：同 cid 继续 + 历史累积 + 广播 round=2 + 播报 ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, base_cfg)
+        store.add_alarms([dict(rec)])
+        store.set_alarm_advice("FU1", "首轮方案", "cid-A", round_no=1)
+        mon._register_followup(dict(rec), "cid-A", base_cfg)
+        mon._followup_sessions["FU1"]["nextAt"] = 1  # 强制到期
+        def fake_call(cfg, question, user, cid=""):
+            check("跟进沿用同一 conversationId", cid == "cid-A")
+            check("跟进问题含持续时长", "持续" in question and "下一步" in question)
+            return ("跟进方案：换备用机", "cid-A")
+        orig = bridge.dify_call_sync
+        bridge.dify_call_sync = fake_call
+        bc = []
+        async def fb(p): bc.append(p)
+        mon.broadcast = fb
+        try:
+            asyncio.run(mon._followup_once("FU1", mon._followup_sessions["FU1"], base_cfg))
+        finally:
+            bridge.dify_call_sync = orig
+        a = [x for x in store.alarms if x.get("id") == "FU1"][0]
+        check("跟进写回最新 advice + 累积 history",
+              "换备用机" in a.get("advice", "") and len(a.get("adviceHistory", [])) == 2
+              and [h["round"] for h in a["adviceHistory"]] == [1, 2])
+        adv = next((b for b in bc if b.get("type") == "alarm-advice"), None)
+        check("跟进广播带 round=2", bool(adv) and adv.get("round") == 2 and adv.get("source") == "dify")
+        check("跟进方案播报", len(tts.spoke) == 1 and "换备用机" in tts.spoke[0][0])
+        check("跟进后 count 累加且 nextAt 推后",
+              mon._followup_sessions["FU1"]["count"] == 2
+              and mon._followup_sessions["FU1"]["nextAt"] > int(time.time() * 1000))
+
+    # —— 达上限：广播上限提示 + 清理会话 ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, dict(base_cfg, followUpMax=2))
+        store.add_alarms([dict(rec)])
+        mon._followup_sessions["FU1"] = {"cid": "cid-A", "nextAt": 1, "count": 2, "deviceId": "d1"}
+        bc = []
+        async def fb(p): bc.append(p)
+        mon.broadcast = fb
+        asyncio.run(mon._followup_once("FU1", mon._followup_sessions["FU1"], dict(base_cfg, followUpMax=2)))
+        adv = next((b for b in bc if b.get("type") == "alarm-advice"), None)
+        check("达上限广播提示并清理", bool(adv) and "上限" in adv.get("advice", "")
+              and adv.get("source") == "system" and "FU1" not in mon._followup_sessions)
+
+    # —— 恢复停止：调度器扫描到已恢复报警时清理 ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, base_cfg)
+        store.add_alarms([dict(rec, restoredAt=int(time.time() * 1000))])
+        mon._followup_sessions["FU1"] = {"cid": "cid-A", "nextAt": 1, "count": 1, "deviceId": "d1"}
+        check("报警已恢复判定", mon._alarm_is_active("FU1") is False)
+        bc = []
+        async def fb(p): bc.append(p)
+        mon.broadcast = fb
+        asyncio.run(mon._followup_once("FU1", mon._followup_sessions["FU1"], base_cfg))
+        check("已恢复报警不跟进且清理", "FU1" not in mon._followup_sessions and not bc)
+
+    # —— 重启重建：从 adviceHistory 最后一轮恢复 cid/count/nextAt ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, base_cfg)
+        store.add_alarms([dict(rec, advice="第二轮方案", conversationId="cid-A",
+                               adviceHistory=[{"round": 1, "advice": "首轮"},
+                                              {"round": 2, "advice": "第二轮"}])])
+        mon.rebuild_followups()
+        s = mon._followup_sessions.get("FU1")
+        check("重启重建跟进会话（cid/count 正确）",
+              bool(s) and s["cid"] == "cid-A" and s["count"] == 2)
+
+    # —— 已达上限不重建 ——
+    with tempfile.TemporaryDirectory() as td:
+        store, tts, mon = new_mon(td, base_cfg)
+        store.add_alarms([dict(rec, advice="第五轮", conversationId="cid-A",
+                               adviceHistory=[{"round": 5, "advice": "第五轮"}])])
+        mon.rebuild_followups()
+        check("已达上限的报警不重建", "FU1" not in mon._followup_sessions)
 
 
 if __name__ == "__main__":
