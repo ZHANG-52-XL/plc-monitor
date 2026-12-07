@@ -34,22 +34,23 @@
 ## 第 3 步：电脑安装桥接依赖（一次性）
 
 - [ ] 3.1 打开命令提示符（Win+R → `cmd`）
-- [ ] 3.2 执行：
+- [ ] 3.2 执行（项目已迁至 D 盘，2026-12-05）：
       ```
-      cd C:\Users\XZL\Desktop\my-fitness-app\plc-monitor\bridge
+      cd /d D:\my-fitness-app\plc-monitor\bridge
       pip install -r requirements.txt
       ```
-- [ ] 3.3 确认无报错（关键包：`aiohttp`、`python-snap7`）
+      （`启动桥接.bat` 优先用 WorkBuddy 内置 Python；若该 Python 已带依赖可跳过本步，启动失败再装）
+- [ ] 3.3 确认无报错（关键包：`aiohttp`、`python-snap7`；snap7 还需要在 Windows 上安装 `snap7.dll`，通常 pip 包已自带）
 
 ## 第 4 步：以正式模式启动桥接服务
 
-- [ ] 4.1 同一命令行窗口执行：
-      ```
-      python bridge.py
-      ```
+- [ ] 4.1 **双击 `D:\my-fitness-app\plc-monitor\启动桥接.bat`**（推荐：自动找 Python + D 盘路径 + 崩溃自动重启）
+      或命令行：`cd /d D:\my-fitness-app\plc-monitor\bridge && python bridge.py`
       （**不要**加 `--demo`，默认端口 8080）
-- [ ] 4.2 看到 `[HTTP] http://0.0.0.0:8080` 类似启动日志即成功
+- [ ] 4.2 看到「plc功能监控 — 桥接服务已启动」日志即成功；若提示「端口 8080 已被占用」，说明还有一个桥接在跑（先关掉旧窗口）
+      - 若本机能看到 AI 日志，还应显示「报警智能体(Dify): 已启用」——说明 `dify-config.json` 已配好
 - [ ] 4.3 保持此窗口**开着不要关**（关了 = 服务停止）
+- [ ] 4.4 注意：当前 8080 上可能还跑着**演示桥接**（mock 数据）；真机联调前必须停掉它，改用正式模式，否则看到的是假数据
 
 ## 第 5 步：手机连接
 
@@ -85,6 +86,8 @@
 
 ## 日常使用备忘
 
-- **每次开机后**：电脑上运行 `python bridge.py`（桥接服务不会开机自启）；想自动启动可后续让我做一个开机自启脚本
+- **每次开机后**：双击 `启动桥接.bat`（桥接服务不会开机自启——用户已明确不做开机自启）
 - **手机**：打开主屏幕上的 App 即可，离线时显示最后快照
 - **数据安全**：定期导出备份；清浏览器数据/卸载 App 会导致本地数据丢失
+- **安全提醒**：PLC 侧 PUT/GET 已开启后，局域网内任意 snap7 客户端都可写 PLC——建议把 PLC 放在隔离网段，仅桥接电脑可访问
+- **智能体**：`bridge/dify-config.json` 已配置（enabled=true），报警会自动走 Dify；Dify 容器需先启动 Docker Desktop 并 `docker start wb-proxy`；不需要 AI 时可把该文件的 enabled 改为 false 并重启桥接
