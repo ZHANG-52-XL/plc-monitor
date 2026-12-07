@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A12 真机连接 · 现场操作手册</title>
+<style>
+/* ============ 屏幕预览 ============ */
+:root{--ink:#111;--line:#999;--soft:#f4f4f4;--warn:#8a4b00;--ok:#1b6e3c}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink);background:#eef1f4;padding:24px 12px;font-size:14px;line-height:1.65}
+.page{background:#fff;max-width:210mm;min-height:297mm;margin:0 auto 20px;padding:16mm 15mm;
+  box-shadow:0 2px 14px rgba(0,0,0,.12)}
+h1{font-size:23px;letter-spacing:-.3px;margin-bottom:2px}
+.subtitle{font-size:12px;color:#555;margin-bottom:10px}
+.meta{border:1.5px solid #333;padding:8px 12px;font-size:12.5px;margin:12px 0 18px;display:flex;gap:24px;flex-wrap:wrap}
+.meta span b{font-weight:600}
+h2{font-size:15px;margin:20px 0 8px;padding:5px 9px;background:#e8edf2;border-left:4px solid #333;
+  page-break-after:avoid;break-after:avoid}
+h3{font-size:13px;margin:12px 0 5px;page-break-after:avoid;break-after:avoid}
+ul{list-style:none}
+li{position:relative;padding-left:23px;margin:4px 0;page-break-inside:avoid;break-inside:avoid}
+li::before{content:"☐";position:absolute;left:0;top:0;font-size:15px;line-height:1.4}
+li.nobox{padding-left:0}
+li.nobox::before{content:""}
+code,.mono{font-family:ui-monospace,"SF Mono",Consolas,"Courier New",monospace;
+  background:#f2f2f2;border:1px solid #ddd;border-radius:3px;padding:1px 5px;font-size:.92em}
+pre{background:#f6f6f6;border:1px solid #bbb;border-radius:4px;padding:9px 12px;
+  font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.55;
+  white-space:pre-wrap;page-break-inside:avoid;break-inside:avoid}
+.warn{border:2px solid #333;border-left-width:6px;padding:9px 12px;margin:10px 0;
+  background:#fafafa;font-size:12.5px;page-break-inside:avoid;break-inside:avoid}
+.warn b{display:block;margin-bottom:3px}
+table{border-collapse:collapse;width:100%;font-size:12px;margin:9px 0;page-break-inside:avoid;break-inside:avoid}
+th,td{border:1px solid #666;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#eee;font-weight:700}
+td.hl{font-weight:700}
+table.blank td{height:30px}
+.foot{margin-top:18px;border-top:1px solid #bbb;padding-top:8px;font-size:11px;color:#555}
+.pageno{text-align:center;font-size:11px;color:#666;margin-top:14px}
+.step-head{font-weight:700;border-bottom:1px solid #ccc;padding-bottom:3px;margin:14px 0 6px}
+.qr-note{font-size:11.5px;color:#444;margin-top:6px}
+
+/* ============ 打印 A4 ============ */
+@media print{
+  @page{size:A4 portrait;margin:13mm 12mm 14mm}
+  html,body{background:#fff;padding:0;font-size:10.5pt;line-height:1.5}
+  .page{box-shadow:none;max-width:none;min-height:0;margin:0;padding:0}
+  .page + .page{page-break-before:always;break-before:page}
+  h1{font-size:18pt}h2{font-size:12pt;margin:12pt 0 5pt;padding:3pt 7pt;background:#eee!important;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  h3{font-size:10.5pt;margin:8pt 0 3pt}
+  li{margin:2pt 0;padding-left:19pt}
+  li::before{font-size:11pt}
+  pre{font-size:9pt;padding:6pt 8pt;background:#f7f7f7!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .warn,.meta,table,pre,li{page-break-inside:avoid;break-inside:avoid}
+  .meta{font-size:9.5pt;padding:5pt 9pt;margin:8pt 0 12pt}
+  table{font-size:9pt}th,td{padding:4pt 6pt}
+  table.blank td{height:24pt}
+  .foot{font-size:8.5pt;margin-top:10pt}
+  a{text-decoration:none;color:inherit}
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== 第 1 页 ==================== -->
+<div class="page">
+  <h1>A12 真机连接 · 现场操作手册</h1>
+  <div class="subtitle">S7-1200 + 桥接服务 + 手机 PWA　|　预计 15–30 分钟　|　v1.0 · 2026-12-07</div>
+
+  <div class="meta">
+    <span>现场日期：<b>____年____月____日</b></span>
+    <span>设备／产线：<b>________________</b></span>
+    <span>执行人：<b>____________</b></span>
+    <span>PLC 型号：<b>____________</b></span>
+  </div>
+
+  <div class="warn">
+    <b>⚠ 开工前必读</b>
+    本手册全程<b>只读</b> PLC，绝不写入。但第 1 步开启 PUT/GET 后，<b>局域网内任意客户端都可写 PLC</b>——请把 PLC 置于隔离网段，仅桥接电脑可访问。第 1 步下载硬件配置会短暂停机，请避开生产时段。
+  </div>
+
+  <h2>准备 · 开工前确认</h2>
+  <ul>
+    <li>电脑与 PLC 在<b>同一局域网</b>，命令行 <code>ping &lt;PLC的IP&gt;</code> 能通</li>
+    <li>已知 PLC 的<b>实际 IP</b>（以 TIA Portal 里看到的为准，不要猜 192.168.0.1）</li>
+    <li>电脑装了 Python 3.x（或本机已装 WorkBuddy，内置 Python 可直接用）</li>
+    <li>TIA Portal 项目已打开</li>
+  </ul>
+
+  <h2>第 1 步 · PLC 侧开启通信权限（TIA Portal，一次性）</h2>
+  <ul>
+    <li>双击项目树中的 PLC（如 <code>PLC_1 [CPU 1214C DC/DC/DC]</code>）打开设备视图</li>
+    <li>CPU <b>属性</b> → 「保护与安全」(Protection &amp; Security)</li>
+    <li>「连接机制」页，勾选 ☑ <b>允许来自远程对象的 PUT/GET 通信访问</b></li>
+    <li>「访问保护」页确认：你的电脑 IP 没被挡在连接权限之外（默认「完全访问权限」即可）</li>
+    <li><b>重新编译并下载</b>硬件配置到 PLC（会短暂停机）</li>
+  </ul>
+
+  <h2>第 2 步 · 确认变量地址（现场填写下表）</h2>
+  <ul>
+    <li>在 TIA Portal 打开 PLC 的<b>变量表／监控表</b>，把要监控的变量抄进下表</li>
+    <li>⚠ <b>必查</b>：DB 块属性若勾选了「<b>优化的块访问</b>」，偏移地址会与实际不符——DB 右键 → 属性 → 取消勾选 → 重新编译下载一次</li>
+    <li>Bool 报警位要记清：哪个 DB、哪个字节、第几位（0–7）</li>
+  </ul>
+
+  <table class="blank">
+    <tr><th style="width:16%">变量名称</th><th style="width:12%">DB 块号</th><th style="width:14%">偏移量</th>
+        <th style="width:12%">位号<br>(Bool)</th><th style="width:13%">类型</th><th style="width:13%">★关键<br>⚠报警</th><th>备注</th></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+  <div class="qr-note">类型填写：Bool / Int / Word / DInt / Real。偏移示例：DB10.DBX0.1、DB10.DBW4、DB10.DBD8。</div>
+
+  <div class="pageno">第 1 页 / 共 2 页</div>
+</div>
+
+<!-- ==================== 第 2 页 ==================== -->
+<div class="page">
+  <h2>第 3 步 · 电脑安装桥接依赖（一次性）</h2>
+  <ul>
+    <li>打开命令提示符（Win+R → 输入 <code>cmd</code> → 回车）</li>
+    <li>执行（项目已迁至 D 盘）：</li>
+  </ul>
+  <pre>cd /d D:\my-fitness-app\plc-monitor\bridge
+pip install -r requirements.txt</pre>
+  <ul>
+    <li>确认无报错。关键包：<code>aiohttp</code>、<code>python-snap7</code></li>
+    <li>若双击启动脚本能正常运行，可跳过本步；启动失败再装</li>
+  </ul>
+
+  <h2>第 4 步 · 以正式模式启动桥接服务</h2>
+  <ul>
+    <li><b>双击 <code>D:\my-fitness-app\plc-monitor\启动桥接.bat</code></b>（自动找 Python、用 D 盘路径、崩溃自动重启）</li>
+    <li>看到「<b>plc功能监控 — 桥接服务已启动</b>」即成功</li>
+    <li>若提示「端口 8080 已被占用」＝还有一个桥接在跑，先关掉旧窗口</li>
+    <li>⚠ 真机联调前必须停掉<b>演示桥接</b>（模拟数据），否则看到的是假数据</li>
+    <li>保持此窗口<b>开着不要关</b>（关了＝服务停止）</li>
+  </ul>
+
+  <h2>第 5 步 · 手机连接</h2>
+  <ul>
+    <li>手机连接与电脑<b>相同的 WiFi</b></li>
+    <li>查电脑局域网 IP：命令行 <code>ipconfig</code>，记下「IPv4 地址」：____________</li>
+    <li>手机浏览器打开 <code>http://&lt;电脑IP&gt;:8080</code></li>
+    <li>浏览器菜单 → <b>添加到主屏幕</b>，之后像 App 一样打开</li>
+  </ul>
+
+  <h2>第 6 步 · App 内添加设备并配置变量</h2>
+  <ul>
+    <li>设置 → 设备管理 → 「+ 添加设备」</li>
+    <li>填写：设备名称（如「1号线」）、<b>PLC 的 IP</b>、机架 <code>0</code>、插槽 <code>1</code></li>
+    <li>添加变量：名称、DB 块号、偏移、位号（仅 Bool）、类型、单位；按需勾选 ★关键 / ⚠报警</li>
+    <li>保存后回总览页：状态卡应显示 <b>● 在线</b>，数据开始刷新</li>
+  </ul>
+
+  <h2>第 7 步 · 连不上时对照排查</h2>
+  <table>
+    <tr><th style="width:30%">状态卡提示</th><th style="width:26%">原因</th><th>处理</th></tr>
+    <tr><td>连接被拒绝 /<br>Connection refused</td><td>未开 PUT/GET<br>或 IP 不对</td><td>回第 1 步勾选 PUT/GET 并下载；核对 PLC IP</td></tr>
+    <tr><td>连接超时</td><td>网络不通</td><td>电脑 <code>ping PLC IP</code>；查是否同网段、有无隔离</td></tr>
+    <tr><td>地址无效 /<br>Address out of range</td><td>DB 偏移错<br>或块被优化</td><td>回第 2 步取消「优化的块访问」；核对偏移</td></tr>
+    <tr><td>有值但不对</td><td>块优化／类型选错</td><td>核对类型（Real≠Int）；确认偏移</td></tr>
+    <tr><td>一直「重连中」</td><td>桥接服务没开</td><td>确认第 4 步的 bat 窗口还在运行</td></tr>
+  </table>
+
+  <h2>第 8 步 · 验证收尾</h2>
+  <ul>
+    <li>触发一个报警位（或让现场人员动一下设备）：报警页应有记录，恢复后进入历史</li>
+    <li><b>设置 → 备份恢复 → 导出备份</b>，把 JSON 文件妥善保存（首次配置完成即备份，最保险）</li>
+    <li>关闭 App 重新打开：设备配置、报警历史应完整保留</li>
+  </ul>
+
+  <div class="warn">
+    <b>现场结果记录</b>
+    联调结果：☐ 成功　☐ 失败（第 ____ 步卡住）<br>
+    备注：________________________________________________________________
+  </div>
+
+  <div class="foot">
+    <b>日常备忘</b>：每次开机后双击 <code>启动桥接.bat</code>（不做开机自启）；手机打开主屏幕 App 即可，离线显示最后快照；定期导出备份，清浏览器数据会丢本地数据。<br>
+    <b>智能体</b>：<code>bridge/dify-config.json</code> 已启用，报警自动走 Dify；需 Docker Desktop 运行并 <code>docker start wb-proxy</code>。不需要 AI 时把该文件 enabled 改为 false 并重启桥接。<br>
+    <b>卡住时</b>：把第 7 步表格里对应的状态卡提示，或桥接窗口的报错信息发给助手。
+  </div>
+
+  <div class="pageno">第 2 页 / 共 2 页</div>
+</div>
+
+</body>
+</html>
