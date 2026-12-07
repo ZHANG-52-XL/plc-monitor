@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>现场处置智能体 · 实际工作流</title>
+<style>
+:root{
+  --bg:#f9fcfe;--card:#fff;--inset:#f2f7fb;--accent:#0074c5;--accent-bg:#e6f4ff;
+  --text:#00274f;--text2:#4a6680;--text3:#5e7f9c;
+  --green:#34a853;--green-bg:#e8f7ee;--red:#e5484d;--red-bg:#fcebeb;
+  --amber:#ef9d3f;--amber-bg:#faeeda;--border:#dfe7ee;--sep:rgba(0,39,79,.08);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--text);padding:22px 16px 48px;line-height:1.6}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:20px;font-weight:750;letter-spacing:-.2px;margin-bottom:4px}
+.sub{font-size:13px;color:var(--text2);margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.ch{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:#fff}
+.ch h2{font-size:14.5px;font-weight:700;flex:1}
+.tag{font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:3px 10px}
+.cb{padding:14px 16px}
+svg{width:100%;height:auto;display:block}
+/* nodes */
+.n rect{fill:#fff;stroke:var(--border);stroke-width:1.5;rx:9}
+.n .t{font-size:13px;font-weight:700;fill:var(--text);text-anchor:middle}
+.n .s{font-size:10.5px;fill:var(--text3);text-anchor:middle}
+.n.on rect{stroke:var(--accent);stroke-width:2.2;filter:drop-shadow(0 0 5px rgba(0,116,197,.35))}
+.n.on .t{fill:var(--accent)}
+.n.ok rect{stroke:var(--green);stroke-width:2}
+.n.warn rect{stroke:var(--amber);stroke-width:2}
+.n.stop rect{stroke:var(--red);stroke-width:2}
+.e{fill:none;stroke:var(--text3);stroke-width:1.7;opacity:.65}
+.e.active{stroke:var(--accent);stroke-width:2.4;opacity:1}
+.ed{fill:var(--text3);font-size:10px;text-anchor:middle}
+.dot{fill:var(--accent)}
+/* controls */
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{font:inherit;font-size:12.5px;font-weight:650;color:var(--accent);background:var(--accent-bg);
+  border:1px solid rgba(0,116,197,.2);border-radius:8px;padding:7px 13px;cursor:pointer;transition:.15s}
+button:hover{background:#d8ecff}
+button.ghost{color:var(--text2);background:var(--inset);border-color:var(--border)}
+button.ghost:hover{background:#e8f0f7}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* steps + log */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:12px}
+.step{font-size:11.5px;color:var(--text3);background:var(--inset);border-radius:8px;padding:8px 10px;border-left:3px solid transparent;transition:.2s}
+.step.on{color:var(--accent);background:var(--accent-bg);border-left-color:var(--accent)}
+.log{margin-top:12px;background:var(--inset);border-radius:9px;padding:10px 12px;min-height:78px;font-size:11.5px}
+.log-line{display:flex;gap:8px;padding:2px 0;color:var(--text2)}
+.log-line b{color:var(--accent);font-variant-numeric:tabular-nums;min-width:42px}
+.log-line.hot b{color:var(--red)}
+.log-line.ok b{color:var(--green)}
+.note{font-size:11.5px;color:var(--text3);margin-top:10px;line-height:1.7}
+.note b{color:var(--text2)}
+.kbd{font-family:ui-monospace,Consolas,monospace;background:var(--inset);border:1px solid var(--border);border-radius:4px;padding:1px 5px;font-size:11px}
+@media(max-width:640px){body{padding:16px 10px 40px}.ch h2{font-size:13px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>现场处置智能体 · 实际工作流</h1>
+  <div class="sub">当前已落版实现（2026-12-07）· 点击按钮逐步演示真实链路 · 与 Dify 画布内容一致</div>
+
+  <!-- ============ 1. 系统全链路 ============ -->
+  <div class="card">
+    <div class="ch"><h2>一、系统全链路</h2><span class="tag">PLC → 桥接 → AI → 工作台</span></div>
+    <div class="cb">
+      <svg viewBox="0 0 1000 320" role="img" aria-label="系统全链路图">
+        <!-- edges -->
+        <path class="e" id="e1" d="M110,60 H185"/>
+        <path class="e" id="e2" d="M320,60 H395"/>
+        <path class="e" id="e3" d="M530,60 C580,60 580,140 620,140"/>
+        <path class="e" id="e4" d="M755,140 H815"/>
+        <path class="e" id="e5" d="M455,105 V215 H185 V172"/>
+        <path class="e" id="e6" d="M755,165 C800,165 800,265 815,265"/>
+        <path class="e" id="e7" d="M455,105 V245 H395"/>
+        <text class="ed" x="148" y="52">S7 只读</text>
+        <text class="ed" x="358" y="52">边沿判定</text>
+        <text class="ed" x="575" y="94">kb 经 query 推送</text>
+        <text class="ed" x="785" y="132">方案</text>
+        <text class="ed" x="300" y="210">落盘 + 广播</text>
+
+        <!-- PLC -->
+        <g class="n" id="n-plc"><rect x="20" y="34" width="90" height="52"/><text class="t" x="65" y="57">S7-1200</text><text class="s" x="65" y="74">只读变量</text></g>
+        <!-- bridge -->
+        <g class="n" id="n-bridge"><rect x="185" y="34" width="135" height="52"/><text class="t" x="252" y="57">桥接服务</text><text class="s" x="252" y="74">7×24 轮询 · 报警判定</text></g>
+        <!-- monitor -->
+        <g class="n" id="n-monitor"><rect x="395" y="34" width="135" height="52"/><text class="t" x="462" y="57">报警事件</text><text class="s" x="462" y="74">Bool / 阈值 / 计数中断</text></g>
+        <!-- dify -->
+        <g class="n" id="n-dify"><rect x="620" y="112" width="135" height="56"/><text class="t" x="687" y="136">Dify Chatflow</text><text class="s" x="687" y="153">8 节点 · 一次报警一会话</text></g>
+        <!-- tts -->
+        <g class="n" id="n-tts"><rect x="395" y="240" width="135" height="52"/><text class="t" x="462" y="263">本地语音</text><text class="s" x="462" y="280">两段式播报</text></g>
+        <!-- ui -->
+        <g class="n" id="n-ui1"><rect x="815" y="112" width="165" height="56"/><text class="t" x="897" y="136">手机 / iPad</text><text class="s" x="897" y="153">方案卡 · 追问按钮</text></g>
+        <g class="n" id="n-ui2"><rect x="815" y="238" width="165" height="54"/><text class="t" x="897" y="261">报警记录</text><text class="s" x="897" y="278">adviceHistory 累积</text></g>
+        <!-- fallback -->
+        <g class="n" id="n-fallback"><rect x="185" y="238" width="135" height="52"/><text class="t" x="252" y="261">WorkBuddy 兜底</text><text class="s" x="252" y="278">Dify 失败时如实降级</text></g>
+      </svg>
+      <div class="ctrl">
+        <button onclick="demo('alarm')">▶ 演示：报警触发</button>
+        <button onclick="demo('follow')">▶ 演示：持续跟进（30 分钟）</button>
+        <button onclick="demo('ask')">▶ 演示：报警卡追问</button>
+        <button class="ghost" onclick="resetAll()">重置</button>
+      </div>
+      <div class="steps" id="steps"></div>
+      <div class="log" id="log"><div class="log-line"><b>就绪</b><span>点击上方按钮演示实际链路</span></div></div>
+      <div class="note">
+        <b>红线</b>：全程只读，绝不写 PLC。Dify 挂掉时报警判定、落盘、播报、显示全部照常——兜底通道已验证。
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 2. Dify 画布 ============ -->
+  <div class="card">
+    <div class="ch"><h2>二、Dify Chatflow 画布（8 节点）</h2><span class="tag">现场处置助手-完整闭环</span></div>
+    <div class="cb">
+      <svg viewBox="0 0 1000 310" role="img" aria-label="Dify 工作流图">
+        <path class="e" id="de1" d="M105,140 H155"/>
+        <path class="e" id="de2" d="M265,140 H315"/>
+        <path class="e" id="de3" d="M425,140 H475"/>
+        <path class="e" id="de4" d="M585,125 C620,125 620,72 650,72"/>
+        <path class="e" id="de5" d="M585,155 C620,155 620,228 650,228"/>
+        <path class="e" id="de6" d="M790,72 H835"/>
+        <path class="e" id="de7" d="M790,228 H835"/>
+        <text class="ed" x="130" y="132">报警</text>
+        <text class="ed" x="290" y="132">facts</text>
+        <text class="ed" x="450" y="132">kb_hit</text>
+        <text class="ed" x="812" y="64">命中</text>
+
+        <g class="n" id="dn-start"><rect x="20" y="114" width="85" height="52"/><text class="t" x="62" y="137">报警输入</text><text class="s" x="62" y="154">含 KB_JSON</text></g>
+        <g class="n" id="dn-parse"><rect x="155" y="114" width="110" height="52"/><text class="t" x="210" y="137">① 解析事实</text><text class="s" x="210" y="154">Code</text></g>
+        <g class="n" id="dn-kb"><rect x="315" y="114" width="110" height="52"/><text class="t" x="370" y="137">② 对策检索</text><text class="s" x="370" y="154">读 query 内 KB_JSON</text></g>
+        <g class="n" id="dn-if"><rect x="475" y="114" width="110" height="52"/><text class="t" x="530" y="137">③ 是否命中</text><text class="s" x="530" y="154">IF / ELSE</text></g>
+        <g class="n" id="dn-hit"><rect x="650" y="46" width="140" height="52"/><text class="t" x="720" y="69">④A 有对策</text><text class="s" x="720" y="86">LLM 生成方案</text></g>
+        <g class="n" id="dn-miss"><rect x="650" y="202" width="140" height="52"/><text class="t" x="720" y="225">④B 无对策</text><text class="s" x="720" y="242">如实标注不编造</text></g>
+        <g class="n" id="dn-safe"><rect x="835" y="46" width="145" height="52"/><text class="t" x="907" y="69">⑤ 安全过滤</text><text class="s" x="907" y="86">拒绝危险建议</text></g>
+        <g class="n" id="dn-out"><rect x="835" y="202" width="145" height="52"/><text class="t" x="907" y="225">输出处置方案</text><text class="s" x="907" y="242">Answer</text></g>
+      </svg>
+      <div class="ctrl">
+        <button onclick="demoDify('hit')">▶ 演示：对策命中</button>
+        <button onclick="demoDify('miss')">▶ 演示：对策未命中</button>
+        <button onclick="demoDify('safe')">▶ 演示：安全过滤拦截</button>
+        <button class="ghost" onclick="resetDify()">重置</button>
+      </div>
+      <div class="log" id="dlog" style="margin-top:12px"><div class="log-line"><b>就绪</b><span>实际画布：<span class="kbd">localhost:8081/app/2ffe4d25-…/workflow</span></span></div></div>
+      <div class="note">
+        <b>联调证据</b>：真实对策「急停按钮触发」推送后，Dify 回答含示例库没有的「顺时针旋出 / 复位按钮」步骤——证明读的是桥接真实 kb。<br>
+        <b>难点</b>：Dify Code 沙箱 HTTP 被自带 Squid SSRF 代理拦截（403），故改为桥接把 kb 拼进 <span class="kbd">&lt;KB_JSON&gt;</span> 段推送，节点从 <span class="kbd">sys.query</span> 解析。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+function clearSys(){['n-plc','n-bridge','n-monitor','n-dify','n-tts','n-ui1','n-ui2','n-fallback'].forEach(i=>$(i).className.baseVal='n');
+  ['e1','e2','e3','e4','e5','e6','e7'].forEach(i=>$(i).classList.remove('active'));
+  $('steps').innerHTML='';$('log').innerHTML='';}
+function clearDify(){['dn-start','dn-parse','dn-kb','dn-if','dn-hit','dn-miss','dn-safe','dn-out'].forEach(i=>$(i).className.baseVal='n');
+  ['de1','de2','de3','de4','de5','de6','de7'].forEach(i=>$(i).classList.remove('active'));$('dlog').innerHTML='';}
+function resetAll(){clearSys();log('重置','已回到就绪状态');}
+function resetDify(){clearDify();dlog('重置','已回到就绪状态');}
+function log(t,msg,kind=''){$('log').insertAdjacentHTML('afterbegin',`<div class="log-line ${kind}"><b>${t}</b><span>${msg}</span></div>`);}
+function dlog(t,msg,kind=''){$('dlog').insertAdjacentHTML('afterbegin',`<div class="log-line ${kind}"><b>${t}</b><span>${msg}</span></div>`);}
+function step(txt){$('steps').insertAdjacentHTML('beforeend',`<div class="step on">${txt}</div>`);}
+let timer=null;
+function seq(list,logBox){clearTimeout(timer);let i=0;
+  const run=()=>{if(i>=list.length)return;const f=list[i++];f();timer=setTimeout(run,850);};run();}
+
+function demo(kind){
+  clearSys();
+  const on=(id,cls='on')=>{$(id).className.baseVal='n '+cls;};
+  const edge=id=>$(id).classList.add('active');
+  if(kind==='alarm'){
+    seq([
+      ()=>{on('n-plc');edge('e1');step('① S7 只读轮询');log('12:00:01','PLC 变量读取（每 2 秒）');},
+      ()=>{on('n-bridge');edge('e2');step('② 桥接边沿判定');log('12:00:01','Bool 位 0→1：报警触发');},
+      ()=>{on('n-monitor');edge('e3');step('③ 报警落盘');log('12:00:01','写入 alarms.json + 广播');},
+      ()=>{on('n-dify');edge('e4');step('④ 调 Dify（带真实 kb）');log('12:00:02','kb.json 经 &lt;KB_JSON&gt; 段推送');},
+      ()=>{on('n-ui1','ok');edge('e6');step('⑤ 工作台显示方案');log('12:00:05','WS alarm-advice → 方案卡 + 追问按钮','ok');},
+      ()=>{on('n-tts','ok');edge('e5');step('⑥ 两段式播报');log('12:00:05','播报摘要 + 方案要点','ok');},
+      ()=>{on('n-ui2','ok');edge('e7');step('⑦ 记录可追溯');log('12:00:05','adviceHistory 落盘','ok');}
+    ]);
+  }else if(kind==='follow'){
+    seq([
+      ()=>{on('n-monitor','warn');step('① 报警持续未恢复');log('12:30','首次方案已生成，注册跟进会话');},
+      ()=>{on('n-dify');edge('e3');edge('e4');step('② 30 分钟后自动跟进');log('12:30','同一 conversationId 继续对话');},
+      ()=>{on('n-dify','ok');step('③ 第 2 轮方案');log('12:30','广播 round=2，写入 adviceHistory','ok');},
+      ()=>{on('n-ui1','ok');edge('e6');step('④ 工作台显示新轮次');log('12:30','方案卡显示「第 2 轮」','ok');},
+      ()=>{on('n-tts','ok');edge('e5');step('⑤ 补播新方案');log('12:30','第二段播报（用户选定开启）','ok');},
+      ()=>{step('⑥ 最多 5 次后停止');log('14:30','达上限广播「请人工处理」并清理会话');}
+    ]);
+  }else{
+    seq([
+      ()=>{on('n-ui1');step('① 点击报警卡「追问智能体」');log('12:35','打开 AI 面板并绑定该报警');},
+      ()=>{edge('e6');on('n-bridge');step('② POST /api/agent/ask');log('12:35','只传 alarmId + 问题，凭据留桥接');},
+      ()=>{on('n-dify');edge('e4');step('③ 同会话追问');log('12:35','conversationId 来自该报警记录');},
+      ()=>{on('n-ui1','ok');step('④ 面板显示延续回答');log('12:36','不写回方案 · 不播报 · 独立限流','ok');}
+    ]);
+  }
+}
+function demoDify(kind){
+  clearDify();
+  const on=(id,cls='on')=>{$(id).className.baseVal='n '+cls;};
+  const edge=id=>$(id).classList.add('active');
+  const base=[
+    ()=>{on('dn-start');edge('de1');dlog('①','报警输入 + 桥接推送的 KB_JSON');},
+    ()=>{on('dn-parse');edge('de2');dlog('②','解析现场事实：设备 / 变量 / 当前值');},
+    ()=>{on('dn-kb');edge('de3');dlog('③','从 sys.query 提取 KB_JSON 并做 2-gram 匹配');}
+  ];
+  if(kind==='hit'){
+    seq(base.concat([
+      ()=>{on('dn-if','ok');edge('de4');dlog('④','kb_hit = yes（真实对策命中）','ok');},
+      ()=>{on('dn-hit','ok');edge('de6');dlog('⑤','LLM 基于真实对策生成方案','ok');},
+      ()=>{on('dn-safe','ok');edge('de7');dlog('⑥','安全过滤通过 → 输出','ok');}
+    ]));
+  }else if(kind==='miss'){
+    seq(base.concat([
+      ()=>{on('dn-if','warn');edge('de5');dlog('④','kb_hit = no（无匹配对策）');},
+      ()=>{on('dn-miss','warn');dlog('⑤','如实标注「对策库暂无」，不编造');},
+      ()=>{on('dn-out','ok');dlog('⑥','仅给通用排查方向','ok');}
+    ]));
+  }else{
+    seq(base.concat([
+      ()=>{on('dn-if','ok');edge('de4');dlog('④','kb_hit = yes');},
+      ()=>{on('dn-hit');edge('de6');dlog('⑤','LLM 生成回答');},
+      ()=>{on('dn-safe','stop');dlog('⑥','检测到危险建议（如短接联锁）→ 拦截','hot');},
+      ()=>{dlog('⑦','返回人工复核提示，不输出危险操作','hot');}
+    ]));
+  }
+}
+</script>
+</body>
+</html>
