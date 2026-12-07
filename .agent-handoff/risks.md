@@ -20,6 +20,11 @@
 - RESOLVED 2026-12-07: Dify Code sandbox cannot reach host bridge — Squid SSRF proxy returns 403 for `172.21.0.1:8080`; request never reaches bridge. Fixed by bridge-pushing KB via query `<KB_JSON>` block (方案 A). Do NOT reintroduce container→host HTTP reads in DSL.
 - Dify conversation_id is user-scoped: follow-up must use the same `user` as the first round. Code uses `deviceId` in both paths (consistent). When seeding test data manually, use the same user or Dify returns 404.
 - wb-proxy container does NOT auto-restart with Docker Desktop; after Docker restart run `docker start wb-proxy` or the WorkBuddy LLM channel breaks.
+- HTTP git proxy is unreliable (persistent 502 since 2026-12-07 ~12:26). RESOLVED for this repo by switching remote to SSH alias `github.com-plc` with dedicated key `~/.ssh/id_ed25519_plc`. If a future push fails with "Permission denied", the GitHub-side SSH key may have been removed — re-add the public key.
+
+## 2026-12-07 13:09
+
+SSH key generated (`~/.ssh/id_ed25519_plc`, ed25519, no passphrase), public key added to GitHub by user. SSH config alias `github.com-plc` → github.com:22 with that IdentityFile. Remote switched from HTTPS to `git@github.com-plc:ZHANG-52-XL/plc-monitor.git`. Push succeeded (`53bd973..4857a97`). Other repos still use HTTPS and remain exposed to proxy outages.
 - Whether to publish v32 (+ Step2 frontend) to Cloudflare now: await explicit user approval. Per user flow, commit+push is done but production not published.
 - Whether and when to resume parked `feature/wf-view` static workflow work.
 - A12 real PLC site status: UNKNOWN; requires user on-site execution and feedback.
