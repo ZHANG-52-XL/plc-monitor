@@ -1682,8 +1682,10 @@ async def llm_get_handler(request):
     """AI 兜底状态：是否启用 + 配置是否完整（不回传 publishableKey 明文）。"""
     cfg = request.app["llm"]
     configured = bool(cfg["endpoint"] and cfg["publishableKey"] and cfg["origin"])
+    dify = request.app.get("dify") or {}
     return web.json_response({"ok": True, "enabled": cfg["enabled"],
-                              "configured": configured, "model": LLM_MODEL})
+                              "configured": configured, "model": LLM_MODEL,
+                              "difyEnabled": bool(dify.get("enabled"))})
 
 
 async def llm_ask_handler(request):
@@ -1869,6 +1871,65 @@ async def _llm_ask_sse(request, cfg, question):
 
 
 # ---------------------------------------------------------------- WebSocket
+async def agent_ask_handler(request):
+    """报警追问代理（Step2 前端多轮）：前端只传 alarmId + question，Dify 凭据与会话 id 全留桥接侧。
+    在报警对应的同一 conversationId 里追问，带现场事实上下文；不写回 advice、不播报
+    （追问属临时问答，不是新方案）。失败如实返回，不编造。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    cfg = request.app["dify"]
+    if not cfg.get("enabled"):
+        return web.json_response({"ok": False,
+                                  "error": "报警智能体未启用：请在桥接电脑 bridge/dify-config.json 中设置 enabled 为 true"},
+                                 status=403)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        return web.json_response({"ok": False, "error": "请求格式错误"}, status=400)
+    alarm_id = str((body or {}).get("alarmId", "")).strip()
+    question = str((body or {}).get("question", "")).strip()[:LLM_MAX_QUESTION]
+    if not alarm_id or not question:
+        return web.json_response({"ok": False, "error": "缺少 alarmId 或问题"}, status=400)
+    monitor = request.app["monitor"]
+    rec = next((a for a in monitor.store.alarms if a.get("id") == alarm_id), None)
+    if not rec:
+        return web.json_response({"ok": False, "error": "该报警已不在历史中，无法追问"}, status=404)
+    cid = rec.get("conversationId") or ""
+    if not cid:
+        return web.json_response({"ok": False,
+                                  "error": "该报警没有智能体会话（可能由兜底通道生成），无法多轮追问"}, status=409)
+    # 限流：与 AI 问答独立计数，防额度失控
+    app = request.app
+    ip = request.remote or "?"
+    now = time.time()
+    log = app["agent_log"].setdefault(ip, [])
+    app["agent_log"][ip] = [t for t in log if now - t < 60]
+    if len(app["agent_log"][ip]) >= LLM_RATE_PER_MIN:
+        return web.json_response({"ok": False, "error": "追问太频繁，请稍后再试（每分钟最多 8 次）"}, status=429)
+    app["agent_log"][ip].append(now)
+
+    loop = asyncio.get_running_loop()
+    context = build_alarm_question(rec, monitor.store)
+    full_q = f"{context}。值班人员追问：{question}"
+    try:
+        answer, returned_cid = await loop.run_in_executor(
+            None, dify_call_sync, cfg, full_q, rec.get("deviceId") or "bridge", cid)
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = e.read().decode("utf-8", errors="replace")[:160]
+        except Exception:
+            pass
+        LOG.warning("[智能体] 追问 HTTP 失败 %s: %s", e.code, detail)
+        return web.json_response({"ok": False, "error": f"智能体服务返回错误（{e.code}）"}, status=502)
+    except Exception as e:
+        LOG.warning("[智能体] 追问失败: %s", e)
+        return web.json_response({"ok": False, "error": "智能体追问失败，请稍后重试"}, status=502)
+    return web.json_response({"ok": True, "answer": answer,
+                              "conversationId": returned_cid or cid,
+                              "alarmId": alarm_id, "source": "dify"})
+
+
 async def auth_check_handler(request):
     """口令自检端点：前端用 200/401 区分「口令错误」与「桥接断开/网络不通」。"""
     pwd = request.app.get("password", "")
@@ -2012,6 +2073,7 @@ def main():
     app["tts"] = tts
     app["llm"] = llm_cfg         # AI 兜底配置（凭据仅存桥接侧，不下发前端）
     app["llm_log"] = {}          # 来源 IP -> 最近提问时间戳（限流）
+    app["agent_log"] = {}        # 报警追问独立限流（与 AI 问答分开计数）
     app["dify"] = dify_cfg       # Dify 报警智能体配置（apiKey 仅存桥接侧）
 
     async def on_start(app_):
@@ -2042,6 +2104,7 @@ def main():
     app.router.add_post("/api/tts/test", tts_test_handler)
     app.router.add_get("/api/llm", llm_get_handler)
     app.router.add_post("/api/llm/ask", llm_ask_handler)
+    app.router.add_post("/api/agent/ask", agent_ask_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 

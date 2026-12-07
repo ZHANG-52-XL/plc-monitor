@@ -74,6 +74,8 @@ const state = {
   llm: null,                 // AI 兜底状态（桥接权威：enabled/configured）
   aiBusy: false,             // AI 提问进行中
   aiHistory: [],             // 当前会话问答记录 [{q,a,notice,at,error}]
+  aiAlarmId: '',             // 当前追问绑定的报警 id（空 = 普通提问，走 WorkBuddy）
+  agentDify: null,           // Dify 报警智能体状态（桥接权威：enabled）
 };
 const TREND_MAX = 900;       // 30 分钟 @2s
 const ALARM_MAX = 2000;
@@ -181,6 +183,7 @@ function connectWS() {
     else if (msg.type === 'alarms') (msg.records || []).forEach(mergeAlarmRecord);
     else if (msg.type === 'alarm') mergeAlarmRecord(msg.record);
     else if (msg.type === 'alarm-state') mergeAlarmState(msg);
+    else if (msg.type === 'alarm-advice') mergeAlarmAdvice(msg);
     else if (msg.type === 'devices') mergeDevices(msg.devices || [], msg.deleted || []);
     else if (msg.type === 'kb') { state.kbItems = msg.items || []; renderKB(); }
     else if (msg.type === 'tts') applyTTS({ config: msg.config, status: msg.status, history: msg.history });
@@ -369,6 +372,26 @@ function mergeAlarmRecord(rec) {
   dbPut('alarms', next);
   if (!next.restoredAt) state.activeAlarms[Lib.alarmKey(next)] = next;
   trimAlarms();
+  scheduleRender();
+}
+
+/* 智能体方案回推：WS alarm-advice（首轮/持续跟进轮）只带 id + 方案，按 id 合并到报警记录。
+   桥接为权威源；本地 IndexedDB 同步更新，刷新后方案仍在。 */
+function mergeAlarmAdvice(msg) {
+  const id = msg && msg.id;
+  if (!id || !msg.advice) return;
+  const rec = state.alarms.find(a => a.id === id) || Object.values(state.activeAlarms).find(a => a.id === id);
+  if (!rec) return;   // 尚未收到报警记录：忽略，桥接重连时会推完整历史
+  rec.advice = msg.advice;
+  if (msg.conversationId) rec.conversationId = msg.conversationId;
+  if (msg.source) rec.adviceSource = msg.source;
+  if (msg.round) rec.adviceRound = msg.round;
+  if (!Array.isArray(rec.adviceHistory)) rec.adviceHistory = [];
+  if (!rec.adviceHistory.some(h => h.round === msg.round)) {
+    rec.adviceHistory.push({ round: msg.round || 1, advice: msg.advice, at: msg.at || Date.now() });
+    rec.adviceHistory.sort((x, y) => (x.round || 0) - (y.round || 0));
+  }
+  dbPut('alarms', rec);
   scheduleRender();
 }
 
@@ -954,7 +977,12 @@ function renderAgentAlarms() {
       <div class="aa-meta">触发于 ${fmtHM(a.triggeredAt)}${ackText ? ` · ${esc(ackText)}` : ''}${muteText ? ` · ${esc(muteText)}` : ''}</div>
       ${kb ? `<div class="aa-kb"><div class="aa-kb-title">处置步骤：${esc(kb.title)}</div><pre class="kb-item-steps">${esc(kb.steps)}</pre></div>`
            : `<div class="aa-kb aa-kb-none">暂无关联对策——可在「设备」编辑该变量时选择关联，或到下方对策库查找</div>`}
+      ${a.advice ? `<div class="aa-advice">
+        <div class="aa-advice-head">智能体处置方案${a.adviceRound ? ` · 第 ${esc(String(a.adviceRound))} 轮` : ''}${a.adviceSource === 'workbuddy' ? '（兜底通道）' : ''}</div>
+        <div class="aa-advice-body">${esc(a.advice)}</div>
+      </div>` : ''}
       <div class="aa-actions">
+        ${a.conversationId ? `<button class="mini-btn aa-ask" data-aa="ask" data-id="${aid}" type="button"${aid ? '' : ' disabled'}>追问智能体</button>` : ''}
         <button class="mini-btn" data-aa="${a.ackAt ? 'unack' : 'ack'}" data-id="${aid}" type="button"${aid ? '' : ' disabled'}>${a.ackAt ? '撤销确认' : '确认'}</button>
         ${ownMuted
           ? `<button class="mini-btn" data-aa="unmute" data-id="${aid}" type="button"${aid ? '' : ' disabled'}>取消静音</button>`
@@ -1130,6 +1158,16 @@ async function fetchLLM() {
 function renderAIStatus() {
   const el = $('ai-status');
   if (!el) return;
+  if (state.aiAlarmId) {
+    if (state.agentDify && state.agentDify.enabled) {
+      el.textContent = '报警追问已就绪（同一会话继续）· 追问不播报、不写入方案';
+      el.className = 'ai-status on';
+    } else {
+      el.textContent = '报警智能体未启用：需在桥接 dify-config.json 设置 enabled 为 true';
+      el.className = 'ai-status off';
+    }
+    return;
+  }
   const l = state.llm;
   if (!l) { el.textContent = '未连接桥接——AI 问答需桥接电脑在线'; el.className = 'ai-status off'; return; }
   if (!l.configured) { el.textContent = 'AI 未配置：请在桥接电脑设置 llm-config.json'; el.className = 'ai-status off'; return; }
@@ -1228,17 +1266,49 @@ async function readAITrace(r) {
     }
   }
 }
-function openAISheet() {
+function openAISheet(alarmId = '') {
+  // 报警卡「追问智能体」进入时绑定该报警会话；普通入口清空绑定
+  state.aiAlarmId = alarmId && state.alarms.some(a => a.id === alarmId && a.conversationId) ? alarmId : '';
   $('ai-sheet').hidden = false;
   renderAIStatus();
+  renderAIContext();
   renderAIThread();
-  fetchLLM();
+  fetchLLM(); fetchAgentDify();
   setTimeout(() => { if (!$('ai-question').disabled) $('ai-question').focus(); }, 50);
 }
-function closeAISheet() { $('ai-sheet').hidden = true; }
+function closeAISheet() {
+  $('ai-sheet').hidden = true;
+  state.aiAlarmId = '';   // 关闭面板即解绑，避免下次普通提问误走追问通道
+}
+function renderAIContext() {
+  const el = $('ai-context');
+  if (!el) return;
+  const rec = state.aiAlarmId && state.alarms.find(a => a.id === state.aiAlarmId);
+  if (!rec) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  const dev = state.devices.find(d => d.id === rec.deviceId);
+  const name = dev ? dev.name : (rec.deviceName || rec.deviceId);
+  $('ai-context-text').textContent = `正在追问：${name} · ${rec.name}（${Lib.alarmKindText(rec.kind)}）`;
+  const clear = $('ai-context-clear');
+  if (clear) clear.onclick = () => {
+    state.aiAlarmId = '';
+    renderAIContext(); renderAIStatus(); syncAICompose();
+    toast('已切回普通提问');
+  };
+}
+async function fetchAgentDify() {
+  try {
+    const r = await fetch(kbApiUrl('/api/llm'), { cache: 'no-store' }); // 复用状态端点，另加 dify 字段
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && typeof d.difyEnabled === 'boolean') state.agentDify = { enabled: d.difyEnabled };
+  } catch (e) { /* 桥接不可达：状态行给出提示 */ }
+}
 function aiReady() {
+  if (state.aiBusy) return false;
+  if (state.aiAlarmId) return !!(state.agentDify && state.agentDify.enabled);  // 追问走 Dify
   const l = state.llm;
-  return !!(l && l.enabled && l.configured && !state.aiBusy);
+  return !!(l && l.enabled && l.configured);
 }
 function syncAICompose() {
   const send = $('ai-send'), input = $('ai-question');
@@ -1255,28 +1325,45 @@ async function sendQuestion() {
   state.aiHistory.unshift({ q, a: '', at: Date.now(), pending: true });
   renderAIThread(); renderAITrace();
   syncAICompose();
+  const cur = state.aiHistory[0];
   try {
-    const r = await fetch(kbApiUrl('/api/llm/ask'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
-      body: JSON.stringify({ question: q }),
-    });
-    const ctype = r.headers.get('Content-Type') || '';
-    if (r.ok && ctype.includes('text/event-stream')) {
-      await readAITrace(r);                // 分步轨迹 + 逐段回答
-    } else {
-      const d = await r.json();            // 旧版桥接 / 错误状态
-      const cur = state.aiHistory[0];
-      if (d.ok && d.answer) {
-        cur.a = d.answer; cur.notice = d.notice; cur.error = false;
+    if (state.aiAlarmId) {
+      // 报警追问：同一 conversationId 继续，JSON 返回；不播报、不写回方案
+      const r = await fetch(kbApiUrl('/api/agent/ask'), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alarmId: state.aiAlarmId, question: q }),
+      });
+      const d = await r.json();
+      if (r.ok && d.ok && d.answer) {
+        cur.a = d.answer; cur.notice = '追问在同一报警会话内继续，不写入方案、不触发播报。'; cur.error = false;
       } else {
-        cur.a = d.error || 'AI 问答失败，请稍后重试。'; cur.error = true;
+        cur.a = d.error || '追问失败，请稍后重试。'; cur.error = true;
       }
       cur.pending = false;
+    } else {
+      const r = await fetch(kbApiUrl('/api/llm/ask'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+        body: JSON.stringify({ question: q }),
+      });
+      const ctype = r.headers.get('Content-Type') || '';
+      if (r.ok && ctype.includes('text/event-stream')) {
+        await readAITrace(r);              // 分步轨迹 + 逐段回答
+      } else {
+        const d = await r.json();          // 旧版桥接 / 错误状态
+        if (d.ok && d.answer) {
+          cur.a = d.answer; cur.notice = d.notice; cur.error = false;
+        } else {
+          cur.a = d.error || 'AI 问答失败，请稍后重试。'; cur.error = true;
+        }
+        cur.pending = false;
+      }
     }
   } catch (e) {
-    const cur = state.aiHistory[0];
-    cur.a = '连接桥接失败——AI 问答需桥接电脑在线。'; cur.error = true; cur.pending = false;
+    cur.a = state.aiAlarmId
+      ? '连接桥接失败——报警追问需桥接电脑在线。'
+      : '连接桥接失败——AI 问答需桥接电脑在线。';
+    cur.error = true; cur.pending = false;
   } finally {
     state.aiBusy = false;
     renderAIThread(); renderAITrace();
@@ -1460,6 +1547,7 @@ function bindEvents() {
     const btn = e.target.closest('[data-aa]');
     if (!btn || btn.disabled) return;
     const act = btn.dataset.aa, id = btn.dataset.id;
+    if (act === 'ask') { openAISheet(id); return; }
     if (act === 'ack') await ackAlarms([id], true);
     else if (act === 'unack') await ackAlarms([id], false);
     else if (act === 'unmute') await muteAlarms([id], 0);

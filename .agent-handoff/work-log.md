@@ -1,5 +1,16 @@
 # Current Work Log
 
+## 2026-12-07 12:00: Step2 second half (frontend multi-turn) implemented
+
+- User confirmed option A (button on alarm cards + agent page) and keep WorkBuddy channel for plain questions. Implemented:
+  - Bridge: `agent_ask_handler` at `POST /api/agent/ask` — alarmId+question → look up conversationId → `dify_call_sync` same-cid, context from `build_alarm_question`, no advice writeback, no TTS, `app["agent_log"]` separate rate limit, token auth. `/api/llm` now returns `difyEnabled`.
+  - Frontend: `state.aiAlarmId`/`agentDify`; `mergeAlarmAdvice()` on WS `alarm-advice` (advice/adviceHistory/conversationId → IndexedDB); `renderAgentAlarms` shows `.aa-advice` block with round and a `data-aa="ask"` button when conversationId exists; `openAISheet(alarmId)` binds session, `renderAIContext()` context bar with "切回普通提问", `aiReady()` branches, `sendQuestion()` posts JSON to `/api/agent/ask` when bound; `closeAISheet()` unbinds.
+  - HTML: `ai-context` bar with static `ai-context-clear` button (static audit requires all JS-referenced ids present in HTML).
+  - CSS `.aa-advice` / `.ai-context`; SW v32→v33; deploy/ resynced (index/js/css/sw).
+- Fixed static audit failure: `ai-context-clear` was dynamically created in JS → moved to static HTML.
+- Fixed test assertion: dify_call_sync uses `query` field not `messages` (later is WorkBuddy channel).
+- 9 new bridge tests; full suite 431 green. New UI lacks dedicated browser-interaction E2E (no WS injection harness); recorded in validation.md and DIFY_LOCAL_DEPLOY.md §7. Pending commit+push.
+
 ## 2026-12-07 11:45: Continuous follow-up mechanism implemented
 
 - User asked when AI starts new conversations; clarified monitoring (7x24 polling) vs conversation (0→1 edge). User chose option B: periodic re-evaluation for persistent alarms. Confirmed params: 30 min interval / max 5 rounds / speak each follow-up.

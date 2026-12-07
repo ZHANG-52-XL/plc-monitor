@@ -140,4 +140,21 @@ Dify 侧配置：`openai_api_compatible` 插件（v0.0.87）→ 模型 `auto` / 
 
 **注意**：跟进只在 Dify 通道下生效（WorkBuddy 兜底无 conversationId，不支持多轮），这符合"一次报警一个会话"。
 
+### 七、Step 2 前端多轮（2026-12-07 commit 待填）
+
+**决策**：报警卡「追问智能体」按钮放总览/报警页 + 智能体页；无报警上下文的普通提问保持 WorkBuddy 通道（思考轨迹不变）。
+
+| 改动 | 文件 | 说明 |
+|---|---|---|
+| 追问代理端点 | `bridge.py` | `POST /api/agent/ask {alarmId,question}` → 查该报警 conversationId → Dify 同会话追问；凭据只在桥接侧；不写回 advice、不播报；独立限流 |
+| 状态端点 | `bridge.py` | `/api/llm` 增加 `difyEnabled` 字段 |
+| WS 方案合并 | `js/app.js` | `alarm-advice` 消息 → `mergeAlarmAdvice` 按 id 写回 advice/adviceHistory/conversationId + IndexedDB |
+| 方案显示 | `js/app.js` | 活跃报警卡显示「智能体处置方案 · 第 N 轮」 |
+| 追问按钮 | `js/app.js` | 有 conversationId 的报警卡显示「追问智能体」→ 打开 AI 面板并绑定该报警 |
+| 面板绑定 | `js/app.js` | `openAISheet(alarmId)` + 顶部「正在追问」提示 + 切回普通提问；追问走 JSON，普通提问保持 SSE 思考轨迹 |
+| 样式 | `css/style.css` | `.aa-advice` / `.ai-context` |
+| SW | `sw.js` | v33（端上重新拉新 JS） |
+
+**测试**：bridge 200 项（新增 9 项覆盖鉴权/总开关/同会话/不写回/不播报）、E2E 173 项、lib 46、static 12 = **431 项全绿**。新 UI 的浏览器交互级测试未单独编写（E2E 无 WS 注入工具），靠 node --check + 静态 id 审计 + 全套回归保证。
+
 任何产品代码改动仍需：测试全绿 → commit + push → 用户确认后发布。

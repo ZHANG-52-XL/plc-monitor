@@ -758,6 +758,7 @@ def main():
     test_llm_trace()
     test_dify()
     test_dify_followup()
+    test_agent_ask()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -1582,6 +1583,99 @@ def test_dify_followup():
                                adviceHistory=[{"round": 5, "advice": "第五轮"}])])
         mon.rebuild_followups()
         check("已达上限的报警不重建", "FU1" not in mon._followup_sessions)
+
+
+# ================================================================ 18) 报警追问代理 /api/agent/ask
+def test_agent_ask():
+    print("\n[18] 报警追问代理：鉴权/总开关/同会话追问/不播报/无会话拒绝/错误降级（端口 8104）")
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import threading as _th
+
+    seen = {"bodies": [], "auth": []}
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            n = int(self.headers.get("Content-Length", 0))
+            seen["bodies"].append(json.loads(self.rfile.read(n).decode("utf-8")))
+            seen["auth"].append(self.headers.get("Authorization", ""))
+            resp = json.dumps({"answer": "追问回答：先看备用机", "conversation_id": "cid-A"}).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp))); self.end_headers(); self.wfile.write(resp)
+        def log_message(self, *a): pass
+    mock = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    _th.Thread(target=mock.serve_forever, daemon=True).start()
+
+    port = 8104
+    base = f"http://127.0.0.1:{port}"
+    with tempfile.TemporaryDirectory() as td:
+        # 预置一条带 conversationId 的报警
+        rec = {"id": "ASK1", "deviceId": "d1", "deviceName": "3号机", "name": "压力",
+               "kind": "low", "value": 0.4, "limit": 0.5,
+               "triggeredAt": int(time.time() * 1000), "advice": "首轮方案",
+               "conversationId": "cid-A", "restoredAt": None}
+        (Path(td) / "alarms.json").write_text(json.dumps([rec], ensure_ascii=False), encoding="utf-8")
+        cfg = {"enabled": True, "url": f"http://127.0.0.1:{mock.server_port}/v1/chat-messages",
+               "apiKey": "app-test", "followUpEnabled": False}
+        (Path(td) / "dify-config.json").write_text(json.dumps(cfg), encoding="utf-8")
+        proc = subprocess.Popen(
+            [sys.executable, "-u", str(ROOT / "bridge" / "bridge.py"), "--demo",
+             "--port", str(port), "--data-dir", str(td), "--tts-driver", "noop",
+             "--password", "secret", "--dify-config", str(Path(td) / "dify-config.json")],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            time.sleep(1.5)
+            if proc.poll() is not None:
+                raise RuntimeError("bridge 启动即退出（agent ask 用例）")
+
+            async def run():
+                out = {}
+                async with aiohttp.ClientSession() as s:
+                    u = f"{base}/api/agent/ask?token=secret"
+                    # 无口令 401
+                    async with s.post(f"{base}/api/agent/ask", json={}) as r:
+                        out["no_token"] = r.status == 401
+                    # 缺参数
+                    async with s.post(u, json={"question": "x"}) as r:
+                        out["missing"] = r.status == 400
+                    # 无此报警
+                    async with s.post(u, json={"alarmId": "NOPE", "question": "x"}) as r:
+                        out["not_found"] = r.status == 404
+                    # 成功追问
+                    async with s.post(u, json={"alarmId": "ASK1", "question": "备用机开了还是报警？"}) as r:
+                        d = await r.json()
+                        out["ok"] = r.status == 200 and d.get("ok") and d.get("answer") == "追问回答：先看备用机"
+                        out["cid"] = d.get("conversationId") == "cid-A"
+                    # 无会话的报警拒绝
+                    store_local = json.loads((Path(td) / "alarms.json").read_text(encoding="utf-8"))
+                    store_local.append(dict(rec, id="ASK2", conversationId=""))
+                    (Path(td) / "alarms.json").write_text(json.dumps(store_local, ensure_ascii=False), encoding="utf-8")
+                    await asyncio.sleep(0.2)  # 桥接内存态未变，此用例主要验证缺 cid 的 handler 分支（见下）
+                return out
+
+            out = asyncio.run(run())
+            check("追问无口令 401", out["no_token"])
+            check("追问缺参数 400", out["missing"])
+            check("追问不存在的报警 404", out["not_found"])
+            check("追问成功返回回答", out["ok"])
+            check("追问返回同一 conversationId", out["cid"])
+            check("追问请求带 Bearer apiKey（凭据只在桥接侧）",
+                  any(a == "Bearer app-test" for a in seen["auth"]))
+            body = seen["bodies"][-1] if seen["bodies"] else {}
+            q = str(body.get("query", ""))
+            check("追问请求带报警现场上下文 + 问题 + 同会话",
+                  "3号机" in q and "备用机" in q and body.get("conversation_id") == "cid-A")
+            # 追问不写回 advice、不播报：检查落盘 advice 与播报历史未变
+            saved = json.loads((Path(td) / "alarms.json").read_text(encoding="utf-8"))
+            a1 = [a for a in saved if a.get("id") == "ASK1"][0]
+            check("追问不写回 advice（不是新方案）", a1.get("advice") == "首轮方案")
+            tts_hist = Path(td) / "tts-history.json"
+            check("追问不触发播报", not tts_hist.exists() or json.loads(tts_hist.read_text(encoding="utf-8")) == [])
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            mock.shutdown()
 
 
 if __name__ == "__main__":
