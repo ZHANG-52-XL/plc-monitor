@@ -2,7 +2,9 @@
 
 ## Current State
 
-- Last updated: 2026-12-06
+- Last updated: 2026-12-08
+- NEW REQUEST 2026-12-08 21:58: user wants workstation to detect MCGS HMI + FANUC M-10iD/12 robot (status + data). Confirmed constraints: both via S7-1200 PLC (no direct device protocols), strict read-only PLC, and user chose path C = produce plan + PLC signal planning template FIRST (no product code until A12 site confirms addresses). Delivered `plc-monitor/MCGS_FANUC_接入方案.md`: technical rationale, DB20 signal tables (MCGS heartbeat + FANUC status/coords), MCGS heart-beat script requirement, FANUC signal mapping by 4 comm methods, path-B implementation preview, site fill-in form. Signal addresses UNKNOWN — this is the blocker for coding. FANUC↔S7-1200 comm methods verified via web search (PROFINET gateway / Modbus TCP / Socket+KAREL / hardwired I/O). No product code changed; no tests run for this doc-only task.
+- Last updated (prior): 2026-12-06
 - Last agent: WorkBuddy (agent session)
 - Workspace root: `D:\my-fitness-app`
 - PREVIEW READY 2026-12-07 12:55: demo bridge running on 8080 with seeded stable alarm (preview-stable, 2-round advice); browser opened http://127.0.0.1:8080/. New interactive workflow showcase `plc-monitor/design/wf-preview-v2.html` (system chain + Dify 8-node canvas, 6 demo buttons) opened in browser; design-only, not in deploy/. All 4 commits PUSHED 2026-12-07 13:09 via SSH (`4857a97`); local == origin/main. HTTP proxy remains broken (502), so repo remote switched to SSH alias `git@github.com-plc:ZHANG-52-XL/plc-monitor.git` using `~/.ssh/id_ed25519_plc` (key added to GitHub by user, config in ~/.ssh/config). Future pushes use SSH and are immune to HTTP proxy outages. Other projects' HTTPS remotes unchanged.

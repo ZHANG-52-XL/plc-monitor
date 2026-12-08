@@ -165,3 +165,11 @@
 - Keep only recent, still-operationally-useful work here.
 - Move stale or long history to `archive.md` as a compressed summary.
 - Prefer file paths and concrete outcomes over prose summaries.
+
+## 2026-12-07 数字孪生工作站方案（对话交付，无代码变更）
+
+- 用户提供 9 张现场照片，要求「对 AI 沟通，让 AI 辅助搭建数字孪生工作站」。
+- 用 guiputi-brainstorming 技能交付：设计方案（架构/流程/组件/实施/待确认）+ AI 沟通协议（6 条）。
+- 照片核对事实：亚龙 YL-569 实训装备（FANUC 0i-MF Plus 立式加工中心）；FANUC M-10iD/12 + R-30iB Mate Plus（S/N R22420F55，2022.4.21）；8 料位料架；双气爪未装机；机器人装在带脚轮移动小车上；围栏不完整。
+- 未改 plc-monitor 任何代码，未跑测试套件，未生成文件。
+- 结论：最大不确定项 = 机器人控制器已购通讯选件，需用户现场盘点后回填。
