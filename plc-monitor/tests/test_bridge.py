@@ -273,6 +273,29 @@ def test_store_eval_alarms():
         store3.add_alarms([])
         check("报警历史上限滚动 2000 条", len(store3.alarms) == 2000
               and store3.alarms[0]["id"] == "2009" and store3.alarms[-1]["id"] == "10")
+        # 设备注销 → 该设备未恢复报警必须收口（否则永久停留「报警中」，前端确认返回 count=0）
+        store4 = bridge.Store(Path(td) / "unreg")
+        store4.register({"id": "dA", "name": "设备A", "variables": []})
+        store4.register({"id": "dB", "name": "设备B", "variables": []})
+        store4.alarms = [
+            {"id": "a1", "deviceId": "dA", "name": "过热", "triggeredAt": ts, "restoredAt": None},
+            {"id": "b1", "deviceId": "dB", "name": "过热", "triggeredAt": ts, "restoredAt": None},
+            {"id": "a0", "deviceId": "dA", "name": "已恢复", "triggeredAt": ts - 5000,
+             "restoredAt": ts - 4000},
+        ]
+        store4.save_alarms()
+        store4.unregister("dA")
+        diskU = json.loads((Path(td) / "unreg" / "alarms.json").read_text(encoding="utf-8"))
+        a1 = [x for x in diskU if x["id"] == "a1"][0]
+        b1 = [x for x in diskU if x["id"] == "b1"][0]
+        a0 = [x for x in diskU if x["id"] == "a0"][0]
+        check("unregister 后设备已移除且立墓碑",
+              "dA" not in store4.devices and "dA" in store4.deleted)
+        check("unregister 收口该设备未恢复报警（标注 device-removed）",
+              a1.get("restoredAt") is not None and a1.get("restoredReason") == "device-removed")
+        check("unregister 不影响其他设备报警", b1.get("restoredAt") is None)
+        check("unregister 不改动已恢复记录", a0.get("restoredAt") == ts - 4000
+              and a0.get("restoredReason") is None)
 
 
 # ================================================================ 4) 7×24 监控：断开客户端后仍记录报警

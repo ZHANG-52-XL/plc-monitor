@@ -1,19 +1,5 @@
 # Current Work Log
 
-## 2026-12-07 11:45: Continuous follow-up mechanism implemented
-
-- User asked when AI starts new conversations; clarified monitoring (7x24 polling) vs conversation (0→1 edge). User chose option B: periodic re-evaluation for persistent alarms. Confirmed params: 30 min interval / max 5 rounds / speak each follow-up.
-- Implemented in `bridge.py`:
-  - Config: `dify-config.json` gains `followUpEnabled/IntervalMin/Max/Speak` with defaults and range clamps (1..240 min, 0..50 rounds).
-  - `Store.set_alarm_advice` gains `round_no` and `adviceHistory` (capped 50 entries).
-  - `Monitor._followup_sessions` registry (alarm_id → cid/nextAt/count/deviceId), count = completed rounds incl. first.
-  - `_register_followup` on first advice; `_clear_followup` on recovery/limit; `_alarm_is_active`; `rebuild_followups` on restart from adviceHistory last round.
-  - `_followup_once` calls `dify_call_sync` with SAME conversation_id, builds duration-aware question, writes back round N, broadcasts `alarm-advice` with `round`, optional TTS; WorkBuddy fallback available but no cid (no multi-turn).
-  - `_followup_loop` background task every 20s; started in `on_start`, cancelled in `on_cleanup`. All exceptions swallowed.
-  - Recovery path in `_monitor` now clears follow-up sessions.
-- Debugged count semantics: registration count=1 (first round), follow-up round=count+1=2; fixed test accordingly.
-- 17 new tests in `test_dify_followup`; full suite 422 green. Doc `DIFY_LOCAL_DEPLOY.md` §6 rewritten with config example and lifecycle. Pending commit+push.
-
 ## 2026-12-07 05:00: Step2 first half (bridge) complete — commit 30c8ccc
 
 - User chose lazy-connect + split delivery (bridge first, frontend second). Bridge-side changes implemented in `bridge.py`:
@@ -262,3 +248,14 @@
 - `test_bridge.py` 新增 `test_cell_dispatch()` 7 项（命名空间统计 4 + _poll_cell 读取 3）；修正事件循环获取写法。
 - 全套测试：lib 46 / static 12 / bridge 209 / e2e 173 = 440 全绿，0 失败。未改前端，未动 SW。
 - 下一步：S2b（twin 标签 + GLTFLoader + cell.glb 状态映射）。用户仍需提供现场 PLC 变量表用于 S3。
+
+## 2026-12-10 数字孪生 S2b 实施完成（用户确认开工）
+
+- 用户确认开始 S2b。新增本地 three.js 单文件 bundle（777 KB，esbuild 打包 three + GLTFLoader），不走 CDN。
+- 新增 `js/twin.js`：GLTFLoader 加载 cell.glb，按节点名映射状态色（Robot_TCP/Root、CNC_Door/Spindle、Rack_C1..B4），失败如实降级；空数据不覆盖已渲染状态。
+- index.html 增加 twin 标签/视图/canvas/设备选择；app.js 增加 renderTwin + switchTab 触发 + 设备编辑器的 kind 下拉。
+- **发现并修复真实 bug**：sendConfig/sendDeviceConfig/syncLocalDevices 三处白名单拷贝未带 kind → 桥接广播覆盖本地保存的 cell 设备，导致 3D 页判定为普通设备。三处均补 `kind: d.kind || 'plc'`。
+- SW SHELL 加 twin.js/three-bundle.js/cell.glb（版本已 v34）；deploy/ 全量同步。
+- 测试新增：audit_static 2 项（S2b 资源 + kind 通道）、e2e T24 11 项（含真实 UI 保存 cell 设备流程）。全套 456 项全绿。
+- 浏览器实测截图确认 3D 渲染 + 状态色映射生效（机器人由黄变绿，步号 1282）。
+- 临时构建依赖 node_modules 已删除，不入库。未 push/未发布。

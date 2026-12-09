@@ -189,3 +189,37 @@ test('审计: 思考轨迹前后端契约一致（分步 SSE/真流式 delta/安
   assert.ok(appjs.includes("ai-trace-step error") || appjs.includes("'error'"), '前端轨迹缺少失败态');
   assert.ok(swAtLeast(31), 'SW 版本应不低于思考轨迹的 v32');
 });
+
+/* ---------- 数字孪生 S2b：3D 链路静态契约 ---------- */
+test('审计: 数字孪生 S2b 前端 3D 链路资源齐备（twin 标签/GLB/节点映射）', () => {
+  const twinjs = read('js/twin.js');
+  // HTML：twin 标签 + 视图容器 + 脚本引入
+  assert.ok(html.includes('data-tab="twin"'), '缺少孪生标签页按钮');
+  assert.ok(html.includes('id="view-twin"'), '缺少孪生视图容器');
+  assert.ok(html.includes('js/twin.js'), 'index.html 未引入 twin.js');
+  // 前端：GLTFLoader 加载 + 节点映射 + 降级提示
+  assert.ok(twinjs.includes('GLTFLoader') && twinjs.includes('cell.glb'), 'twin.js 未加载 GLB 模型');
+  assert.ok(twinjs.includes('Robot_TCP') && twinjs.includes('CNC_Spindle'), '节点映射缺少契约节点');
+  assert.ok(twinjs.includes('模型加载失败'), '缺少模型加载失败的如实降级');
+  assert.ok(appjs.includes('function renderTwin'), 'app.js 缺少孪生渲染入口');
+  // SW：新资源纳入缓存壳
+  assert.ok(swjs.includes('/js/twin.js') && swjs.includes('/models/cell.glb'), 'SW SHELL 缺少孪生资源');
+  assert.ok(swAtLeast(34), 'SW 版本应不低于孪生的 v34');
+  // 磁盘资源存在（GLB 与打包的 three）
+  assert.ok(fs.existsSync(path.join(ROOT, 'models', 'cell.glb')), 'models/cell.glb 不存在');
+  assert.ok(fs.existsSync(path.join(ROOT, 'js', 'vendor', 'three-bundle.js')), 'three bundle 不存在');
+  // deploy 快照同步
+  for (const f of ['js/twin.js', 'js/vendor/three-bundle.js', 'models/cell.glb']) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'deploy', f)), `deploy/${f} 未同步`);
+  }
+});
+
+test('审计: 数字孪生 kind 字段经三处配置通道不丢失', () => {
+  // 设备编辑器要能选 kind，保存要写入 kind；三条发往桥接的通道都要带 kind
+  assert.ok(html.includes('id="f-kind"'), '设备编辑器缺少设备类型下拉');
+  assert.ok(html.includes('value="cell"'), '设备类型下拉缺少 cell 选项');
+  assert.ok(appjs.includes("kind: $('f-kind')"), 'saveEditor 未保存 kind');
+  const kindSend = (appjs.match(/kind: (?:d|dev)\.kind \|\| 'plc'/g) || []).length;
+  assert.ok(kindSend >= 3, `发往桥接的配置通道应均携带 kind（当前 ${kindSend} 处）`);
+  assert.ok(appjs.includes("dev.kind !== 'cell'"), 'twin 缺少非 cell 设备的如实降级');
+});

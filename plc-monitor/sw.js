@@ -1,7 +1,8 @@
 /* plc功能监控 — Service Worker：联网优先拿最新应用外壳，断网用缓存兜底 */
-const CACHE = 'plc-monitor-v34';
+const CACHE = 'plc-monitor-v35';
 const SHELL = [
   '/', '/index.html', '/css/style.css', '/js/app.js', '/js/lib.js',
+  '/js/twin.js', '/js/vendor/three-bundle.js', '/models/cell.glb',
   '/manifest.webmanifest', '/icons/icon-192.png?v=9', '/icons/icon-512.png?v=9',
   '/icons/icon-192-maskable.png?v=9', '/icons/icon-512-maskable.png?v=9',
   '/icons/logo.png?v=1',

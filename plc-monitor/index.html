@@ -32,6 +32,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8"/><path d="M18 6h3v3" transform="translate(-3 0)"/></svg>
       <span>数据</span>
     </button>
+    <button class="tab-btn" data-tab="twin" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 21 7.5v9L12 21.2 3 16.5v-9z"/><path d="M3 7.5 12 12l9-4.5M12 12v9.2"/></svg>
+      <span>孪生</span>
+    </button>
     <button class="tab-btn" data-tab="alarms" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a6 6 0 0 0-6 6v4l-1.5 3h15L18 14v-4a6 6 0 0 0-6-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
       <span>报警</span>
@@ -139,6 +143,26 @@
       <canvas id="trend-canvas" height="150"></canvas>
       <div class="trend-foot"><span>30 分钟前</span><span>现在</span></div>
     </div>
+  </section>
+
+  <!-- ========== 数字孪生 ========== -->
+  <section id="view-twin" class="view">
+    <header class="page-head">
+      <h1>数字孪生</h1>
+      <button id="twin-device-btn" class="device-chip" type="button">
+        <span id="twin-device-name">未选择设备</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </header>
+    <div id="twin-msg" class="twin-msg" hidden></div>
+    <div class="card twin-card">
+      <canvas id="twin-canvas"></canvas>
+    </div>
+    <div class="card twin-status-card">
+      <div class="twin-status-title">现场状态</div>
+      <pre id="twin-values" class="twin-values">等待数据…</pre>
+    </div>
+    <div class="twin-foot">示意模型，非精确姿态；状态色来自现场数据，断网不影响设备运行。</div>
   </section>
 
   <!-- ========== 报警 ========== -->
@@ -443,6 +467,12 @@ python bridge.py</pre>
       </div>
       <div class="modal-body">
         <div class="field"><label>设备名称</label><input id="f-name" type="text" placeholder="如：1号线注塑机"></div>
+        <div class="field"><label>设备类型</label>
+          <select id="f-kind">
+            <option value="plc">PLC 设备（默认）</option>
+            <option value="cell">工作站（数字孪生，含 3D 模型）</option>
+          </select>
+        </div>
         <div class="field-row2">
           <div class="field"><label>PLC IP 地址</label><input id="f-ip" type="text" placeholder="192.168.0.1" spellcheck="false"></div>
         </div>
@@ -473,6 +503,7 @@ python bridge.py</pre>
 </div>
 
 <script src="/js/lib.js"></script>
+<script src="/js/twin.js"></script>
 <script src="/js/app.js"></script>
 </body>
 </html>

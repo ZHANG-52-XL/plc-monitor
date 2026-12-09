@@ -512,6 +512,22 @@ class Store:
             if dev_id not in self.deleted:
                 self.deleted.append(dev_id)   # 立墓碑：其他离线端重连提交该设备时将被过滤
                 self.save_deleted()
+            # 设备已移除 → 其未恢复报警不可能再收到恢复事件。若不收口，
+            # 这些记录会永久停留在「报警中」，前端也无法确认掉（桥接找不到 id 时 count=0）。
+            self.close_open_alarms(dev_id, reason="device-removed")
+
+    def close_open_alarms(self, dev_id, reason="device-removed"):
+        """把某设备的未恢复报警统一置为已恢复，返回收口条数。"""
+        now = int(time.time() * 1000)
+        changed = 0
+        for a in self.alarms:
+            if a.get("deviceId") == dev_id and not a.get("restoredAt"):
+                a["restoredAt"] = now
+                a["restoredReason"] = reason
+                changed += 1
+        if changed:
+            self.save_alarms()
+        return changed
 
     def recent_alarms(self, n):
         return self.alarms[:n]
@@ -2055,6 +2071,9 @@ async def ws_handler(request):
                         monitor.stop_task(dev_id)
                         LOG.info("[配置] 设备 %s 已停止监控", dev_id)
                         await monitor.broadcast_devices()   # 跨端同步：其他在线客户端即时移除
+                        # 该设备的未恢复报警已收口为「已恢复」→ 推全量快照，在线各端立即落到历史
+                        await monitor.broadcast({"type": "alarms",
+                                                 "records": monitor.store.recent_alarms(SYNC_ALARM_COUNT)})
                 elif mtype == "sync-devices":
                     # 客户端连上后提交本地设备（离线期间新增的）；已立墓碑的过滤，防止复活
                     added = 0

@@ -2,9 +2,23 @@
 
 ## Current State
 
-- Last updated: 2026-12-09 23:30
-- Workspace root: `D:\my-fitness-app`　|　Latest commit: `a89cb56`（main，local == origin/main，SSH remote）
+- Last updated: 2026-12-10 00:55
+- Workspace root: `D:\my-fitness-app`　|　Latest commit: `a89cb56`（main，local == origin/main，SSH remote）　|　⚠️ 工作区有未提交改动：孪生功能（另一会话 00:38 留下）+ 本次报警残留修复
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
+
+### 2026-12-10 凌晨（报警残留修复，未提交）
+
+1. **症状**：接上真机 `live-plc-01` 后，智能体页仍显示模拟期报警「1号空压机 · 急停报警」，点确认无效、清不掉。
+2. **根因（已取证）**：`bridge/data-live/alarms.json`（12-07 演示运行遗留，952 次写入/356 条记录，1 条 `preview-stable` 于 12-07 12:48:33 触发后从未恢复）被前端同步进 IndexedDB；当前桥接数据目录是 `bridge/data`（只有 live-plc-01，**无 alarms.json**）。于是：① 桥接推空报警列表，不会删除本地残留；② 确认/静音 POST `/api/alarms/ack` 找不到 id → `count=0`（bridge.log 20:21–20:28 多次"确认 0 条"）；③ 智能体卡 `renderAgentAlarms` 不按设备过滤；④ 报警页无单条操作，清空只清 `restoredAt` 记录；⑤ 桥接 `unregister` 不收口未恢复报警 → 恢复事件永不到来。
+3. **修复（本地已改，未提交）**：
+   - 桥接 `Store.unregister` 调 `close_open_alarms(dev_id)`：该设备未恢复报警置 `restoredAt=now` + `restoredReason="device-removed"`，落盘并广播全量 alarms。
+   - 前端新增 `closeOrphanAlarms()`：boot 时、`mergeDevices` 后把"设备已不存在且未恢复"的报警本地收口（保留历史，标注"设备已移除/已归档"）。
+   - `ackAlarms` 在 `count=0` 时对孤儿记录本地收口并如实提示，不再"点确认毫无反应"。
+   - `renderAgentAlarms` 与「全部确认」按当前设备过滤，与报警页口径一致。
+   - SW v34→v35，deploy/ 已同步。
+   - 测试：test_lib 46 ✓、audit_static 14 ✓、test_bridge **213 ✓**（含新增 4 项 unregister 收口断言）；e2e 见 validation。
+4. **测试环境坑**：另一会话的 e2e 反复占用 8092–8099，导致 test_bridge 假失败（确认 0 条/401/设备未移除）。用端口偏移副本（809→829/810→830）在 829x 段跑通全绿；正式文件端口未改。
+
 
 ### 2026-12-09 当天完成（按时间倒序）
 
@@ -37,8 +51,10 @@
 
 ### Immediate next actions
 
-0. **续接 MCGS 心跳配置（用户正在逐步操作，下一步是写脚本）**：见上节进度。用户发来脚本截图后确认 `MCGS心跳位00 = NOT MCGS心跳位00` 与循环 2000ms，再指导下载验证。
-1. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
+0. **验证报警残留修复**：用户双击 `启动桥接.bat` → App 刷新（SW v35 需两次或等 activate 自动重载）→ 智能体页那条 12-07「1号空压机·急停报警」应自动转「已归档」，报警页历史里显示"设备已移除"。
+1. **提交决策待用户确认**：工作区混有另一会话未提交的孪生改动（`js/twin.js`、`vendor/`、`models/`、`index.html` 孪生页、css、e2e/audit 新增用例）与本次报警修复，且 `app.js` 两者交织。建议分两个 commit（先孪生、后报警修复）或一并提交，不能只提交 app.js（会引用未入库的 twin.js 而断链）。
+2. **MCGS 心跳位报警勾选风险**：`bridge/data/devices.json` 中 `MCGS心跳位` 仍为 `isAlarm: true`——心跳脚本一旦 2 秒翻转，bool 边沿会每 2 秒报警+语音播报并刷满 2000 条。**建议用户在设备编辑里取消该变量报警勾选**，心跳离线判定另做（backlog）。
+3. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
 2. 若用户要做 L2：从阶段 0 连通性实测开始（决定插件架构路线）。
 3. 若用户要发布：Cloudflare 从 `plc-monitor/deploy/` 发布（PowerShell 进程级 Bypass + 清代理），验证 `/sw.js` 返回 `plc-monitor-v34`。
 4. 数字孪生工作站（V1 设计 `TWIN_DESIGN_V1.md`）仍待用户确认「扩展现有 vs 独立新项目」与现场盘点。

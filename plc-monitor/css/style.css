@@ -583,3 +583,15 @@ body {
 .ai-trace-step.error .ai-tr-mark { color: var(--red); }
 .ai-trace-step.error .ai-tr-summary { color: var(--red); }
 @keyframes ai-tr-pulse { 50% { opacity: .3; } }
+
+/* ========== 数字孪生（S2b） ========== */
+.twin-card { padding: 0; overflow: hidden; background: var(--inset); }
+#twin-canvas { display: block; width: 100%; height: min(52vh, 420px); min-height: 260px; }
+.twin-status-card { margin-top: 12px; }
+.twin-status-title { font-size: 12px; font-weight: 700; color: var(--text2); margin-bottom: 8px; letter-spacing: .3px; }
+.twin-values { font-family: var(--mono); font-size: 13px; line-height: 1.8; color: var(--text);
+  white-space: pre-wrap; word-break: break-all; }
+.twin-msg { background: var(--accent-bg); color: var(--text2); border: 1px solid var(--border-soft);
+  border-radius: var(--r-md); padding: 9px 12px; font-size: 12.5px; margin-bottom: 10px; }
+.twin-msg.err { background: var(--amber-bg); color: var(--text); border-color: #f0d9a8; }
+.twin-foot { font-size: 11px; color: var(--text3); line-height: 1.6; margin: 10px 2px 0; }

@@ -149,8 +149,8 @@ def t1_empty_states(browser):
     st = page.locator('#status-text').inner_text()
     check("状态卡显示连接状态(桥接在线则'在线')", st in ("在线", "未连接", "重连中"), st)
     check("总览状态卡渲染正常", True)
-    check("左侧窄轨渲染 7 个平级标签(总览/数据/报警/智能体/设备/指引/设置)",
-          page.locator('.siderail .tab-btn[data-tab]').count() == 7)
+    check("左侧窄轨渲染 8 个平级标签(总览/数据/孪生/报警/智能体/设备/指引/设置)",
+          page.locator('.siderail .tab-btn[data-tab]').count() == 8)
     check("窄轨激活态在总览上", 'active' in page.locator('.siderail .tab-btn[data-tab="overview"]').get_attribute('class'))
     # 宽屏断点（≥760px，Playwright 默认 1280 宽即命中）：窄轨必须贴屏幕最左
     # （iPad 横屏回归：曾因 #shell 限宽居中导致窄轨悬在屏幕中间）
@@ -918,6 +918,7 @@ def main():
             t21_agent_search(browser)
             t22_ai_assistant(browser)
             t23_ai_trace(browser)
+            t24_twin_3d(browser, bridge)
             browser.close()
     finally:
         bridge.stop()
@@ -1347,6 +1348,107 @@ def t23_ai_trace(browser):
     finally:
         b2.stop()
         m2.shutdown()
+
+
+def t24_twin_3d(browser, bridge):
+    """[T24] 数字孪生 S2b：twin 标签、canvas 渲染、无设备/非 cell 设备如实降级。
+    使用主 demo bridge；不联网（three 与 GLB 均为本地静态资源）。"""
+    print("\n[T24] 数字孪生 3D 链路（本地 GLB + 状态映射）")
+    ctx = browser.new_context()
+    try:
+        page = ctx.new_page()
+        page.goto(URL)
+        page.wait_for_selector('#status-text')
+
+        # 1) 无设备：切到孪生页应出现"未选择设备"，且不报 3D 崩溃
+        page.click('[data-tab="twin"]')
+        check("T24 twin 标签可切换", 'active' in page.locator('[data-tab="twin"]').get_attribute('class'))
+        check("T24 twin 视图可见", page.locator('#view-twin').is_visible())
+        # 设备名应如实显示（无设备=未选择；若前面用例在 bridge data-dir 留下设备则显示其名）
+        dev_name = page.locator('#twin-device-name').inner_text()
+        check("T24 设备名如实显示", bool(dev_name), dev_name)
+        check("T24 canvas 存在", page.locator('#twin-canvas').count() == 1)
+
+        # 2) 注入普通设备（无 kind）：应给出如实提示，不伪造 3D
+        page.evaluate("""() => {
+          const dev = {id:'plc-1', name:'普通PLC', ip:'192.168.1.9',
+                       variables:[{name:'温度',type:'Real',db:1,offset:0}]};
+          return new Promise((res,rej)=>{
+            const rq=indexedDB.open('plc-monitor',1);
+            rq.onsuccess=()=>{const db=rq.result,tx=db.transaction('devices','readwrite');
+              tx.objectStore('devices').put(dev); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);};
+            rq.onerror=()=>rej(rq.error);
+          });
+        }""")
+        page.reload()
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="twin"]')
+        page.wait_for_timeout(300)
+        check("T24 非 cell 设备如实提示", "不是工作站" in page.locator('#twin-msg').inner_text())
+
+        # 3) 注入 cell 设备 + 命名空间快照：验证状态面板映射
+        page.evaluate("""() => {
+          const dev = {id:'cell-1', name:'YL-569工作站', kind:'cell', ip:'192.168.1.50',
+                       variables:[{name:'robot.step',type:'Int',db:1,offset:0},
+                                  {name:'robot.busy',type:'Bool',db:1,offset:2,bit:0},
+                                  {name:'vision.ok',type:'Bool',db:1,offset:3,bit:0}]};
+          return new Promise((res,rej)=>{
+            const rq=indexedDB.open('plc-monitor',1);
+            rq.onsuccess=()=>{const db=rq.result,tx=db.transaction(['devices','kv'],'readwrite');
+              tx.objectStore('devices').put(dev);
+              tx.objectStore('kv').put('cell-1','currentDeviceId');
+              tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);};
+            rq.onerror=()=>rej(rq.error);
+          });
+        }""")
+        page.reload()
+        page.wait_for_selector('#status-text')
+        page.click('[data-tab="twin"]')
+        page.wait_for_timeout(1500)
+        check("T24 cell 设备名显示", "YL-569" in page.locator('#twin-device-name').inner_text())
+        # demo 模式下 bridge 会推送命名空间变量；状态面板应显示机器人/视觉
+        page.wait_for_timeout(1500)
+        twin_text = page.locator('#twin-values').inner_text()
+        check("T24 状态面板显示现场状态文本", ("机器人" in twin_text or "等待数据" in twin_text), twin_text[:80])
+        # canvas 实际有绘制（WebGL 上下文已建立）：检查 canvas 尺寸非 0
+        size = page.locator('#twin-canvas').evaluate("el => ({w: el.width, h: el.height})")
+        check("T24 canvas 已初始化尺寸", size['w'] > 0 and size['h'] > 0, str(size))
+
+        # 4) 真实 UI 保存 cell 设备：验证 kind 经 sendDeviceConfig/mergeDevices 不丢失
+        ctx2 = browser.new_context(service_workers='block')
+        try:
+            p2 = ctx2.new_page()
+            p2.goto(URL); p2.wait_for_selector('#status-text')
+            p2.click('[data-tab="devices"]'); p2.click('#btn-add-device')
+            p2.fill('#f-name', 'UI工作站'); p2.select_option('#f-kind', 'cell')
+            p2.fill('#f-ip', '192.168.1.60')
+            p2.locator('.ve-name').first.fill('robot.step')
+            p2.locator('.ve-type').first.select_option('Int')
+            p2.locator('.ve-db').first.fill('1'); p2.locator('.ve-off').first.fill('0')
+            p2.click('#editor-save'); p2.wait_for_timeout(1000)
+            saved = p2.evaluate("""() => new Promise(res=>{const rq=indexedDB.open('plc-monitor',1);
+              rq.onsuccess=()=>{const r=rq.result.transaction('devices','readonly').objectStore('devices').getAll();
+                r.onsuccess=()=>res(r.result);};})""")
+            ui_cell = [d for d in saved if d.get('name') == 'UI工作站']
+            check("T24 UI 保存的 cell 设备保留 kind", len(ui_cell) == 1 and ui_cell[0].get('kind') == 'cell',
+                  str(ui_cell)[:120])
+            # 明确选中刚保存的 cell 设备（桥接旧列表可能已把当前设备切到别的设备）
+            if ui_cell:
+                p2.evaluate("(id) => switchDevice(id)", ui_cell[0]['id'])
+                p2.wait_for_timeout(400)
+            p2.click('[data-tab="twin"]')
+            # 等 canvas 完成初始化（真实 3D 证据），而非依赖瞬时提示文本
+            try:
+                p2.wait_for_function("document.getElementById('twin-canvas').width > 300", timeout=8000)
+                ok3d = True
+            except Exception:
+                ok3d = False
+            check("T24 UI 流程可显示 3D", ok3d,
+                  "msg=" + p2.locator('#twin-msg').inner_text()[:60])
+        finally:
+            ctx2.close()
+    finally:
+        ctx.close()
 
 
 if __name__ == "__main__":

@@ -116,6 +116,8 @@ async function boot() {
 
   // 恢复报警活动状态（按 设备:变量 维度，与桥接同步/实时判定共用同一键）
   state.alarms.forEach(a => { if (!a.restoredAt) state.activeAlarms[Lib.alarmKey(a)] = a; });
+  // 本机残留的「设备已不存在」活跃报警（典型：旧模拟设备）启动即收口，避免离线打开也一直挂红
+  await closeOrphanAlarms(new Set(state.devices.map(d => d.id)));
 
   $('bridge-url-input').value = state.bridgeBase;
   $('bridge-token-input').value = state.bridgeToken;
@@ -234,9 +236,27 @@ function sendConfig() {
   ws.send(JSON.stringify({
     type: 'config',
     interval: state.refreshSec,
-    device: dev ? { id: dev.id, name: dev.name, ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables } : null,
+    device: dev ? { id: dev.id, name: dev.name, kind: dev.kind || 'plc', ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables } : null,
   }));
 }
+/* 设备已不存在的「进行中」报警不可能再收到恢复事件（多为旧模拟数据/已删设备残留）：
+   本地收口为已恢复——保留历史，但不再计入活跃报警与智能体卡片。 */
+async function closeOrphanAlarms(knownIds, reason) {
+  const nowTs = Date.now();
+  let changed = 0;
+  for (const a of state.alarms) {
+    if (a.restoredAt) continue;
+    if (a.deviceId && knownIds.has(a.deviceId)) continue;   // 设备仍在 → 归桥接判定
+    a.restoredAt = nowTs;
+    a.restoredReason = reason || 'device-removed';
+    delete state.activeAlarms[Lib.alarmKey(a)];
+    await dbPut('alarms', a);
+    changed++;
+  }
+  if (changed) scheduleRender();
+  return changed;
+}
+
 /* ---------- 跨端配置同步（桥接权威 + 软删除墓碑） ----------
  * 桥接广播 = 权威列表 + 删除墓碑。合并规则：
  * 1) 墓碑内的设备 → 本地删除（其他端删的会传播过来）；
@@ -259,6 +279,7 @@ async function mergeDevices(list, deletedIds) {
   state.devices = merged;
   await dbClear('devices');
   for (const d of merged) await dbPut('devices', d);
+  await closeOrphanAlarms(ids, 'device-removed');
   if (state.currentDeviceId && !ids.has(state.currentDeviceId)) {
     // 当前设备在其他端被删除 → 取消选择
     state.currentDeviceId = null;
@@ -278,7 +299,7 @@ function syncLocalDevices() {
   if (!ws || ws.readyState !== 1 || !state.devices.length) return;
   ws.send(JSON.stringify({
     type: 'sync-devices',
-    devices: state.devices.map(d => ({ id: d.id, name: d.name, ip: d.ip, rack: d.rack, slot: d.slot, port: d.port, pollInterval: d.pollInterval || state.refreshSec, variables: d.variables })),
+    devices: state.devices.map(d => ({ id: d.id, name: d.name, kind: d.kind || 'plc', ip: d.ip, rack: d.rack, slot: d.slot, port: d.port, pollInterval: d.pollInterval || state.refreshSec, variables: d.variables })),
   }));
 }
 /* 向桥接注册/更新一台指定设备（保存后立即让其他端看到，不必等它被选中） */
@@ -287,7 +308,7 @@ function sendDeviceConfig(dev) {
   ws.send(JSON.stringify({
     type: 'config',
     interval: dev.pollInterval || state.refreshSec,
-    device: { id: dev.id, name: dev.name, ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables },
+    device: { id: dev.id, name: dev.name, kind: dev.kind || 'plc', ip: dev.ip, rack: dev.rack, slot: dev.slot, port: dev.port, pollInterval: dev.pollInterval || state.refreshSec, variables: dev.variables },
   }));
 }
 function onData(msg) {
@@ -409,6 +430,27 @@ async function ackAlarms(ids, ack = true) {
   try {
     const d = await alarmApi('/api/alarms/ack', { ids, ack, by: '值班' });
     mergeAlarmState({ global: state.alarmGlobal, patches: d.patches || [] });
+    if (ack && !d.count) {
+      // 桥接侧找不到该 id：记录多半来自已删设备/旧模拟数据，桥接永远不会再判它。
+      // 逐条本地收口（保留历史，不再显示「报警中」），避免用户反复点确认却毫无变化。
+      const known = new Set(state.devices.map(x => x.id));
+      const orphans = state.alarms.filter(a => ids.includes(a.id) && !a.restoredAt
+        && (!a.deviceId || !known.has(a.deviceId)));
+      if (orphans.length) {
+        const nowTs = Date.now();
+        for (const a of orphans) {
+          a.restoredAt = nowTs;
+          a.restoredReason = 'device-removed';
+          delete state.activeAlarms[Lib.alarmKey(a)];
+          await dbPut('alarms', a);
+        }
+        renderAlarms(); renderOverview(); renderAgentAlarms();
+        toast(`桥接侧无此记录（设备已删除），已本地收口 ${orphans.length} 条`);
+        return;
+      }
+      toast('桥接侧无此报警记录，无法确认');
+      return;
+    }
     toast(ack ? `已确认 ${d.count} 条报警` : `已撤销 ${d.count} 条确认`);
   } catch (e) { toast(e.message || '确认失败'); }
 }
@@ -455,6 +497,10 @@ function renderAll() {
   renderSettingsMeta();
   renderDeviceList();
   renderSheetList();
+  // 孪生页激活时随新数据刷新状态色（Twin.show 内部去重，不重复初始化）
+  if (document.getElementById('view-twin') && document.getElementById('view-twin').classList.contains('active')) {
+    renderTwin();
+  }
 }
 
 /* ---------- 状态 ---------- */
@@ -631,17 +677,19 @@ function renderAlarms() {
   const hist = scoped.filter(a => a.restoredAt);
 
   const renderOne = a => {
+    const gone = a.restoredReason === 'device-removed';
     const dur = a.restoredAt ? durText(a.restoredAt - a.triggeredAt) : '进行中';
     const flags = `${a.ackAt ? '<span class="a-flag ack">已确认</span>' : ''}`
+      + `${gone ? '<span class="a-flag">设备已移除</span>' : ''}`
       + `${!a.restoredAt && Lib.alarmMuted(a, Date.now(), state.alarmGlobal.muteUntil) ? '<span class="a-flag mute">静音中</span>' : ''}`;
     return `<div class="alarm-item ${a.restoredAt ? 'done' : 'active'}">
       <span class="a-dot"></span>
       <div class="a-body">
         <div class="a-name">${esc(a.name)}</div>
-        <div class="a-time">触发 ${fmtTs(a.triggeredAt)}${a.restoredAt ? ` → 恢复 ${fmtTs(a.restoredAt)}` : ''}</div>
-        <div class="a-device">${esc(a.deviceName || '')}${dur !== '进行中' ? ' · 持续 ' + dur : ''}${flags}</div>
+        <div class="a-time">触发 ${fmtTs(a.triggeredAt)}${a.restoredAt ? ` → ${gone ? '设备移除' : '恢复'} ${fmtTs(a.restoredAt)}` : ''}</div>
+        <div class="a-device">${esc(a.deviceName || '')}${dur !== '进行中' && !gone ? ' · 持续 ' + dur : ''}${flags}</div>
       </div>
-      <span class="a-state ${a.restoredAt ? 'off' : 'on'}">${a.restoredAt ? '已恢复' : '报警中'}</span>
+      <span class="a-state ${a.restoredAt ? 'off' : 'on'}">${a.restoredAt ? (gone ? '已归档' : '已恢复') : '报警中'}</span>
     </div>`;
   };
 
@@ -753,6 +801,7 @@ function openEditor(deviceId) {
   const dev = deviceId ? state.devices.find(d => d.id === deviceId) : null;
   $('editor-title').textContent = dev ? '编辑设备' : '添加设备';
   $('f-name').value = dev ? dev.name : '';
+  if ($('f-kind')) $('f-kind').value = (dev && dev.kind) || 'plc';
   $('f-ip').value = dev ? dev.ip : '';
   $('f-rack').value = dev ? dev.rack : 0;
   $('f-slot').value = dev ? dev.slot : 1;
@@ -834,6 +883,7 @@ async function saveEditor() {
   const dev = {
     id: editingDeviceId || uid(),
     name: $('f-name').value.trim(),
+    kind: $('f-kind') ? $('f-kind').value : 'plc',
     ip: $('f-ip').value.trim(),
     rack: parseInt($('f-rack').value) || 0,
     slot: parseInt($('f-slot').value) || 1,
@@ -930,6 +980,34 @@ function switchTab(name) {
   $('view-' + name).classList.add('active');
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   if (name === 'data' && curDevice()) { const p = $('trend-panel'); if (!p.hidden && p.dataset.var) drawTrend(curDevice().id, p.dataset.var); }
+  if (name === 'twin') {
+    renderTwin();
+  } else if (typeof Twin !== 'undefined' && Twin.stop) {
+    Twin.stop();
+  }
+}
+
+/* 孪生视图：仅对 cell 设备渲染；普通 PLC 设备给出如实提示 */
+function renderTwin() {
+  if (typeof Twin === 'undefined') return;
+  const dev = curDevice();
+  const nameEl = $('twin-device-name');
+  if (!dev) {
+    if (nameEl) nameEl.textContent = '未选择设备';
+    Twin.show({});
+    return;
+  }
+  if (nameEl) nameEl.textContent = dev.name || dev.id;
+  if (dev.kind !== 'cell') {
+    const m = $('twin-msg');
+    if (m) { m.textContent = '当前设备不是工作站（kind=cell），无 3D 模型可显示。'; m.hidden = false; m.className = 'twin-msg'; }
+    return;
+  }
+  // cell 设备：Twin.show 自身会写入"模型已加载/加载失败"等真实状态，清除旧提示
+  const m = $('twin-msg');
+  if (m) { m.hidden = true; m.textContent = ''; }
+  const snap = state.snapshot[dev.id];
+  Twin.show(snap ? snap.values : {});
 }
 function setSegmented(segId, val) {
   document.querySelectorAll(`#${segId} button`).forEach(b => b.classList.toggle('active', b.dataset.sec === val || b.dataset.tab === val));
@@ -943,8 +1021,10 @@ function renderAgentAlarms() {
   const box = $('agent-alarms');
   if (!box) return;
   const now = Date.now();
+  const dev0 = curDevice();
   const actives = Object.values(state.activeAlarms)
     .filter(a => !a.restoredAt)
+    .filter(a => !dev0 || a.deviceId === dev0.id)   // 与报警页一致：只看当前设备
     .sort((x, y) => (y.triggeredAt || 0) - (x.triggeredAt || 0));
   const globalUntil = Number(state.alarmGlobal.muteUntil || 0);
   const globalOn = globalUntil === -1 || globalUntil > now;
@@ -1570,8 +1650,9 @@ function bindEvents() {
     else if (act === 'mute-global') await muteGlobal(Number(btn.dataset.min));
     else if (act === 'global-cancel') await muteGlobal(0);
     else if (act === 'ack-all') {
+      const dev = curDevice();
       const ids = Object.values(state.activeAlarms)
-        .filter(a => !a.restoredAt && a.id && !a.ackAt).map(a => a.id);
+        .filter(a => !a.restoredAt && a.id && !a.ackAt && (!dev || a.deviceId === dev.id)).map(a => a.id);
       if (!ids.length) { toast('当前没有待确认的报警'); return; }
       await ackAlarms(ids, true);
     }
@@ -1579,6 +1660,7 @@ function bindEvents() {
 
   $('quick-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
   $('data-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
+  if ($('twin-device-btn')) $('twin-device-btn').onclick = () => { $('device-sheet').hidden = false; renderSheetList(); };
   $('sheet-close').onclick = () => { $('device-sheet').hidden = true; };
   $('device-sheet').addEventListener('click', e => {
     if (e.target === $('device-sheet')) { $('device-sheet').hidden = true; return; }
