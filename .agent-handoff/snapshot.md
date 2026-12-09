@@ -2,56 +2,74 @@
 
 ## Current State
 
-- Last updated: 2026-12-09 14:00
-- 2026-12-09 14:00: **文档增补交付**（非代码任务）。按用户「都加」要求，在评估报告中补入两项：(1) 第二章新增架构示意图（`output/20261209-plc-innovation/stage2/assets/arch-flow.png`，1324×720，Pillow 绘制，产品深蓝配色 #0074C5/#00274F；替换原 ASCII 流程行），图注编号「图 1」；(2) 第五章由 5 条文字要点改写为 **6 行量化表**（限制/触发条件/量化影响/现有缓解与残余风险），量化值全部取自代码实证：A12 清单 8 步 31 项、写调用 0（仅 db_read）、默认 2 s 轮询、12 个 API + 实时通道 + 鉴权检查、Dify 16 容器/16 GB、限流 8 次/分/IP、60 s/30 s 超时、2000/500 条容量上限。成品 `plc-monitor/plc-monitor_创新点与实用性评估报告.docx` 27 KB → **267 KB**，正文块 181（原 165），页数约 21 页。**交付后对 docx 做了唯一一处 XML 后处理**：给图片段落加 `<w:keepNext/>`（转换器不支持 keep-with-next，防止图与图注被分页拆开），作用域限 `<w:pPr>` 首位置，随后 verify_output.py 复验仍 passed。**无产品代码变更；测试套件未重跑（不适用）。**
-- 2026-12-09 13:55: **文档交付**（非代码任务）。生成《plc-monitor 功能监控系统：创新点与实用性评估报告》Word 文档，输出 `plc-monitor/plc-monitor_创新点与实用性评估报告.docx`（27 KB，正文约 5800 字，6 章 + 摘要 + 元信息）。走 workbuddy-docx full_pipeline（S1 md → S2 HTML → S3 docx），html-review 门禁 100 分通过，preflight + verify 双通过（165 块零缺失、21 标题样式绑定、目录域 + 22 条交叉引用）。流水线中间产物在 `output/20261209-plc-innovation/`。内容全部取自仓库实证（源码行数、14 端点、431 项测试、七切片、8 节点 Chatflow），未新增未经核实数据。**无产品代码变更，测试套件未重跑（不适用）。**
-- 2026-12-09 13:30: user chose L2 (Dify tool plugin) + self-owned frontend dev. Plan delivered `plc-monitor/DIFY_L2_自有前端_方案.md`, pushed (`5b07dba`), NO product code yet. First step = STAGE 0 connectivity test (can plugin HTTP reach host bridge? Dify SSRF proxy may block — must verify before architecture decision). Bridge needs new GET /api/agent/snapshot (read-only, token auth). 3 tools: get_device_status/get_active_alarms/get_kb_advice. Frontend: snapshot card + answer source attribution + tool-call status. 6 stages, each stoppable, 431 tests must stay green.
-- 2026-12-09 11:03: user confirmed MCGS version = **嵌入版** (embedded, runs on touchscreen). Updated `MCGS_FANUC_接入方案.md` §3.2 with embedded-specific heartbeat steps: use system-inherent 「循环策略」 (NOT McgsPro's 「后台任务」), 2000ms cycle, 脚本程序构件, `MCGS心跳 = NOT MCGS心跳`. Verified via web search (mgongkong embedded strategy doc + config examples). Version menu names differ by build; site group config environment is authoritative.
-- NEW REQUEST 2026-12-08 21:58: user wants workstation to detect MCGS HMI + FANUC M-10iD/12 robot (status + data). Confirmed constraints: both via S7-1200 PLC (no direct device protocols), strict read-only PLC, and user chose path C = produce plan + PLC signal planning template FIRST (no product code until A12 site confirms addresses). Delivered `plc-monitor/MCGS_FANUC_接入方案.md`: technical rationale, DB20 signal tables (MCGS heartbeat + FANUC status/coords), MCGS heart-beat script requirement, FANUC signal mapping by 4 comm methods, path-B implementation preview, site fill-in form. Signal addresses UNKNOWN — this is the blocker for coding. FANUC↔S7-1200 comm methods verified via web search (PROFINET gateway / Modbus TCP / Socket+KAREL / hardwired I/O). No product code changed; no tests run for this doc-only task.
-- Last updated (prior): 2026-12-06
-- Last agent: WorkBuddy (agent session)
-- Workspace root: `D:\my-fitness-app`
-- PREVIEW READY 2026-12-07 12:55: demo bridge running on 8080 with seeded stable alarm (preview-stable, 2-round advice); browser opened http://127.0.0.1:8080/. New interactive workflow showcase `plc-monitor/design/wf-preview-v2.html` (system chain + Dify 8-node canvas, 6 demo buttons) opened in browser; design-only, not in deploy/. All 4 commits PUSHED 2026-12-07 13:09 via SSH (`4857a97`); local == origin/main. HTTP proxy remains broken (502), so repo remote switched to SSH alias `git@github.com-plc:ZHANG-52-XL/plc-monitor.git` using `~/.ssh/id_ed25519_plc` (key added to GitHub by user, config in ~/.ssh/config). Future pushes use SSH and are immune to HTTP proxy outages. Other projects' HTTPS remotes unchanged.
-- LIVE INTEGRATION PASSED 2026-12-07 12:25: Docker Desktop started by user (16 containers healthy), `docker start wb-proxy` needed after Docker restart. Verified: Dify Chatflow direct call OK; bridge pushes real kb via query `<KB_JSON>` block → Dify uses REAL countermeasure content (急停 "顺时针旋出/复位" absent from examples); first-round advice+conversationId+WS broadcast round=1 OK; `/api/agent/ask` follow-up returns context-continuing answer, same session. KEY FINDING: Dify Code sandbox HTTP to host is blocked by its Squid SSRF proxy (403, request never reaches bridge) — abandoned container→host read, switched to bridge-push (方案 A). KEY FINDING: conversation_id is user-scoped; first round and follow-up both use deviceId as user (consistent in code). Test data cleaned (data-live/ gitignored); test bridge stopped. SSRF fix committed as `e0b3de0` (amended to exclude data-live) but PUSH FAILED (SSL handshake / 502 x3) — proxy down again, await user reconnect then retry push.
-- Local runtime config READY 2026-12-07 12:05: `plc-monitor/bridge/dify-config.json` created (enabled=true, url=127.0.0.1:8081, apiKey set, followUp 30min/5/speak). Gitignored — never commit. Fixed `DIFY_DEFAULT_URL` host.docker.internal→127.0.0.1 (commit `14c82b8` pushed) — bridge runs on Windows host, Dify is same-machine Docker on localhost:8081; old value would always fail. BLOCKER for live integration: Docker Desktop engine DOWN and cannot be started from agent command/PowerShell session (GUI app exits immediately — known project constraint). User must start Docker Desktop from desktop session, then `docker compose up -d` in `tools/dify-src/dify-main/docker`, then start bridge. KB node sandbox reachability (172.21.0.1:8080) still unverified.
-- Prior: Step 2 SECOND HALF (frontend multi-turn) COMPLETE 2026-12-07 ~12:00. Bridge `POST /api/agent/ask {alarmId,question}` proxies to Dify using that alarm's conversationId (credentials bridge-side only), no advice writeback, no TTS, independent rate limit. Frontend: WS `alarm-advice` merges advice/adviceHistory into alarm cards; cards show AI advice + round and a "追问智能体" button; AI sheet binds alarmId (context bar + switch back), follow-up posts JSON to /api/agent/ask, plain questions keep WorkBuddy SSE trace. `/api/llm` gains `difyEnabled`. CSS `.aa-advice`/`.ai-context`, SW v33, deploy/ synced. 431 tests green (lib46/static12/bridge200/E2E173); new UI has no dedicated browser-interaction E2E (no WS injection harness) — recorded honestly. Cloudflare publish pending user confirmation.
-- Prior: Dify continuous follow-up (user chose B) COMPLETE 2026-12-07 ~11:45. Alarm persists >30min → AI re-evaluates in SAME conversationId every 30min, max 5 rounds, speaks each round. Monitor holds `_followup_sessions`, background `_followup_loop` scans every 20s, store accumulates `adviceHistory`, WS broadcast carries `round`, auto-stops on recovery/limit, rebuilds on restart. Config keys `followUpEnabled/IntervalMin/Max/Speak` in dify-config.json. 17 new tests; full suite 422 green (46/12/191/173). Commits `1e2a0ea` + `c9169f6` PUSHED 2026-12-07 11:49 after user reconnected proxy (`a96dafc..c9169f6`). Local == origin/main, working tree clean. Cloudflare publish still pending user confirmation.
-- Prior: Step 2 FIRST HALF (bridge-side) COMPLETE 2026-12-07 ~05:00, commit `30c8ccc` pushed to origin/main. Bridge changes: alarm-trigger Dify Chatflow (master switch `dify-config.json` enabled, lazy-connect, WorkBuddy fallback), advice writeback + WS `alarm-advice` broadcast + two-stage TTS, Dify KB node swapped from example to real bridge `/api/kb` (with example fallback). 405 tests all green (lib46/static12/bridge174/E2E173); 15 new bridge tests. NO product frontend changes; NO Cloudflare publish (per user flow). Step 2 SECOND HALF pending: frontend multi-turn (alarm-card follow-up button, AI panel multi-turn, display advice).
-- Step 1 context: local Dify 1.20.0 deployed (16 containers, port 8081), 8-node Chatflow "现场处置助手-完整闭环" (app `2ffe4d25-...`, DSL `tools/alarm_chatflow_full.yml`), canvas user-accepted 2026-12-07 04:38. Details `DIFY_LOCAL_DEPLOY.md`.
-- Prior objective context: 14 requirements decisions locked 2026-12-07 in `DIFY_INTEGRATION_PLAN.md` §6 (phased implementation, local self-host, ALL alarms auto-trigger with master switch, one conversation per alarm, two-stage TTS, follow-up display-only via alarm-card button, KB single-source kb.json, fallback to WorkBuddy channel, v32 published with closed loop, A12 near-term standalone, push notification + MCGS heartbeat for next version).
+- Last updated: 2026-12-09 22:25
+- Workspace root: `D:\my-fitness-app`　|　Latest commit: `a89cb56`（main，local == origin/main，SSH remote）
+- **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
-- Current status: feature-complete for slice seven (AI thinking trace); awaiting user confirmation to publish Cloudflare v32. Cloudflare production verified still `plc-monitor-v31` on 2026-12-06; local `deploy/sw.js` is v32. Bridge port 8080 was NOT listening at 2026-12-06 15:37.
-- Git state: `main` clean and equal to `origin/main` at commit `4163629` (2026-12-06; two handoff-mechanism commits beyond `fd73614`). Local branch `feature/wf-view` holds parked static workflow-view WIP at `54a0ccc`.
-- Immediate next actions:
-  - If user confirms, publish Cloudflare v32 from `plc-monitor/deploy/` and verify `https://plc-monitor.pages.dev/sw.js` returns `plc-monitor-v32`.
-  - If asked to resume parked work, restore `feature/wf-view` and finish static workflow view / demo page.
-  - Dify channel verification COMPLETE 2026-12-06 23:15: real openai SDK 3.65.0 + real endpoint, 44 streaming chunks, answer "通". Final config: API Key placeholder "x" (NOT empty — SDK rejects empty) + `extra_headers` with `Authorization: "Bearer"` (NO trailing space — httpx rejects "Bearer "), `x-wb-webapp-access-key`, `Origin`; streaming forced. Script `tools/verify_dify_channel.py`. Full Dify stack deployment deemed unnecessary — core hypothesis proven with same SDK Dify uses.
-  - WSL2 kernel INSTALLED 2026-12-06 16:27: user ran Microsoft-signed MSI; `wsl --status` now reports kernel version 5.10.16, `\System32\lxss\tools\kernel` exists. `wsl --set-default-version 2` returned success.
-  - Docker Desktop 4.101.0 INSTALLED 2026-12-06 16:30 per-user via silent flags: `install --user --accept-license --backend=wsl-2 --wsl-default-data-root=D:\Docker\wsl`; installer log "Installation succeeded". CLI at `C:\Users\XZL\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe` (v29.10.1). `install-settings.json` confirms wslDefaultDataRoot=D:\Docker\wsl.
-  - BIOS virtualization NOW ENABLED by user 2026-12-06 20:28 (Task Manager shows 虚拟化: 已启用; systeminfo reports "已检测到虚拟机监控程序"). Note `Win32_Processor.VirtualizationFirmwareEnabled` still reads False — WMI false negative when hypervisor active; Task Manager + systeminfo are authoritative.
-  - Docker engine still not running, root cause from Docker logs: `wsl update required`. Docker Desktop 4.101.0 needs WSL >=2.1.5; installed inbox WSL old (kernel 5.10.16, client 10.0.19041.4522). `wsl --update --web-download` unsupported. Winget install/download of WSL 3.0.5 repeatedly fails `0x80070020` (file in use) even with --force, --shutdown, cleared processes — winget cannot run in this sandbox. WSL 3.0.5.0 UPGRADED 2026-12-06 21:40 by user via admin PowerShell winget (0x80073d28 in non-admin → succeeded in admin). Verified `wsl --version` = 3.0.5.0, kernel 6.18.58.1-1, both `C:\Windows\System32\wsl.exe` and `C:\Program Files\WSL\wsl.exe` work from agent session. DOCKER ENGINE RUNNING as of 2026-12-06 21:55: user launched from desktop; verified `docker info` = Server 29.10.1 / overlayfs / Docker Desktop, docker-desktop WSL distro v2 created, D drive has 136 GB free.
-RESOLVED 2026-12-06: registry mirrors took effect after user restarted Docker from tray; `docker pull hello-world` succeeded. Docker engine is ready for Dify image pulls.
-Note: local proxy 127.0.0.1:63753 is WorkBuddy session-scoped and previously broke desktop.docker.com TLS; registry mirrors preferred over proxy for Docker.
-  - Ubuntu AppxBundle abandoned: Docker Desktop does NOT require a preinstalled distro (official docs); 70 MB partial file remains and can be deleted.
-  - Current WorkBuddy process runs as non-admin (`IsAdmin: False`); system-level MSI/Appx install requires user action in an admin window.
-  - Dify ADOPTED 2026-12-07, phased implementation: Step 1 deploy local Dify stack + Chatflow + standalone test (Docker ready, mirrors working, 16 GB RAM). Step 2 after user validates workflow output: bridge integration — alarm-trigger POST /v1/chat-messages, conversation_id per alarm, advice callback, two-stage TTS, alarm-card follow-up button, master switch.
-  - A12 on-site PLC connection remains user-side only; do not attempt remotely.
-- Active files:
-  - `AGENT_HANDOFF.md`, `.agent-handoff/*.md`
-  - `plc-monitor/DIFY_RESOURCE_PLAN.md` (2026-12-06, evaluation)
-  - `plc-monitor/DIFY_INTEGRATION_PLAN.md` (2026-12-07, integration plan, §6 decisions confirmed)
-  - `plc-monitor/DIFY_LOCAL_DEPLOY.md` (new 2026-12-07, Step 1 deployment + verification record; contains app ID, API key, proxy config, DSL paths, E2E results)
-  - `plc-monitor/bridge/bridge.py`, `plc-monitor/js/app.js`, `plc-monitor/index.html`, `plc-monitor/css/style.css`, `plc-monitor/sw.js`, `plc-monitor/deploy/`
-- Blockers: none technical for Dify Step 1 (Docker ready). v32 publish deferred by user until closed-loop completion (decided 2026-12-07).
-- Open questions:
-  - Whether/when to resume parked `feature/wf-view` work.
-  - Exact timing of A12 on-site execution (user: 近期单独安排; agent must not attempt remotely).
-  - **Digital-twin workstation (new scope, 2026-12-09)**: user confirmed plan A (extend plc-monitor). V1 design delivered at `plc-monitor/TWIN_DESIGN_V1.md`. Awaiting user on-site variable-table inventory (robot step/busy/alarm, CNC state/program, vision OK/NG in S7-1200?) before S1 implementation. Scope locked: ops monitoring, phone LAN view, always-on PC, OK/NG only; 3D is state-mirror not pose replay.
+### 2026-12-09 当天完成（按时间倒序）
+
+1. **Dify 桌面端方案 A 完成**（commit `5bb8449`）：Dify 官方无桌面聊天客户端，Web App 无 manifest（404）。新建 `dify-desktop/`（index.html iframe + manifest + sw.js + 图标 + 启动bat），PWA 包装 `http://127.0.0.1:8082/`，端口仅本机监听。Edge 已打开供用户「安装此站点为应用」。Web App 公开 code=`tc9nVOC28DPmDP3U`。
+2. **String 类型扩展完成**（commit `6505e27`）：`bridge.py` `_decode_values` 加 String 分支（`s7util.get_string`，maxLen 默认 16 / encoding 默认 latin-1），前端 TYPES/表单/校验同步，SW v33→v34，deploy 已同步。**全套 433 项全绿**（lib46/static12/bridge202/E2E173）。线上未发布。
+3. **A12 真机验证 PASS**（关键里程碑）：PLC IP=`192.168.1.60`，DB20 已下载。snap7 直读 DB20 全 0 与 TIA 截图一致；DBB20=`10 00` 证明 String[16] 解析正确。桥接 1 秒周期稳定读取 13 个变量、WS 广播正常、无读取失败。真机设备 `live-plc-01` + 13 变量已写入 devices.json。
+   - 旧测试设备清理教训：**直接写 devices.json 无效**——前端连上后通过 WS `sync-devices` 把 IndexedDB 旧设备推回。必须用 WS API `unregister`（立墓碑 deleted.json）+ `config` 注册。4 个旧 id 已立墓碑。
+   - 桥接启动方式：此前用 agent 后台任务（task t1yfec）启动，22:15 异常退出（code 1073807364，Windows 会话终止），8080 已停。已让用户双击 `启动桥接.bat`（带崩溃自动重启）恢复。
+4. **现场数据块确认**：DB20「数据块_1」，13 变量（6 Bool@0.0-0.5 / Int@2/4/6 / Real@8/12/16 / String[16]@20），共 38 字节；**优化块访问未勾选**（snap7 可读）；无 FANUC_产量计数（需要时字节 38.0 追加）。变量名用截图实际名 `MCGS心跳位`/`MCGS标志位`（无下划线）。配置细节见 `MCGS_FANUC_接入方案.md` §2.4。
+5. **FANUC 信号写入 DB20 方案**（commit `a89cb56`）：`FANUC信号写入DB20_方案.md`。核心机制：机器人 UO/GO 信号先进 PLC I/O 映像区，再由 PLC 程序 MOVE 进 DB20（非直接写）。三方式：PROFINET 网关（推荐，需 GSDML）/ Modbus TCP / 硬接线（仅 Bool）。本方案只做机器人→PLC 方向，不配 UI 控制信号，保持只读红线。
+6. **L2 + 自有前端方案**（commit `5b07dba`）：`DIFY_L2_自有前端_方案.md`。阶段 0 = 插件能否 HTTP 到桥接的连通性实测（Dify SSRF 风险决定架构路线）；桥接需加 GET `/api/agent/snapshot`；3 个只读工具。**未写产品代码**。
+7. **文档整理**：MCGS/FANUC 接入方案、A12 现场操作手册（A4 可打印）、把全部项目整理进 Obsidian vault `D:\OBSI\ai工作`（摘要+双链粒度，58 链 0 断链）。
+8. **Dify 运维坑复发**：Docker 重启后 `wb-proxy` 不自动启动 → 模型调用报 `Failed to resolve 'wb-proxy'`；13:10 已 `docker start wb-proxy` 恢复，20:31 再次 Exited 并再次启动。**每次 Docker 重启后必须执行 `docker start wb-proxy`**。
+
+### 当前状态（运行时）
+
+| 服务 | 状态 | 备注 |
+|---|---|---|
+| 桥接 8080 | ❌ 停（agent 后台任务退出） | 用户需双击 `启动桥接.bat` 恢复；真机配置已持久化 |
+| Dify 8081 | ✅ 运行（16 容器） | 画布 `http://127.0.0.1:8081/app/2ffe4d25-.../workflow` |
+| wb-proxy | ✅ 已启动（20:31） | Docker 重启后需手动 start |
+| Cloudflare | v31（旧） | 本地 SW v34；发布待用户确认 |
+
+### 现场待用户执行（不在 agent 能力范围）
+
+- MCGS 嵌入版心跳脚本：循环策略 2000ms，`MCGS心跳 = NOT MCGS心跳`，变量绑定 DB20.DBX0.0 且可写
+- 机器人信号写入 DB20（选定通信方式 + 现场 I/O 地址后，agent 可写具体 MOVE 程序段）
+- Dify 密码已由用户找到（未记入任何文件，正确做法）
+
+### Immediate next actions
+
+1. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
+2. 若用户要做 L2：从阶段 0 连通性实测开始（决定插件架构路线）。
+3. 若用户要发布：Cloudflare 从 `plc-monitor/deploy/` 发布（PowerShell 进程级 Bypass + 清代理），验证 `/sw.js` 返回 `plc-monitor-v34`。
+4. 数字孪生工作站（V1 设计 `TWIN_DESIGN_V1.md`）仍待用户确认「扩展现有 vs 独立新项目」与现场盘点。
+
+### 稳定约束（长期有效）
+
+- 只读红线：绝不写 PLC；PUT/GET 已开 → 局域网任意客户端可写 → 建议网段隔离。
+- Git remote：SSH 别名 `git@github.com-plc:ZHANG-52-XL/plc-monitor.git`，key `~/.ssh/id_ed25519_plc`（HTTP 代理 502 不可靠）。
+- 用户流程：改代码 → 测试全绿 → commit + push → **用户确认才发布**。
+- SW network-first + activate reload；`/api|/ws|/auth-check` 不缓存；每次前端发版 bump 版本（现 v34）。
+- 桥接 Python 代码改动需重启才生效；静态文件实时。Docker GUI 必须由用户从桌面启动。
+- Dify SSRF：容器→宿主机 HTTP 被拦截（403），知识库靠桥接 `<KB_JSON>` 推送；勿重新引入容器反读。
+- 凭据不下发前端、不入库：`bridge/password.txt`、`dify-config.json`、`llm-config.json` 等 gitignored；Dify 管理员邮箱 `admin@plc-monitor.local`，密码不落盘。
+
+### Active files
+
+- `plc-monitor/bridge/bridge.py`（String 扩展 + 13 变量真机配置在 `bridge/data/devices.json`，后者 gitignored）
+- `plc-monitor/js/app.js`、`js/lib.js`、`sw.js`、`deploy/`（SW v34 已同步）
+- `plc-monitor/MCGS_FANUC_接入方案.md`、`FANUC信号写入DB20_方案.md`、`A12_现场操作手册.html`
+- `plc-monitor/DIFY_L2_自有前端_方案.md`、`dify-desktop/`
+- `AGENT_HANDOFF.md`、`.agent-handoff/*.md`
+
+### Open questions
+
+- Cloudflare v34 发布时间（用户确认制）。
+- L2 阶段 0 是否开始（插件→桥接连通性）。
+- 数字孪生：扩展现有 vs 独立项目 + 6 项现场盘点。
+- MCGS 心跳脚本与机器人信号映射的现场执行结果 `UNKNOWN`。
 
 ## Recovery Summary
 
-- Read `AGENT_HANDOFF.md`, then this snapshot, then risks and backlog.
-- Current functional state: bridge supports alarm ack/mute, TTS, KB, AI Q&A with five-step SSE thinking trace and true streaming deltas; SW locally at v32, Cloudflare still v31.
-- Full suite last run: 390 checks passed on 2026-12-06 (lib 46 / static 12 / bridge 159 / E2E 173).
-- Replace this snapshot on update; do not append prior snapshots here.
-- Do not treat this file as a replacement for source inspection.
+- 读 `AGENT_HANDOFF.md` → 本 snapshot → risks → backlog；按需读 validation / decisions / workspace / work-log。
+- 当前功能状态：桥接六切片智能体 + Dify 闭环 + String 读取；SW v34；真机 13 变量已验证读取。
+- 全套测试最近一次：433 项全绿（2026-12-09，String 扩展后）。
+- 本文件是 replace-in-place 当前状态，不要追加历史；历史见 work-log。
+- 不替代源码核查。

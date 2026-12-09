@@ -20,6 +20,11 @@
 | 2026-12-09 | Digital-twin workstation scope LOCKED (user answered 4 questions): purpose = **operations monitoring** (not teaching demos or skill scoring); phone/tablet LAN viewing = **yes**; dedicated always-on PC on same network segment = **yes**; vision result to twin = **OK/NG only** (no coordinates, no image stream, no calibration view). Consequence: scope narrows from a general-purpose twin to a real-time state dashboard + 3D mirror; scoring layer, vision coordinate channel and image streaming removed. | User's answers directly determine which layers are needed; ops monitoring aligns with the existing plc-monitor architecture. | User Q&A 2026-12-09; `.workbuddy/memory/2026-12-09.md`. |
 | 2026-12-09 | Recommended (not yet user-confirmed): build the digital-twin workstation as an **extension of the existing plc-monitor bridge/PWA**, not a separate repository. Reuse aiohttp bridge, WS broadcast, alarm/history, auth, PWA shell, and Tailscale pattern; add robot/CNC/vision adapters as separate modules and a 3D view. | All four locked requirements (ops monitoring, phone viewing, always-on PC, LAN) are already solved in plc-monitor; a separate service would duplicate auth/alarm/PWA work. Regression risk is contained by keeping 431 tests green. | Repo inspection 2026-12-09: `plc-monitor/bridge/bridge.py` (109 KB), PWA + SW + WS already in place. |
 
+| 2026-12-09 | Dify 桌面端采用「本地 PWA 包装页」而非改 Dify 前端或 Electron 套壳 | Dify 官方无桌面聊天客户端、Web App 无 manifest；包装页零改 Dify 核心、零新增依赖，iframe 嵌入已验证可行（无 X-Frame-Options）。Electron 方案留给 PWA 体验不足时再考虑。 | Web 搜索核实官方发布方式无桌面端；Playwright 验证 Web App 渲染与 manifest 404；Dify 响应头无 frame 限制。 |
+| 2026-12-09 | 桥接扩展 String 类型而非让 MCGS_版本号不读 | 用户明确要读版本号；s7util.get_string 现成可用，前端类型白名单同步即可，改动小且测试可覆盖。 | snap7 util API 实测签名 get_string(bytearray,i,encoding)；433 项全绿。 |
+| 2026-12-09 | 真机设备清理必须用 WS API（unregister+config），不改文件 | 前端 WS sync-devices 会把 IndexedDB 旧设备推回桥接，直接写 devices.json 被覆盖；unregister 会立墓碑防复活。 | 实测：写空 devices.json 后旧设备重现；WS 操作后 devices 广播仅剩真机、墓碑 4 id。 |
+| 2026-12-09 | FANUC 信号走「机器人→PLC I/O→MOVE→DB20」，不直连桥接 | 用户确认经 S7-1200 中转 + 只读红线；机器人 UO/GO 信号需 PLC 程序中转，且只做监控方向不配 UI 控制。 | Web 核实 FANUC UO/GO 机制与 PROFINET/Modbus 集成流程；DB20 已建且优化访问未勾选。 |
+
 ## Decision Guidelines
 
 - Record durable decisions only.

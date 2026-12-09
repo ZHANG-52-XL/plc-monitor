@@ -2,9 +2,18 @@
 
 ## Current Blockers
 
-- none technical. Cloudflare v32 publish is pending user confirmation, not a technical blocker.
+- 桥接 8080 当前停止（2026-12-09 22:15 agent 后台任务异常退出 code 1073807364）；真机数据断。用户需双击 `启动桥接.bat` 恢复（带崩溃自动重启）。配置已持久化，无需重配。
+- Cloudflare v34 发布待用户确认（用户确认制，非技术 blocker）。
 
 ## Current Risks
+
+- **wb-proxy 不自启**：每次 Docker Desktop 重启后容器 Exited(255)，Dify 模型调用报 `Failed to resolve 'wb-proxy'`（12-09 复发两次）。修复：`docker start wb-proxy`。
+- **前端 sync-devices 覆盖**：直接写 `bridge/data/devices.json` 会被在线前端的 IndexedDB 旧设备推回覆盖。设备变更必须走 WS API（unregister 立墓碑 + config）。
+- **桥接启动方式**：agent 后台任务启动的桥接在会话结束时可能被 Windows 终止；生产运行必须用 `启动桥接.bat`（用户双击）。
+- **现场 DB20 全 0**：真机验证读到全 0 属正常（MCGS 心跳脚本与机器人信号未接入），不可误判为通信故障。判定依据：snap7 直读成功 + WS 广播正常 = 链路通。
+- **FANUC 通信方式未定**：PROFINET 网关 / Modbus TCP / 硬接线三选一未确认；机器人 UO/GO 的实际 I/O 地址 UNKNOWN，需现场提供才能写 MOVE 程序段。
+- **Dify 凭据**：管理员密码已由用户找到但未落盘（正确做法）；部署文档写"见 memory"实际为空——后续勿在文档里写不存在的凭据位置。
+- L2 阶段 0 未实测：Dify 插件能否 HTTP 到宿主机桥接 UNKNOWN（SSRF 风险决定架构路线 1/2）。
 
 - On PLC with PUT/GET enabled, any LAN snap7 client can write; network isolation is required. Never add PLC write features to the app.
 - Bridge must be restarted after `bridge.py` changes; static files are live but Python code is not hot-reloaded.

@@ -222,3 +222,14 @@
 - 后台执行 `blender --background --factory-startup --python build_cell_model.py` 成功，生成 `models/cell.glb`（60,776 B）。
 - GLB 二进制解析验证：magic=glTF / ver=2 / 长度一致；20 个契约节点全部存在（Robot_J1..J6/TCP、CNC_Door/Spindle、Rack_C1..C4/B1..B4、Fence_Left/Rear）；关节父子链 J1←Root←...←TCP 全对；41 nodes / 28 meshes / 7 materials / 1 buffer。
 - 上一轮「本机无 Blender、GLB 未实跑」的验证缺口已关闭。仍未跑 431 项测试套件（无产品代码改动）。
+
+## 2026-12-09 下午～晚间：MCGS/FANUC 接入 + 真机验证 + String 扩展
+
+- **Dify 桌面端方案 A**：Dify 官方无桌面聊天客户端、Web App 无 manifest（404）→ 新建 `dify-desktop/` PWA 包装（iframe 嵌 Web App code `tc9nVOC28DPmDP3U` + manifest + SW + 启动bat），8082 本机监听，Edge 打开供安装。commit `5bb8449`。
+- **String 类型扩展**：`bridge.py` `_decode_values` 加 String 分支（s7util.get_string，maxLen/encoding，编码错误返回空串）；前端 TYPES/表单/校验同步；SW v33→v34，deploy 同步。新增 3 项测试，全套 **433 项全绿**（lib46/static12/bridge202/E2E173）。commit `6505e27`。线上未发布。
+- **A12 真机验证 PASS**：PLC `192.168.1.60`，DB20 已下载。snap7 直读全 0 与 TIA 截图一致，DBB20=`10 00` 验证 String 解析。桥接 1s 周期读 13 变量、WS 广播正常。真机设备 `live-plc-01` 写入 devices.json，4 个旧测试设备经 WS unregister 立墓碑。关键教训：直接改 devices.json 会被前端 sync-devices 推回，必须用 WS API。
+- **现场 DB20 结构确认**：13 变量/38 字节，优化访问未勾选，变量名 `MCGS心跳位`/`MCGS标志位`（无下划线），String[16]@DBB20。方案文档 §2.4 记录。
+- **FANUC 信号方案**：`FANUC信号写入DB20_方案.md`，核心=UO/GO→I/O映像区→MOVE→DB20，三方式（PROFINET网关/Modbus TCP/硬接线），只做机器人→PLC 方向。commit `a89cb56`。
+- **L2+自有前端方案**：`DIFY_L2_自有前端_方案.md`，阶段0 连通性实测（SSRF 决定路线），未写代码。commit `5b07dba`。
+- **运维坑**：Docker 重启后 wb-proxy 不自启复发两次，均 `docker start wb-proxy` 恢复。agent 后台启动的桥接（task t1yfec）22:15 异常退出（code 1073807364），8080 停止，已让用户用 `启动桥接.bat` 恢复。
+- 本轮修复 handoff：snapshot 重写为当前状态（原为 12-06/07 历史堆砌），补 work-log/validation/decisions/backlog/risks 的 12-09 记录。

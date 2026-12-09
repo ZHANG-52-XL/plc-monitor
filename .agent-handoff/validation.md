@@ -54,6 +54,13 @@
 
 | 2026-12-09 | Word 报告增补（图 + 量化表） | passed | html-review 复检 100 分（6 维度）；preflight 无非法 img src（图片用本地绝对路径）；convert_doc 通过：181 块零缺失、heading_style_bound 21/21、toc_field true、pageref 22；成品核验：word/media/image1.png 243 KB 已嵌入、wp:extent 15.88×8.63 cm、图片段落 jc=center、限制表 4 列 6 行且首列加粗、图注「图 1」存在、图位置在架构表之后且早于后续正文；后处理注入 keepNext 后 verify_output.py 复验 passed（181/0 missing）。图片版面观感经三版目视迭代确认无重叠。 |
 
+| 2026-12-09 | String 类型扩展全套测试 | passed | 新增 3 项（ASCII String 解码、GBK 中文解码、lib 校验白名单）；全套 433 项全绿：lib46/static12/bridge202/E2E173。SW v33→v34，deploy 同步，静态审计 12/12 通过。 |
+| 2026-12-09 | A12 真机 snap7 直读验证 | passed | PLC 192.168.1.60 ping 0% 丢包；snap7 connect OK；DB20 前 22 字节全 0 与 TIA 监视值一致；DBB20=10 00（String[16] 头）证明 String 解析正确。 |
+| 2026-12-09 | 真机设备 WS 广播验证 | passed | unregister 4 台旧设备 + config 注册 live-plc-01（13 变量）；WS data 1s 周期推送 13 变量全字段，devices 广播仅含真机，墓碑 4 id，无读取失败日志。 |
+| 2026-12-09 | Dify Web App 渲染验证 | passed | Playwright headless 打开 /chat/tc9nVOC28DPmDP3U，title「现场处置助手-完整闭环」，有开启新对话与 textarea，无登录表单。Dify manifest 探测 404（故用 PWA 包装）。 |
+| 2026-12-09 | Dify 工作流模型调用（wb-proxy 恢复后） | passed | Service API 调用返回「通」，无 error。wb-proxy 每次 Docker 重启后需手动 start。 |
+| 2026-12-09 | Blender GLB 模型验证（前序条目，补记） | passed | 20 契约节点、关节父子链、41 nodes/28 meshes/7 materials 全部核对通过。 |
+
 ## Validation Guidelines
 
 - Record commands/checks that were run.

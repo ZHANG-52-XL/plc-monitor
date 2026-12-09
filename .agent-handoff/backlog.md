@@ -1,17 +1,18 @@
 # Task Backlog
 
-- [ ] MCGS + FANUC M-10iD/12 detection (user request 2026-12-08): plan/template DONE (`plc-monitor/MCGS_FANUC_接入方案.md`), user chose path C. BLOCKED on site filling in DB signal addresses (DB20 heartbeat/status/data). After addresses confirmed: implement path B (naming convention `MCGS_*`/`FANUC_*` → aggregated status cards, reuse existing snap7 polling + alarm engine), add tests, full suite, commit+push. Strict read-only PLC red line.
+- [x] **A12 真机 S7-1200 连接验证 — COMPLETE 2026-12-09**：PLC 192.168.1.60，DB20 已下载，snap7 直读 + 桥接 13 变量 WS 广播全部 PASS。真机设备 `live-plc-01` 已持久化。用户侧执行，agent 未远程操作 PLC。
+- [x] **MCGS/FANUC 方案与现场 DB 结构 — COMPLETE 2026-12-09**：`MCGS_FANUC_接入方案.md` + `FANUC信号写入DB20_方案.md` + DB20 实际 13 变量表已确认（优化访问未勾选）。路径 C（先方案后编码）已交付。
+- [x] **String 类型扩展 — COMPLETE 2026-12-09**：桥接可读 String，MCGS_版本号可读取；SW v34；433 项全绿。commit `6505e27`。
+- [x] **Dify 桌面端方案 A — COMPLETE 2026-12-09**：`dify-desktop/` PWA 包装，Edge 打开供安装。commit `5bb8449`。
+- [x] **Dify 8节点 Chatflow + 桥接闭环 + Obsidian 整理 — COMPLETE 2026-12-07~09**。
 
-- [ ] **NEW 2026-12-07 / scoped 2026-12-09 — 数字孪生工作站（机器人机床上下料）**：已交付设计方案 + AI 沟通协议 + 18 项待填清单（对话内，未落文件）。**范围已锁定**：运维监控（非教学演示）、手机/平板局域网查看、有常开工控机且同网段、视觉仅接 OK/NG。推荐（待用户确认）：在现有 plc-monitor bridge/PWA 上扩展，不另起仓库。下一步：①用户确认「扩展现有项目 or 独立新项目」；②现场盘点 6 项卡点（机器人选件、CNC FOCAS2/IP、S7-1200 型号固件、视觉结果来源、小车是否固定、PLC 变量表）。详见 `.workbuddy/memory/2026-12-09.md` 与 `decisions.md`。
-- [ ] Publish Cloudflare **v33** WITH the Dify closed loop (user decision 2026-12-07, awaiting explicit confirmation); then verify production `/sw.js` returns `plc-monitor-v33`. All code committed + pushed via SSH (`0e07387`); `deploy/` synced; 431 tests green.
-- [x] Dify feasibility + channel verification — COMPLETE 2026-12-06. Real SDK end-to-end PASS. See `plc-monitor/DIFY_RESOURCE_PLAN.md` §0.1/§6 and `tools/verify_dify_channel.py`.
-- [x] Dify Step 1 COMPLETE 2026-12-07: local Dify 1.20.0 deployed + 8-node Chatflow built + E2E passed, user canvas review PASSED. See `DIFY_LOCAL_DEPLOY.md`.
-- [x] Dify Step 2 COMPLETE 2026-12-07 (commits `30c8ccc`/`14c82b8`/`e0b3de0`/`bfea267`, pushed): bridge integration — alarm-trigger async POST `/v1/chat-messages` (one conversation per alarm), advice callback + two-stage TTS, continuous follow-up (30min/5 rounds/speak, user chose B), alarm-card "追问智能体" button + `/api/agent/ask` proxy, master switch, WorkBuddy fallback; live integration PASSED (real KB hit, follow-up same-session, WS broadcast). KB delivery changed from container→host HTTP (blocked by Dify Squid SSRF proxy, 403) to bridge-push via `<KB_JSON>` in query. Full suite 431 green.
-- [x] Workflow visualization showcase COMPLETE 2026-12-07: `plc-monitor/design/wf-preview-v2.html` (system chain + Dify 8-node canvas, interactive demos), browser-opened; user satisfied. Supersedes parked `feature/wf-view` branch.
-- [ ] Next version (queued 2026-12-07, user confirmed both): alarm WeChat/email notification (bridge-side push) and MCGS heartbeat-bit monitoring (requires script config in MCGS) — schedule after the Dify closed loop.
-- [ ] A12 on-site S7-1200 connection: user-side execution only, follow `plc-monitor/A12_CHECKLIST.md`; user plans 近期单独安排 (near-term, standalone); do not attempt remotely.
-- [ ] Parked branch `feature/wf-view` (old static workflow diagram) — SUPERSEDED by `wf-preview-v2.html`; delete branch only if user confirms cleanup.
-- [ ] After any future non-trivial task, update `.agent-handoff/snapshot.md`, `work-log.md`, `validation.md`, and affected decision/backlog/risk files before final response.
+- [ ] **现场信号接入（用户侧，进行中）**：MCGS 嵌入版心跳脚本（循环策略 2000ms / `MCGS心跳 = NOT MCGS心跳` / 绑定 DB20.DBX0.0 可写）；机器人信号写入 DB20（待用户定通信方式 A/B/C + 提供实际 I/O 地址，届时 agent 可写具体 MOVE 程序段）。当前 DB20 全 0 是因信号未接入，非故障。
+- [ ] **L2 自定义工具 + 自有前端**（用户 2026-12-08 选定）：方案 `DIFY_L2_自有前端_方案.md` 已交付（commit `5b07dba`），**未写代码**。第一步=阶段0 插件→桥接连通性实测（Dify SSRF 风险决定路线 1/2）；需加 GET `/api/agent/snapshot`；3 只读工具；6 阶段可停。
+- [ ] **Publish Cloudflare v34**（本地 SW 已 v34，线上仍 v31）：用户确认制。发布流程=同步 deploy/（已同步）→ PowerShell 进程级 Bypass + 清代理 → wrangler pages deploy → 验证 `/sw.js` 返回 `plc-monitor-v34`。
+- [ ] **数字孪生工作站（V1 设计已交付）**：`TWIN_DESIGN_V1.md` + Blender GLB 模型 `models/cell.glb`（20 契约节点已验证）。待用户确认「扩展现有 plc-monitor vs 独立项目」+ 6 项现场盘点（机器人选件/CNC FOCAS/PLC 型号/视觉结果来源/小车固定/PLC 变量表）。范围：运维监控、手机LAN、常开工控机、3D 为状态镜像非位姿回放。
+- [ ] **下一版排队项**（2026-12-07 用户确认）：报警微信/邮件通知（桥接侧）+ MCGS 心跳位监控——排在闭环后，MCGS 心跳脚本现场配置是本项前置。
+- [ ] **Dify 运维**：每次 Docker 重启后必须 `docker start wb-proxy`，否则模型调用报 `Failed to resolve 'wb-proxy'`。建议向用户提议做成启动脚本一步化（未确认）。
+- [ ] Parked branch `feature/wf-view`（旧静态工作流图）— 已被 `wf-preview-v2.html` 取代；清理需用户确认。
 
 ## Backlog Guidelines
 
