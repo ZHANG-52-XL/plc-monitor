@@ -173,3 +173,52 @@
 - 照片核对事实：亚龙 YL-569 实训装备（FANUC 0i-MF Plus 立式加工中心）；FANUC M-10iD/12 + R-30iB Mate Plus（S/N R22420F55，2022.4.21）；8 料位料架；双气爪未装机；机器人装在带脚轮移动小车上；围栏不完整。
 - 未改 plc-monitor 任何代码，未跑测试套件，未生成文件。
 - 结论：最大不确定项 = 机器人控制器已购通讯选件，需用户现场盘点后回填。
+
+## 2026-12-09 创新点与实用性评估报告（文档交付）
+
+- 用户要求：总结 plc-monitor 全部创新点与实用性（含自建 AI 工作流与工作台），整理成 Word。
+- 走 workbuddy-docx full_pipeline：`output/20261209-plc-innovation/stage1/final_draft.md`（5847 中文字，6 章 + 8 张表）→ `stage2/formatted-plc-monitor-innovation.html` → 成品。
+- 交付：`plc-monitor/plc-monitor_创新点与实用性评估报告.docx`（27 KB）。技术白皮书风（business-modern 令牌，深藏青 #1A237E 章标题条），A4 封面 + 目录域 + 页码重起。
+- 事实来源均为仓库实证：bridge.py 2161 行、app.js 1763 行、index.html+style.css 1063 行、sw.js 41 行、14 个业务端点、431 项测试（lib46/static12/bridge200/E2E173）、七切片、Dify 8 节点闭环、30min×5 轮追问。
+- 文档明确区分「已实现」「待验证」（A12 真机未执行）与「已知局限」六条，未把未验证项写成结论。
+- 无产品代码改动，未跑测试套件（文档任务不适用）。
+
+## 2026-12-09 14:00 评估报告增补：架构图 + 限制量化表
+
+- 用户回复「都加」，即采纳上轮提出的两项可选优化。
+- 架构图：`stage2/assets/make_arch_figure.py`（Pillow 手绘，三版迭代）→ `arch-flow.png`。要点：图形只承载结构、细节留给正文表格，字号可放大到 A4 可读；左列间距两次调整后消除「只读 db_read」标签压边问题。
+- 第五章：5 条文字要点 → 6 行量化表。所有量化值从 bridge.py 实测取得（A12 清单 8 步/31 项、db_read 唯一读法、pollInterval 默认 2 s、12 个 /api + /ws + /auth-check、LLM 8 次/分/60 s、DIFY 30 s、ALARM_CAP 2000、SYNC_ALARM_COUNT 500），无估算值。
+- 转换器约束新发现：`td:first-child` 选择器不生效（首列加粗须用 `<strong>`）；转换器不写 keep-with-next，图片段落的 keepNext 需后处理注入。
+- 成品：docx 27 KB → 267 KB（内嵌 image1.png 243 KB，显示 15.88×8.63 cm，段落居中）。
+
+## 2026-12-09 数字孪生工作站：范围锁定（对话交付，无代码变更）
+
+- 用户回答 C 组 4 项决策：用途=运维监控；手机/平板查看=是；常开工控机同网段=有；视觉结果=仅 OK/NG。
+- 影响：砍掉教学演示/技能考核逻辑层、视觉坐标通道、图像流；3D 场景定位为「状态镜像 + 卡步定位」。
+- 推荐（待用户确认）：在 plc-monitor 现有 bridge/PWA 上扩展（复用 aiohttp 桥接、WS 广播、报警/历史、口令、PWA 壳、Tailscale 模式），不另起仓库。
+- 待填清单从 18 项收敛：卡点仍是机器人选件清单、CNC FOCAS2/IP、PLC 变量表、视觉结果来源、小车是否固定。
+- 未改产品代码、未跑测试套件、未生成文件。
+
+## 2026-12-09 数字孪生 V1 设计落盘
+
+- 用户确认方案 A（扩展现有 plc-monitor）。交付 `plc-monitor/TWIN_DESIGN_V1.md`（未改产品代码）。
+- 核对源码后确定两个扩展点：device cfg 增加可选 `kind:"cell"`（缺省走原 plc 路径，零回归）；`Monitor._monitor` 增加 cell 分派 + `_poll_cell`，复用 S7Session/单线程执行器/eval_alarms/WS data 帧。
+- 关键决策：V1 不新增 WS 帧类型，不接关节角（3D 做状态镜像+卡步高亮，不伪造姿态）；不接 FOCAS2/相机 SDK（视觉仅 OK/NG）；主路径=PLC 作为汇聚点，适配器 cnc/robot/vision 作为可插拔备选（S4）。
+- 新前端：twin 标签 + js/twin.js + 本地 three.module.js + css/twin.css；SW v33→v34；SHELL 增新资源；deploy 待发布前同步。
+- 测试计划：lib +8 / static +4 / bridge +12 / e2e +8；保持 431 全绿。
+- 开工卡点 6 项，首要是 PLC 变量表是否含机器人/CNC/视觉状态（决定主路径 vs 备选）。
+
+## 2026-12-09 Blender 建模路线纳入 V1（用户提议）
+
+- 用户问「能不能先在 Blender 建模，然后 three.js 里 3D」——确认可行且优于原程序化几何方案。
+- 更新 `plc-monitor/TWIN_DESIGN_V1.md`：§4.2 改为 Blender→GLB→GLTFLoader 流水线，新增关节层级契约（Robot_Root→J1..J6→TCP）与节点命名契约（CNC_Door/Spindle、Rack_C1..B4、Fence_Left/Rear）；§4.4 SW SHELL 增加 GLB + GLTFLoader；§8 拆 S2a（建模导出）/S2b（加载映射）；§10 变更清单增加模型文件。
+- 新增 `plc-monitor/models/build_cell_model.py`（8.1 KB）：Blender bpy 脚本，生成带关节层级的示意模型并导出 cell.glb。尺寸常量集中顶部，现场实测后改常量重跑。
+- 验证：py_compile 语法通过；**本机未安装 Blender（where blender 无结果），GLB 导出与节点名未实跑验证**，需用户在 Blender 环境执行确认。
+- 未改产品代码、未跑 431 项测试套件。
+
+## 2026-12-09 GLB 模型实跑验证通过
+
+- 用户安装 Blender 5.3.1 于 `D:/BLENDER/blender.exe`。
+- 后台执行 `blender --background --factory-startup --python build_cell_model.py` 成功，生成 `models/cell.glb`（60,776 B）。
+- GLB 二进制解析验证：magic=glTF / ver=2 / 长度一致；20 个契约节点全部存在（Robot_J1..J6/TCP、CNC_Door/Spindle、Rack_C1..C4/B1..B4、Fence_Left/Rear）；关节父子链 J1←Root←...←TCP 全对；41 nodes / 28 meshes / 7 materials / 1 buffer。
+- 上一轮「本机无 Blender、GLB 未实跑」的验证缺口已关闭。仍未跑 431 项测试套件（无产品代码改动）。

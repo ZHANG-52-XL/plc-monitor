@@ -2,7 +2,7 @@
 
 - [ ] MCGS + FANUC M-10iD/12 detection (user request 2026-12-08): plan/template DONE (`plc-monitor/MCGS_FANUC_接入方案.md`), user chose path C. BLOCKED on site filling in DB signal addresses (DB20 heartbeat/status/data). After addresses confirmed: implement path B (naming convention `MCGS_*`/`FANUC_*` → aggregated status cards, reuse existing snap7 polling + alarm engine), add tests, full suite, commit+push. Strict read-only PLC red line.
 
-- [ ] **NEW 2026-12-07 — 数字孪生工作站（新议题，独立于 plc-monitor）**：机器人机床上下料数字孪生。已交付设计方案 + AI 沟通协议（对话内，未落文件）。下一步由用户现场盘点：机器人控制器已购选件（决定位姿采集方式）、CNC FOCAS2 选件与 IP、S7-1200 型号固件、海康相机型号、机器人小车是否固定。盘点结果回来后再定采集层实现。方案要点见 `.workbuddy/memory/2026-12-07.md` 13:40 条。
+- [ ] **NEW 2026-12-07 / scoped 2026-12-09 — 数字孪生工作站（机器人机床上下料）**：已交付设计方案 + AI 沟通协议 + 18 项待填清单（对话内，未落文件）。**范围已锁定**：运维监控（非教学演示）、手机/平板局域网查看、有常开工控机且同网段、视觉仅接 OK/NG。推荐（待用户确认）：在现有 plc-monitor bridge/PWA 上扩展，不另起仓库。下一步：①用户确认「扩展现有项目 or 独立新项目」；②现场盘点 6 项卡点（机器人选件、CNC FOCAS2/IP、S7-1200 型号固件、视觉结果来源、小车是否固定、PLC 变量表）。详见 `.workbuddy/memory/2026-12-09.md` 与 `decisions.md`。
 - [ ] Publish Cloudflare **v33** WITH the Dify closed loop (user decision 2026-12-07, awaiting explicit confirmation); then verify production `/sw.js` returns `plc-monitor-v33`. All code committed + pushed via SSH (`0e07387`); `deploy/` synced; 431 tests green.
 - [x] Dify feasibility + channel verification — COMPLETE 2026-12-06. Real SDK end-to-end PASS. See `plc-monitor/DIFY_RESOURCE_PLAN.md` §0.1/§6 and `tools/verify_dify_channel.py`.
 - [x] Dify Step 1 COMPLETE 2026-12-07: local Dify 1.20.0 deployed + 8-node Chatflow built + E2E passed, user canvas review PASSED. See `DIFY_LOCAL_DEPLOY.md`.

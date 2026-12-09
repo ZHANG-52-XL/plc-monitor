@@ -50,6 +50,10 @@
 | 2026-12-06 | Dify channel end-to-end verification | passed | Real openai SDK 3.65.0 simulating Dify plugin: api_key="x" + default_headers `Authorization:"Bearer"` + x-wb key + Origin -> 44 streaming chunks, answer "通". `tools/verify_dify_channel.py`. Variants: `Authorization:""` also passes; `"Bearer "` (trailing space) rejected by httpx LocalProtocolError; no override -> 401. |
 | 2026-12-07 | Dify Cloud Chatbot multi-turn manual test | passed with caveats | User built free Chatbot on cloud.dify.ai, asked about 3号空压机低压报警 then followed up without naming the device. Answer opened "按前面步骤做完仍低压报警时" and repeatedly referenced 3号机 → context retained, no disambiguation question, escalating steps (not repetition). BUT: answer grew longer (near 1500 chars, 6 priority tiers) despite prompt asking for brevity; and it twice suggested lowering the low-pressure alarm to 0.45 MPa — violates project red line (never write PLC/change alarm limits) and self-contradicts its own safety note that 0.4 MPa long-term loading damages the machine. |
 
+| 2026-12-09 | Word 报告生成（workbuddy-docx full_pipeline） | passed | html-review 门禁 100 分（6 维度全绿，首轮 80 分因 3 处裸白值与 2 处缺 tbody，修正后复检通过）；convert_doc.py 带 --require-page-furniture --require-toc，preflight passed（@page 存在）、verify passed（165 块零缺失、heading_style_bound 21/21、toc_field true、pageref 22、cover_toc_sectioned true）。成品 27 KB。产品代码零改动，测试套件未重跑（文档任务不适用）。 |
+
+| 2026-12-09 | Word 报告增补（图 + 量化表） | passed | html-review 复检 100 分（6 维度）；preflight 无非法 img src（图片用本地绝对路径）；convert_doc 通过：181 块零缺失、heading_style_bound 21/21、toc_field true、pageref 22；成品核验：word/media/image1.png 243 KB 已嵌入、wp:extent 15.88×8.63 cm、图片段落 jc=center、限制表 4 列 6 行且首列加粗、图注「图 1」存在、图位置在架构表之后且早于后续正文；后处理注入 keepNext 后 verify_output.py 复验 passed（181/0 missing）。图片版面观感经三版目视迭代确认无重叠。 |
+
 ## Validation Guidelines
 
 - Record commands/checks that were run.

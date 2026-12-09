@@ -2,7 +2,9 @@
 
 ## Current State
 
-- Last updated: 2026-12-08
+- Last updated: 2026-12-09 14:00
+- 2026-12-09 14:00: **文档增补交付**（非代码任务）。按用户「都加」要求，在评估报告中补入两项：(1) 第二章新增架构示意图（`output/20261209-plc-innovation/stage2/assets/arch-flow.png`，1324×720，Pillow 绘制，产品深蓝配色 #0074C5/#00274F；替换原 ASCII 流程行），图注编号「图 1」；(2) 第五章由 5 条文字要点改写为 **6 行量化表**（限制/触发条件/量化影响/现有缓解与残余风险），量化值全部取自代码实证：A12 清单 8 步 31 项、写调用 0（仅 db_read）、默认 2 s 轮询、12 个 API + 实时通道 + 鉴权检查、Dify 16 容器/16 GB、限流 8 次/分/IP、60 s/30 s 超时、2000/500 条容量上限。成品 `plc-monitor/plc-monitor_创新点与实用性评估报告.docx` 27 KB → **267 KB**，正文块 181（原 165），页数约 21 页。**交付后对 docx 做了唯一一处 XML 后处理**：给图片段落加 `<w:keepNext/>`（转换器不支持 keep-with-next，防止图与图注被分页拆开），作用域限 `<w:pPr>` 首位置，随后 verify_output.py 复验仍 passed。**无产品代码变更；测试套件未重跑（不适用）。**
+- 2026-12-09 13:55: **文档交付**（非代码任务）。生成《plc-monitor 功能监控系统：创新点与实用性评估报告》Word 文档，输出 `plc-monitor/plc-monitor_创新点与实用性评估报告.docx`（27 KB，正文约 5800 字，6 章 + 摘要 + 元信息）。走 workbuddy-docx full_pipeline（S1 md → S2 HTML → S3 docx），html-review 门禁 100 分通过，preflight + verify 双通过（165 块零缺失、21 标题样式绑定、目录域 + 22 条交叉引用）。流水线中间产物在 `output/20261209-plc-innovation/`。内容全部取自仓库实证（源码行数、14 端点、431 项测试、七切片、8 节点 Chatflow），未新增未经核实数据。**无产品代码变更，测试套件未重跑（不适用）。**
 - 2026-12-09 13:30: user chose L2 (Dify tool plugin) + self-owned frontend dev. Plan delivered `plc-monitor/DIFY_L2_自有前端_方案.md`, pushed (`5b07dba`), NO product code yet. First step = STAGE 0 connectivity test (can plugin HTTP reach host bridge? Dify SSRF proxy may block — must verify before architecture decision). Bridge needs new GET /api/agent/snapshot (read-only, token auth). 3 tools: get_device_status/get_active_alarms/get_kb_advice. Frontend: snapshot card + answer source attribution + tool-call status. 6 stages, each stoppable, 431 tests must stay green.
 - 2026-12-09 11:03: user confirmed MCGS version = **嵌入版** (embedded, runs on touchscreen). Updated `MCGS_FANUC_接入方案.md` §3.2 with embedded-specific heartbeat steps: use system-inherent 「循环策略」 (NOT McgsPro's 「后台任务」), 2000ms cycle, 脚本程序构件, `MCGS心跳 = NOT MCGS心跳`. Verified via web search (mgongkong embedded strategy doc + config examples). Version menu names differ by build; site group config environment is authoritative.
 - NEW REQUEST 2026-12-08 21:58: user wants workstation to detect MCGS HMI + FANUC M-10iD/12 robot (status + data). Confirmed constraints: both via S7-1200 PLC (no direct device protocols), strict read-only PLC, and user chose path C = produce plan + PLC signal planning template FIRST (no product code until A12 site confirms addresses). Delivered `plc-monitor/MCGS_FANUC_接入方案.md`: technical rationale, DB20 signal tables (MCGS heartbeat + FANUC status/coords), MCGS heart-beat script requirement, FANUC signal mapping by 4 comm methods, path-B implementation preview, site fill-in form. Signal addresses UNKNOWN — this is the blocker for coding. FANUC↔S7-1200 comm methods verified via web search (PROFINET gateway / Modbus TCP / Socket+KAREL / hardwired I/O). No product code changed; no tests run for this doc-only task.
@@ -44,6 +46,7 @@ Note: local proxy 127.0.0.1:63753 is WorkBuddy session-scoped and previously bro
 - Open questions:
   - Whether/when to resume parked `feature/wf-view` work.
   - Exact timing of A12 on-site execution (user: 近期单独安排; agent must not attempt remotely).
+  - **Digital-twin workstation (new scope, 2026-12-09)**: user confirmed plan A (extend plc-monitor). V1 design delivered at `plc-monitor/TWIN_DESIGN_V1.md`. Awaiting user on-site variable-table inventory (robot step/busy/alarm, CNC state/program, vision OK/NG in S7-1200?) before S1 implementation. Scope locked: ops monitoring, phone LAN view, always-on PC, OK/NG only; 3D is state-mirror not pose replay.
 
 ## Recovery Summary
 
