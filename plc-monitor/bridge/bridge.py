@@ -304,6 +304,22 @@ class S7Session:
 
 
 # ---------------------------------------------------------------- 模拟模式
+CELL_PREFIXES = ("robot.", "cnc.", "vision.", "plc.")
+
+
+def cell_namespaces(device_cfg):
+    """统计 cell 设备的变量命名空间分布：{prefix: count}。
+    前缀按 CELL_PREFIXES 约定；不匹配任一前缀的归入 "other"。
+    用于孪生页按单元分组渲染，以及盘点时核对变量表是否覆盖四个单元。"""
+    out = {p: 0 for p in CELL_PREFIXES}
+    out["other"] = 0
+    for v in device_cfg.get("variables", []):
+        name = str(v.get("name") or "")
+        hit = next((p for p in CELL_PREFIXES if name.startswith(p)), "other")
+        out[hit] += 1
+    return out
+
+
 def demo_values(device_cfg, now_ms=None):
     """生成模拟数据：Real 用正弦波，Int/Word 缓慢随机游走，Bool 周期性翻转。
     now_ms 可注入毫秒时间戳（测试用），缺省取真实时钟。"""
@@ -841,6 +857,18 @@ class Monitor:
         if ex:
             ex.shutdown(wait=False)
 
+    async def _poll_cell(self, dev_id, cfg, loop):
+        """cell 设备采集（S1）：PLC 作为汇聚点，复用 S7Session 长连接读取。
+
+        命名空间（robot./cnc./vision./plc.）由变量表 name 字段表达，读取逻辑
+        与普通设备一致——这样 snap7/报警/广播全部复用，无需新协议。
+        S4 的外部适配器（cnc/robot/vision）将在此处并行合并，当前不启用。"""
+        key = (cfg["ip"], int(cfg.get("rack", 0)),
+               int(cfg.get("slot", 1)), int(cfg.get("port", 102)))
+        sess = self.sessions.setdefault(dev_id, S7Session())
+        return await loop.run_in_executor(
+            self._executor(dev_id), sess.read, key, cfg.get("variables", []))
+
     async def broadcast_devices(self):
         """把权威设备列表 + 删除墓碑广播给所有在线客户端（跨端配置实时同步）。"""
         await self.broadcast({"type": "devices", "devices": list(self.store.devices.values()),
@@ -1136,6 +1164,9 @@ class Monitor:
             try:
                 if DEMO:
                     values = demo_values(cfg)
+                elif cfg.get("kind") == "cell":
+                    # 工作站：PLC 汇聚点，复用同一套 snap7/报警/广播链路
+                    values = await self._poll_cell(dev_id, cfg, loop)
                 else:
                     key = (cfg["ip"], int(cfg.get("rack", 0)),
                            int(cfg.get("slot", 1)), int(cfg.get("port", 102)))

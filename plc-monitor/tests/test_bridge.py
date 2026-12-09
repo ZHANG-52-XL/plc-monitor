@@ -751,6 +751,55 @@ def test_eval_extended():
         check("demo 阈值方波出现越限与限内两种状态", len(seen_over) >= 1 and len(seen_under) >= 1)
 
 
+def test_cell_dispatch():
+    """[S1] cell 设备分派：命名空间统计 + _poll_cell 复用 S7Session。"""
+    print("\n[S1] cell 工作站分派（命名空间 + PLC 汇聚读取）")
+    import bridge
+
+    cfg = {"id": "cell-01", "name": "YL-569 工作站", "kind": "cell",
+           "ip": "192.168.1.50", "rack": 0, "slot": 1, "port": 102,
+           "variables": [
+               {"name": "robot.step", "type": "Int", "db": 10, "offset": 0},
+               {"name": "robot.busy", "type": "Bool", "db": 10, "offset": 2, "bit": 0},
+               {"name": "cnc.mode", "type": "String", "db": 11, "offset": 0, "maxLen": 16},
+               {"name": "vision.ok", "type": "Bool", "db": 12, "offset": 0, "bit": 0},
+               {"name": "plc.cycleDone", "type": "Bool", "db": 12, "offset": 0, "bit": 1},
+               {"name": "未命名空间", "type": "Int", "db": 12, "offset": 2},
+           ]}
+    ns = bridge.cell_namespaces(cfg)
+    check("命名空间统计 robot=2", ns["robot."] == 2, str(ns))
+    check("命名空间统计 cnc/vision/plc 各 1",
+          ns["cnc."] == 1 and ns["vision."] == 1 and ns["plc."] == 1, str(ns))
+    check("未匹配变量归入 other", ns["other"] == 1, str(ns))
+    check("普通设备（无 kind）也可统计不报错",
+          bridge.cell_namespaces({"variables": [{"name": "温度"}]})["other"] == 1)
+
+    # _poll_cell 复用 S7Session：验证走同一个 session/executor 且读值正确
+    calls = {"connect": 0, "reads": 0}
+    class FakeClient:
+        def connect(self, *a): calls["connect"] += 1
+        def disconnect(self): pass
+        def destroy(self): pass
+        def db_read(self, db, off, size):
+            calls["reads"] += 1
+            return struct.pack(">h", 7)[:size] if size >= 2 else bytes([1])
+    orig_snap7 = bridge.snap7
+    bridge.snap7 = types.SimpleNamespace(client=types.SimpleNamespace(Client=FakeClient))
+    try:
+        async def run_poll():
+            loop = asyncio.get_running_loop()
+            return await mon._poll_cell("cell-01", cfg, loop)
+        store = bridge.Store(tempfile.mkdtemp())
+        mon = bridge.Monitor(store)
+        vals = asyncio.run(run_poll())
+        check("_poll_cell 读回变量名保持命名空间", "robot.step" in vals, str(vals))
+        check("_poll_cell 复用 S7Session（connect 仅 1 次）", calls["connect"] == 1, str(calls))
+        check("_poll_cell 读到变量值", vals.get("robot.step") == 7, str(vals))
+        mon.stop_task("cell-01")
+    finally:
+        bridge.snap7 = orig_snap7
+
+
 def main():
     test_s7_decode()
     test_store_eval_alarms()
@@ -770,6 +819,7 @@ def main():
     test_dify()
     test_dify_followup()
     test_agent_ask()
+    test_cell_dispatch()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:

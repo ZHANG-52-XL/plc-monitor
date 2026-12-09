@@ -7,3 +7,6 @@ This file stores compressed old history that should not be part of normal startu
 - Do not use this file for current state.
 - Move stale but potentially useful history here as concise summaries.
 - Keep pointers to relevant decisions, validation entries, or source files.
+
+## Rotated Records
+- [work-log-20261209T161954817079Z.md](archive/work-log-20261209T161954817079Z.md): work log exceeded 64 KiB or 30 dated sections

@@ -1,16 +1,5 @@
 # Current Work Log
 
-## 2026-12-07 12:00: Step2 second half (frontend multi-turn) implemented
-
-- User confirmed option A (button on alarm cards + agent page) and keep WorkBuddy channel for plain questions. Implemented:
-  - Bridge: `agent_ask_handler` at `POST /api/agent/ask` — alarmId+question → look up conversationId → `dify_call_sync` same-cid, context from `build_alarm_question`, no advice writeback, no TTS, `app["agent_log"]` separate rate limit, token auth. `/api/llm` now returns `difyEnabled`.
-  - Frontend: `state.aiAlarmId`/`agentDify`; `mergeAlarmAdvice()` on WS `alarm-advice` (advice/adviceHistory/conversationId → IndexedDB); `renderAgentAlarms` shows `.aa-advice` block with round and a `data-aa="ask"` button when conversationId exists; `openAISheet(alarmId)` binds session, `renderAIContext()` context bar with "切回普通提问", `aiReady()` branches, `sendQuestion()` posts JSON to `/api/agent/ask` when bound; `closeAISheet()` unbinds.
-  - HTML: `ai-context` bar with static `ai-context-clear` button (static audit requires all JS-referenced ids present in HTML).
-  - CSS `.aa-advice` / `.ai-context`; SW v32→v33; deploy/ resynced (index/js/css/sw).
-- Fixed static audit failure: `ai-context-clear` was dynamically created in JS → moved to static HTML.
-- Fixed test assertion: dify_call_sync uses `query` field not `messages` (later is WorkBuddy channel).
-- 9 new bridge tests; full suite 431 green. New UI lacks dedicated browser-interaction E2E (no WS injection harness); recorded in validation.md and DIFY_LOCAL_DEPLOY.md §7. Pending commit+push.
-
 ## 2026-12-07 11:45: Continuous follow-up mechanism implemented
 
 - User asked when AI starts new conversations; clarified monitoring (7x24 polling) vs conversation (0→1 edge). User chose option B: periodic re-evaluation for persistent alarms. Confirmed params: 30 min interval / max 5 rounds / speak each follow-up.
@@ -241,3 +230,35 @@
 - 待做：运行策略→固有「循环策略」→循环时间 2000ms→新增策略行→脚本程序构件→`MCGS心跳位00 = NOT MCGS心跳位00`→编译下载→TIA 监控表验证 DBX0.0 闪烁。
 - 引导方式：agent 每次只给一步，用户发截图确认后再给下一步，避免菜单点错。
 - 关键：脚本变量名必须与实际建名一致（带 00）；桥接侧读的是 PLC DB20.DBX0.0，与 MCGS 内部变量名无关。
+
+## 2026-12-09 Blender MCP 配置（用户要求）
+
+- 用户要求为本机 Blender 5.3 配置 MCP。采用官方推荐的第三方方案 `ahujasid/mcp-for-blender`（原 blender-mcp，PyPI 已更名，旧配置仍兼容）。
+- 安装前置：winget 装 uv 0.13.13（含 uvx），路径 `C:/Users/XZL/AppData/Local/Microsoft/WinGet/Links/uvx.exe`。addon-paths 显示 Blender 5.3 用户 addons 目录原本缺失。
+- `uvx mcp-for-blender install-addon` 成功，插件落在 `C:/Users/XZL/AppData/Roaming/Blender Foundation\Blender\5.3\scripts\addons\blender_mcp.py`（377 KB，protocol 19）。首次依赖下载耗时约 13 分钟。
+- 合并更新 `C:/Users/XZL/.workbuddy/mcp.json`：新增 `blender` stdio 条目（command=uvx.exe 绝对路径，args=["mcp-for-blender"]，env BLENDER_HOST=localhost/9876），保留原有 unity-mcp 与 tia-portal。备份 `mcp.json.bak-20261209`。JSON 校验通过（3 个 server）。
+- stdio 握手探测：server 正常启动并识别插件协议 19；连接 Blender 失败（WinError 10061）属预期——插件服务需在 Blender 内手动启动。
+- 用户侧剩余步骤：从托盘完全重启 WorkBuddy → Blender 中启用 Interface: MCP for Blender 插件 → N 面板 Start MCP Server → 在连接器页面信任 blender server。
+- 安全提示：插件 socket 端口 9876 无认证，仅 localhost 使用；仅运行一个 MCP server 实例。
+
+## 2026-12-10 Blender 插件启用与端到端验证（用户要求一步步启用）
+
+- 备份 `userpref.blend.bak-20261210` 后用 Blender 后台脚本 `addon_utils.enable("blender_mcp", default_set=True, persistent=True)` + `save_userpref()` 持久启用插件（BEFORE False→AFTER True）。
+- 启动 Blender GUI（PID 25820），9876 端口自动 LISTENING（插件 auto_start_server 默认 True，端口默认 9876，与 mcp.json env 一致），TCP 连接成功。
+- 端到端：stdio 握手 → tools/list 返回 12 个工具；tools/call get_scene_info 返回真实场景数据（RESULT_OK）。
+- 用户侧剩余：托盘完全重启 WorkBuddy（加载新 MCP 配置）+ 连接器页信任 `blender`。本机 CLI 侧已全部就绪。
+
+## 2026-12-10 Blender MCP initialize 超时修复
+
+- 用户截图报告 WorkBuddy 连接器 `blender` 显示 `MCP initialize timed out`。
+- 诊断：Blender 进程已退出（9876 空闲）；uvx 冷启动 initialize 实测 7.9 秒，超过客户端超时阈值。
+- 修复：重启 Blender GUI（PID 3904）；建固定 venv `C:/Users/XZL/.mcp-venvs/blender-mcp` 并装 mcp-for-blender；改 mcp.json blender 条目为 venv python.exe + `-m blender_mcp`（initialize 1.8 秒）。JSON 校验通过，端到端 get_scene_info 返回真实场景。
+- 用户侧：需彻底重启 WorkBuddy 重新加载 MCP 配置，然后重连 blender。
+
+## 2026-12-10 数字孪生 S1 实施完成（用户确认开工）
+
+- 用户确认开始 S1。`bridge.py` 纯新增 31 行：`CELL_PREFIXES`、`cell_namespaces()`、`Monitor._poll_cell()`；`_monitor` 增加 `kind=="cell"` 分支。原 PLC 路径零改动。
+- 设计落点：cell 设备 namespace 由变量 name 前缀表达（robot./cnc./vision./plc.），读取复用 S7Session + 单线程执行器；S4 适配器未启用。
+- `test_bridge.py` 新增 `test_cell_dispatch()` 7 项（命名空间统计 4 + _poll_cell 读取 3）；修正事件循环获取写法。
+- 全套测试：lib 46 / static 12 / bridge 209 / e2e 173 = 440 全绿，0 失败。未改前端，未动 SW。
+- 下一步：S2b（twin 标签 + GLTFLoader + cell.glb 状态映射）。用户仍需提供现场 PLC 变量表用于 S3。
