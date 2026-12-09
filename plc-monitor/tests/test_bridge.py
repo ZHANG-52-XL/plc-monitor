@@ -2,7 +2,7 @@
 """桥接服务测试 — 独立端口与独立进程，不影响 8080 正式服务。
 
 内容：
-  1) S7 变量解码单元测试（mock snap7 客户端，覆盖 Bool/Int/Word/DInt/Real + 位号）；
+  1) S7 变量解码单元测试（mock snap7 客户端，覆盖 Bool/Int/Word/DInt/Real/String + 位号/编码）；
   2) demo 模式 WebSocket 协议测试（config→ack→data 节奏与字段完整性）；
   3) 报警边沿判定与落盘（纯逻辑，临时目录）；
   4) 7×24 监控：客户端断开后仍判定报警并落盘，重连后同步报警历史；
@@ -59,10 +59,15 @@ def make_fake_snap7(memory):
     def get_word(b, i): return struct.unpack(">H", bytes(b[i:i + 2]))[0]
     def get_dint(b, i): return struct.unpack(">i", bytes(b[i:i + 4]))[0]
     def get_real(b, i): return struct.unpack(">f", bytes(b[i:i + 4]))[0]
+    def get_string(b, i, encoding="latin-1"):
+        max_len = b[i]
+        actual = b[i + 1]
+        return bytes(b[i + 2:i + 2 + min(actual, max_len)]).decode(encoding, errors="replace")
     return types.SimpleNamespace(
         client=types.SimpleNamespace(Client=lambda: FakeClient(memory)),
         util=types.SimpleNamespace(get_int=get_int, get_word=get_word,
-                                   get_dint=get_dint, get_real=get_real),
+                                   get_dint=get_dint, get_real=get_real,
+                                   get_string=get_string),
     )
 
 
@@ -75,6 +80,8 @@ def test_s7_decode():
         (10, 6): struct.pack(">H", 65100),                 # Word
         (10, 8): struct.pack(">i", -987654),               # DInt
         (10, 12): struct.pack(">f", 36.75),                # Real
+        (10, 20): bytes([16, 5]) + b"V2.31",              # String[16] max=16 实际=5
+        (10, 40): bytes([16, 6]) + "版本号".encode("gbk"),  # String gbk 中文
     }
     bridge.snap7 = fake = make_fake_snap7(memory)
     bridge.s7util = fake.util
@@ -87,6 +94,8 @@ def test_s7_decode():
         {"name": "计数", "type": "Word", "db": 10, "offset": 6},
         {"name": "累计", "type": "DInt", "db": 10, "offset": 8},
         {"name": "温度", "type": "Real", "db": 10, "offset": 12},
+        {"name": "版本号", "type": "String", "db": 10, "offset": 20, "maxLen": 16},
+        {"name": "中文版本", "type": "String", "db": 10, "offset": 40, "maxLen": 16, "encoding": "gbk"},
     ]
     vals = bridge.read_variables("1.2.3.4", 0, 1, 102, variables)
     check("Bool 位0 = 1", vals["运行"] == 1)
@@ -97,6 +106,8 @@ def test_s7_decode():
     check("Word 无符号解码 = 65100", vals["计数"] == 65100, str(vals["计数"]))
     check("DInt 有符号解码 = -987654", vals["累计"] == -987654, str(vals["累计"]))
     check("Real 浮点解码 = 36.75", abs(vals["温度"] - 36.75) < 1e-6, str(vals["温度"]))
+    check("String 解码 = V2.31", vals["版本号"] == "V2.31", str(vals["版本号"]))
+    check("String gbk 中文解码", vals["中文版本"] == "版本号", str(vals["中文版本"]))
 
 
 # ================================================================ 8) S7 长连接会话

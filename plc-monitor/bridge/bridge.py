@@ -214,6 +214,22 @@ def _decode_values(client, variables):
         elif vtype == "Real":
             data = client.db_read(db, off, 4)
             values[v["name"]] = round(s7util.get_real(bytearray(data), 0), 3)
+        elif vtype == "String":
+            # S7 String: 第 0 字节=最大长度, 第 1 字节=实际长度, 其后为字符数据。
+            # 读取长度 = maxlen + 2。maxlen 由配置 maxLen 指定（S7-1200 常用 String[16] → 16）。
+            # 默认 latin-1；中文 PLC 可在变量上配 encoding:"gbk"。
+            try:
+                max_len = int(v.get("maxLen", 254))
+            except (TypeError, ValueError):
+                max_len = 254
+            max_len = max(1, min(max_len, 254))   # S7 String 上限 254
+            data = client.db_read(db, off, max_len + 2)
+            encoding = str(v.get("encoding") or "latin-1")
+            try:
+                values[v["name"]] = s7util.get_string(bytearray(data), 0, encoding).strip()
+            except (UnicodeDecodeError, LookupError):
+                # 编码错误不编造内容：如实返回空串并交由上层显示，绝不猜测值
+                values[v["name"]] = ""
         else:
             values[v["name"]] = None
     return values

@@ -91,6 +91,7 @@ const goodVar = { name: '温度', type: 'Real', db: 1, offset: 0, bit: 0, unit: 
 test('validateVariable: 合法变量通过', () => {
   assert.equal(Lib.validateVariable(goodVar, new Set()), null);
   assert.equal(Lib.validateVariable({ ...goodVar, type: 'Bool', bit: 7 }, new Set()), null);
+  assert.equal(Lib.validateVariable({ ...goodVar, type: 'String', maxLen: 16 }, new Set()), null);
 });
 test('validateVariable: 空名/重名/位号超界/非法类型/单位超长', () => {
   assert.match(Lib.validateVariable({ ...goodVar, name: '' }, new Set()) || '', /变量名/);

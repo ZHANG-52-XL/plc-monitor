@@ -131,11 +131,11 @@ DB20 是否已取消"优化的块访问"：□ 是  □ 否（需现场处理）
 - ✅ **「优化的块访问」未勾选**（空框）—— snap7 可按绝对偏移读取，无需现场再改
 
 **桥接变量配置格式（已核对源码 `_decode_values` 与前端表单）**：
-字段 = `name` / `type` / `db` / `offset`（字节偏移）/ `bit`（仅 Bool，0~7）/ `unit` / `isKey` / `isAlarm`。
-- ⚠ **桥接支持类型仅 Bool/Int/Word/DInt/Real，不支持 String** —— `MCGS_版本号`（String[16]）会被读成 `None`，**不要**把它加入桥接变量表。版本信息如需读取，后续须扩展 `_decode_values` 的 String 分支。
-- Bool 的 `offset` 填字节号（0）、`bit` 填位号（0.0→0、0.5→5）；Int/Real 的 `offset` 填字节偏移（2.0→2、8.0→8），`bit` 留 0。
+字段 = `name` / `type` / `db` / `offset`（字节偏移）/ `bit`（仅 Bool，0~7）/ `unit` / `isKey` / `isAlarm`；String 额外支持 `maxLen`（默认 16）与 `encoding`（默认 latin-1，中文填 gbk）。
+- ✅ **String 支持已扩展（2026-12-09 16:30）**：`_decode_values` 新增 String 分支，用 `s7util.get_string` 按 S7 格式（首字节最大长度、次字节实际长度）解码；前端类型白名单与表单同步加入 String（含 maxLen/编码输入）；SW v34。测试 433 项全绿（新增 3 项 String 解码/校验用例）。`MCGS_版本号` 现可正常读取。
+- Bool 的 `offset` 填字节号（0）、`bit` 填位号（0.0→0、0.5→5）；Int/Real 的 `offset` 填字节偏移（2.0→2、8.0→8），`bit` 留 0；String 的 `offset` 填字节偏移（20.0→20）、`maxLen` 填 16。
 
-**可直接填入的 12 个变量**（不含 String 版本号）：
+**可直接填入的 13 个变量**（含 String 版本号）：
 
 | name | type | db | offset | bit | 建议标记 |
 |---|---|---|---|---|---|
@@ -151,6 +151,7 @@ DB20 是否已取消"优化的块访问"：□ 是  □ 否（需现场处理）
 | FANUC_X坐标 | Real | 20 | 8 | 0 | — |
 | FANUC_Y坐标 | Real | 20 | 12 | 0 | — |
 | FANUC_Z坐标 | Real | 20 | 16 | 0 | — |
+| MCGS_版本号 | String | 20 | 20 | 0 | maxLen=16（编码默认 latin-1） |
 
 > 变量名必须用 TIA 截图里的**实际名称**（`MCGS心跳位`、`MCGS标志位` 无下划线），否则前端按名匹配会失效。
 

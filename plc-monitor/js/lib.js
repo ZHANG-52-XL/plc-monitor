@@ -96,7 +96,7 @@ const Lib = {
     if (!Number.isInteger(v.db) || v.db < 0) return 'DB 号必须是不小于 0 的整数';
     if (!Number.isInteger(v.offset) || v.offset < 0) return '字节偏移必须是不小于 0 的整数';
     if (v.type === 'Bool' && (!Number.isInteger(v.bit) || v.bit < 0 || v.bit > 7)) return '位号必须在 0–7 之间';
-    if (!['Bool', 'Int', 'Real', 'DInt', 'Word'].includes(v.type)) return '变量类型不正确';
+    if (!['Bool', 'Int', 'Real', 'DInt', 'Word', 'String'].includes(v.type)) return '变量类型不正确';
     if (v.unit && String(v.unit).length > 8) return '单位最长 8 个字符';
     return null;
   },

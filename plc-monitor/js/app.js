@@ -716,7 +716,7 @@ async function switchDevice(id) {
 }
 
 /* ---------- 设备编辑器 ---------- */
-const TYPES = ['Bool', 'Int', 'Real', 'DInt', 'Word'];
+const TYPES = ['Bool', 'Int', 'Real', 'DInt', 'Word', 'String'];
 function varRowHTML(v = {}) {
   const kbOpts = state.kbItems.map(k =>
     `<option value="${esc(k.id)}"${k.id === (v.kbId || '') ? ' selected' : ''}>${esc(k.title)}</option>`).join('');
@@ -741,6 +741,10 @@ function varRowHTML(v = {}) {
       <input class="ve-limit-lo" type="number" placeholder="下限" value="${v.limitLow ?? ''}" step="any">
       <input class="ve-stall" type="number" placeholder="中断(分)" value="${v.stallMinutes ?? ''}" step="0.1" min="0">
       <select class="ve-kb"><option value="">关联对策(可选)</option>${kbOpts}</select>
+    </div>
+    <div class="ve-row ve-string-row"${v.type === 'String' ? '' : ' hidden'}>
+      <input class="ve-maxlen" type="number" placeholder="String 最大长度(默认16)" value="${v.maxLen ?? 16}" min="1" max="254">
+      <input class="ve-encoding" placeholder="编码(默认latin-1,中文填gbk)" value="${esc(v.encoding || '')}">
     </div>
   </div>`;
 }
@@ -783,6 +787,17 @@ async function saveEditor() {
       isKey: item.querySelector('.ve-key').checked,
       isAlarm: item.querySelector('.ve-alarm').checked,
     };
+    /* String 专属：最大长度与编码（空值走桥接默认值） */
+    if (v.type === 'String') {
+      const ml = item.querySelector('.ve-maxlen').value.trim();
+      const enc = item.querySelector('.ve-encoding').value.trim();
+      if (ml !== '') {
+        const num = parseInt(ml, 10);
+        if (Number.isNaN(num) || num < 1 || num > 254) { toast(`变量「${v.name}」的 String 长度须为 1~254`); return; }
+        v.maxLen = num;
+      }
+      if (enc) v.encoding = enc;
+    }
     /* 关键指标专属：阈值越限 / 计数中断 / 关联对策（空值不入库） */
     if (v.isKey) {
       const hi = item.querySelector('.ve-limit-hi').value.trim();
@@ -1695,10 +1710,16 @@ function bindEvents() {
   $('btn-add-device').onclick = () => openEditor(null);
   /* 勾选/取消 ★关键 → 展开或收起阈值/变化率/对策关联行 */
   $('var-editor-list').addEventListener('change', e => {
-    const key = e.target.closest('.ve-key');
-    if (!key) return;
-    const ext = key.closest('.var-editor-item').querySelector('.ve-ext');
-    if (ext) ext.hidden = !key.checked;
+    const item = e.target.closest('.var-editor-item');
+    if (!item) return;
+    if (e.target.closest('.ve-key')) {
+      const ext = item.querySelector('.ve-ext');
+      if (ext) ext.hidden = !e.target.checked;
+    }
+    if (e.target.closest('.ve-type')) {
+      const sr = item.querySelector('.ve-string-row');
+      if (sr) sr.hidden = e.target.value !== 'String';
+    }
   });
   $('device-list').addEventListener('click', e => {
     const edit = e.target.closest('[data-edit]');
