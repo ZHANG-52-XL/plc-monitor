@@ -2,7 +2,7 @@
 
 ## Current State
 
-- Last updated: 2026-12-09 22:25
+- Last updated: 2026-12-09 23:30
 - Workspace root: `D:\my-fitness-app`　|　Latest commit: `a89cb56`（main，local == origin/main，SSH remote）
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
@@ -30,12 +30,14 @@
 
 ### 现场待用户执行（不在 agent 能力范围）
 
-- MCGS 嵌入版心跳脚本：循环策略 2000ms，`MCGS心跳 = NOT MCGS心跳`，变量绑定 DB20.DBX0.0 且可写
+- **MCGS 心跳脚本配置（进行中，23:30）**：用户在电脑上用「MCGS 嵌入版组态环境」逐步操作，触摸屏当前不在线（配完需下载才生效）。已完成：①西门子驱动已存在；②实时数据库建变量 **`MCGS心跳位00`**（开关型，注意带 `00` 后缀）；③设备窗口 0001 通道「读写DB20:0.0」已绑定该变量，读写属性正确。**待做**：运行策略 → 双击固有「循环策略」→ 循环时间设 2000ms → 新增策略行 → 拖入「脚本程序」构件 → 写 `MCGS心跳位00 = NOT MCGS心跳位00`（变量名必须带00）→ 编译下载到触摸屏 → TIA 监控表看 DBX0.0 每 2 秒闪烁。Agent 正逐步引导，用户每步发截图确认。
 - 机器人信号写入 DB20（选定通信方式 + 现场 I/O 地址后，agent 可写具体 MOVE 程序段）
 - Dify 密码已由用户找到（未记入任何文件，正确做法）
+- **推送待办**：handoff 修复 commit `50342f8` 未推送（SSH 22 端口被重置），本地 ahead 1；网络恢复后 `git push`。
 
 ### Immediate next actions
 
+0. **续接 MCGS 心跳配置（用户正在逐步操作，下一步是写脚本）**：见上节进度。用户发来脚本截图后确认 `MCGS心跳位00 = NOT MCGS心跳位00` 与循环 2000ms，再指导下载验证。
 1. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
 2. 若用户要做 L2：从阶段 0 连通性实测开始（决定插件架构路线）。
 3. 若用户要发布：Cloudflare 从 `plc-monitor/deploy/` 发布（PowerShell 进程级 Bypass + 清代理），验证 `/sw.js` 返回 `plc-monitor-v34`。

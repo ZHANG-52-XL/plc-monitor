@@ -6,7 +6,7 @@
 - [x] **Dify 桌面端方案 A — COMPLETE 2026-12-09**：`dify-desktop/` PWA 包装，Edge 打开供安装。commit `5bb8449`。
 - [x] **Dify 8节点 Chatflow + 桥接闭环 + Obsidian 整理 — COMPLETE 2026-12-07~09**。
 
-- [ ] **现场信号接入（用户侧，进行中）**：MCGS 嵌入版心跳脚本（循环策略 2000ms / `MCGS心跳 = NOT MCGS心跳` / 绑定 DB20.DBX0.0 可写）；机器人信号写入 DB20（待用户定通信方式 A/B/C + 提供实际 I/O 地址，届时 agent 可写具体 MOVE 程序段）。当前 DB20 全 0 是因信号未接入，非故障。
+- [ ] **现场信号接入（用户侧，进行中）**：MCGS 心跳——变量 `MCGS心跳位00` 已建、0001 通道「读写DB20:0.0」已绑定；**待写循环策略脚本 `MCGS心跳位00 = NOT MCGS心跳位00`（2000ms）并下载到触摸屏**。机器人信号写入 DB20 待用户定通信方式 A/B/C + 实际 I/O 地址。当前 DB20 全 0 是因信号未接入，非故障。
 - [ ] **L2 自定义工具 + 自有前端**（用户 2026-12-08 选定）：方案 `DIFY_L2_自有前端_方案.md` 已交付（commit `5b07dba`），**未写代码**。第一步=阶段0 插件→桥接连通性实测（Dify SSRF 风险决定路线 1/2）；需加 GET `/api/agent/snapshot`；3 只读工具；6 阶段可停。
 - [ ] **Publish Cloudflare v34**（本地 SW 已 v34，线上仍 v31）：用户确认制。发布流程=同步 deploy/（已同步）→ PowerShell 进程级 Bypass + 清代理 → wrangler pages deploy → 验证 `/sw.js` 返回 `plc-monitor-v34`。
 - [ ] **数字孪生工作站（V1 设计已交付）**：`TWIN_DESIGN_V1.md` + Blender GLB 模型 `models/cell.glb`（20 契约节点已验证）。待用户确认「扩展现有 plc-monitor vs 独立项目」+ 6 项现场盘点（机器人选件/CNC FOCAS/PLC 型号/视觉结果来源/小车固定/PLC 变量表）。范围：运维监控、手机LAN、常开工控机、3D 为状态镜像非位姿回放。
