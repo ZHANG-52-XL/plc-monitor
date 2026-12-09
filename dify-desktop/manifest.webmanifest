@@ -1,0 +1,14 @@
+{
+  "name": "现场处置助手 · Dify",
+  "short_name": "处置助手",
+  "description": "本地 Dify 智能体桌面应用 —— 现场处置助手",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f9fcfe",
+  "theme_color": "#0074c5",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
