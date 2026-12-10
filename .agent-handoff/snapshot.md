@@ -2,8 +2,8 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 11:35
-- Workspace root: `D:\my-fitness-app`　|　Latest commit: `5d07ce0`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
+- Last updated: 2026-12-10 11:48
+- Workspace root: `D:\my-fitness-app`　|　Latest commit: `73bb1e9`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
 ### 2026-12-10 凌晨（报警残留修复，已入库 `5961eb0`）
@@ -66,7 +66,8 @@
 0d. **证据链现状实测（2026-12-10 11:16，已写入清单 v3「证据链现状」表）**：①真实 PLC = **192.168.1.60**（rack0/slot1），`data-live` 里的 192.168.1.100 是 12-07 演示残留；②PLC **当前不在线**（1.60 与 1.100 均 ping 超时），本机 192.168.1.1/24 在「以太网X」；③13 变量全部 `db:20`，偏移无重叠（bit0–5 Bool / 2,4,6 Int / 8,12,16 Real / 20 String[16] maxLen=16）；④**仅 FANUC_故障、FANUC_急停 两个 Bool 勾了 isAlarm**；⑤**13 变量 isKey 全 false、limitHigh/limitLow/stallMinutes 全空 → high/low/stall 三类报警规则目前完全无效**；⑥`MCGS心跳位` isAlarm **已为 false**（devices.json 改于 12-10 01:01），原清单 #2 降级为「你确认后勾掉」；⑦真实报警 **0 条**（356 条全为 demo-1/preview-dev，集中在 12-07 12:48–13:24 共 36 分钟）；⑧`backups/` 目录不存在；⑨`启动桥接.bat` 未传 `--data-dir`，走默认 `bridge/data`（真实配置生效，非 data-live）。
 0b. **Dify 环境已实测确认（2026-12-10 10:35）**：Dify **1.20.0**、plugin_daemon **0.6.16-local**、sandbox 0.2.15、agent_backend 1.20.0；应用「现场处置助手-完整闭环」为 `advanced-chat`，**8 节点**（报警输入 > ①解析现场事实 > ②对策库检索（桥接推送）> ③对策是否命中 > ④A有对策·生成方案 / ④B无对策·如实标注 > ⑤安全过滤 > 输出处置方案），已发布版本 `2026-12-07 04:19:09`。**wb-proxy 容器处于 Exited(255) 导致全部模型调用失败，已 docker start 修复并实测返回正常**（根因见清单 #5）。
 0c. **UI 路线已定（2026-12-10 11:02）**：桌面 `.lnk` 指向 `msedge_proxy.exe --app-url=http://127.0.0.1:8082/index.html`（12-09 的 dify-desktop iframe 壳，内嵌 Dify Web App）。**该壳标记废弃**，不再优化；改为自建值班台 + Dify 退后端 BFF，快捷方式待 #19 改指新前端。
-1. **下一步（不依赖现场，可立即做）**：#6 由用户确认 `MCGS心跳位` 已取消报警勾选（实测已 false，确认即勾掉）；#1a 用户从 TIA 导出 DB20 符号表（不需 PLC 上电）；#3 预约老师傅访谈；#5 影子测试并行观察。
+1. **#1a 已完成（2026-12-10 11:48）**：用 TIA Openness MCP 从运行中的 TIA V20 导出真实 DB20 定义，块名 `数据块_1`（No.20 / Standard 布局），13 变量名称与类型全对、偏移零差异，总长 38 字节；工具 `plc-monitor/tools/export_tia_db.py`、对照表 `plc-monitor/DB20_对照表.md`。
+1b. **下一步（不依赖现场）**：#6 用户确认 `MCGS心跳位` 已取消报警勾选（实测已 false）；#3 预约老师傅访谈；#5 影子测试并行观察；#10 补对策库可按 #1 已确认的变量清单开工。
 2. **卡在 PLC 上电**：#1b 读 DB20 真实字节比对、#2 导出 MCGS 历史报警、#15 真机对比验证、#24 闭环统计——均需真实报警，当前真实报警为 0 条。
 2. ~~MCGS 心跳位报警勾选风险~~ → **已核实解决（12-10 11:16）**：`bridge/data/devices.json` 中 `MCGS心跳位` 已为 `isAlarm: false`，仅 `FANUC_故障`/`FANUC_急停` 保留报警勾选。**PLC 侧心跳脚本（循环策略 2000ms）仍待现场操作**，心跳超时判 MCGS 离线仍属 backlog。
 3. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
