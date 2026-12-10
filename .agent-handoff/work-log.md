@@ -1,5 +1,17 @@
 # Current Work Log
 
+## 2026-12-10 11:55: KB draft for 13 variables (checklist #10)
+
+- Produced `plc-monitor/对策库_初稿_13变量.md` (human-readable, 400 lines) and `plc-monitor/kb-13v-draft.json` (machine-readable, 33 items, schema identical to `bridge/data/kb.json`).
+- 13 variables × 2–3 items = 30, plus 3 combination items (multi-bit zeroing → comms; fault vs e-stop ordering; alarm-code changes with static axes) = 33. Every item uses the four-section form required by #10: trigger / where to look first / decision criteria / escalation. Max `steps` length 316 chars (cap 2000).
+- Binding strategy: first item per variable (01a/02a/…) is the primary advice bound via `kbId` (the UI field is single-select); the rest are reachable through 2-gram search; combination items bind to nothing.
+- 2-gram retrieval measured with the same pure function as `llm_kb_matches` (`limit=2`): 14/14 = 100% on 14 colloquial on-site questions. First pass was 12/14; the two misses ("Y轴尺寸越做越偏", "刀补改完Z轴撞了") were real title-vocabulary gaps, fixed by rewording 05c/11b/12b titles rather than adding entries.
+- Config recommendation table (prerequisite of #10, since all 13 variables currently have `isKey=false` and empty limits): `FANUC_报警码` isKey + limitHigh=0 (highest value — covers "alarm code set but fault bit not set"), `FANUC_程序号` limitLow=1, X/Y/Z isKey with limits deliberately left blank pending real machine travel. Two mechanism limits stated honestly: a sustained high alarm fires once, so alarm code 5→7 does not re-alarm; `limitLow=1` assumes 0 means "no program".
+- Legacy 5-item handling: drop kb-device-stop / kb-device-estop / kb-device-fault (superseded by variable-specific items), keep kb-count-stall / kb-comm-lost → 35 items merged; dry run verified 35 unique ids, all four sections present.
+- Did NOT touch `bridge/data/kb.json`, did NOT restart the bridge. Import commands are in §7 of the doc, awaiting user review.
+- Placement fix: the draft was first written to `bridge/data/`, which `.gitignore` excludes wholesale, so it would not survive a clone. Moved to `plc-monitor/` alongside the doc.
+- Validation: JSON parse + 4-section + length check, 14-question retrieval test, merge dry run, `node tests/audit_static.test.cjs` 14/14 green. No product code changed, so test_lib/test_bridge/e2e were not rerun.
+
 ## 2026-12-07 04:00: Dify Step 1 preparation (engine blocked on user)
 
 - User confirmed "continue unfinished tasks" = authorization to begin Step 1 (local Dify deployment + Chatflow standalone test).

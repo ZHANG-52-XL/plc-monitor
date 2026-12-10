@@ -2,6 +2,11 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | KB draft JSON structural check (`json.load` + 4-section/length assertions) | passed | 33 items, unique ids, all four sections present in every item, max `steps` 316 chars vs 2000 cap. |
+| 2026-12-10 | 2-gram retrieval test on 14 colloquial questions | passed | 14/14 = 100% top-2 hit; first pass 12/14, three titles reworded. Function copied verbatim from `llm_kb_matches`. |
+| 2026-12-10 | KB merge dry run (33 draft + 2 kept legacy) | passed | 35 items, unique ids, legacy `kb-count-stall`/`kb-comm-lost` retained; written to a temp file, real `kb.json` untouched. |
+| 2026-12-10 | `node tests/audit_static.test.cjs` | passed | 14/14 static contract checks green after adding the two new docs/JSON files. |
+| 2026-12-10 | test_lib / test_bridge / e2e | not run | No product code changed (docs + draft JSON only); rerun when `kb.json` is actually imported. |
 | 2026-12-06 | `node tests/test_lib.test.cjs` | passed | 46 frontend pure-function checks green. |
 | 2026-12-06 | `node tests/audit_static.test.cjs` | passed | 12 static contract checks green, including SW v32 floor and source/deploy byte equality. |
 | 2026-12-06 | `python tests/test_bridge.py` | passed | 159 bridge checks green, including 19 slice-seven trace checks on isolated ports. |

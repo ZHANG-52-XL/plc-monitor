@@ -2,7 +2,7 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 11:48
+- Last updated: 2026-12-10 11:55
 - Workspace root: `D:\my-fitness-app`　|　Latest commit: `73bb1e9`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
@@ -48,6 +48,17 @@
 - 机器人信号写入 DB20（选定通信方式 + 现场 I/O 地址后，agent 可写具体 MOVE 程序段）
 - Dify 密码已由用户找到（未记入任何文件，正确做法）
 ### Immediate next actions
+
+0e. **#10 对策库初稿已出（2026-12-10 11:55，未入库、待用户审）**：
+   - 产出 `plc-monitor/对策库_初稿_13变量.md`（人读，400 行）+ `plc-monitor/kb-13v-draft.json`（机读 33 条，schema 与 `kb.json` 完全一致）。
+   - 结构：13 变量 × 2–3 条 = 30 条 + 3 条组合判断（x1 多位归零判通信 / x2 故障与急停先后 / x3 报警码变但坐标不动）= **33 条**；每条四段（触发条件/先查哪里/判定标准/升级条件），最长 316 字（上限 2000）。
+   - **绑定策略**：每变量第一条（01a/02a/…）为主对策，绑 `kbId`；其余靠 2-gram 命中；组合条目不绑。
+   - **2-gram 命中实测 14/14 = 100%**（初版 12/14，据此把三条标题改成值班口语：05c 加「复位不掉」、11b 改「Y轴尺寸逐件偏移」、12b 改「刀补错误/撞刀风险」）。
+   - **配套配置建议表**（#10 前置条件）：`FANUC_报警码` isKey=true + limitHigh=0（收益最高，补"故障位未置 1 但有报警码"的漏报）、`FANUC_程序号` limitLow=1、X/Y/Z isKey=true 但限值留空待现场行程。已如实标注两个机制限制：limitHigh 报警在持续期只触发一次（报警码 5→7 不重复报警）；程序号 0 是否表示"无程序"待确认。
+   - **旧 5 条取舍**：删 kb-device-stop / kb-device-estop / kb-device-fault（被变量条目取代），保留 kb-count-stall / kb-comm-lost → 合并后 35 条（干跑验证通过）。
+   - **未改 `bridge/data/kb.json`**，未重启桥接；导入方式与命令写在文档第七节，等用户确认。
+   - **入库位置修正**：草稿原放 `bridge/data/` 会被 `.gitignore` 整目录忽略，已移至 `plc-monitor/` 与文档并列。
+   - 待用户确认的六件事（不编造）：MCGS标志位用途、FANUC 报警码表、X/Y/Z 实际行程、程序号编号规则、换料时各状态位正常表现、急停回路串了哪几个按钮。
 
 0a. **清单 #7（Dify 备份）、#8（提交）、#9（wb-proxy 自启）均已完成并推送（2026-12-10 11:35）**：
    - 提交 `5f0929a` feat(bridge): 备份工具 + `GET /api/dify-backup` + 设置页提示 + `启动桥接.bat` 自启与 `--if-stale 24` + `.gitignore backups/` + SW v36（12 文件）。

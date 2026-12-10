@@ -2,6 +2,9 @@
 
 | Date | Decision | Reason | Evidence |
 | --- | --- | --- | --- |
+| 2026-12-10 | KB advice is keyed per variable, one primary item per variable bound via `kbId`; secondary branches stay unbound and are reached by search. | The device form binds `kbId` with a single `<select>`, so one variable cannot carry multiple linked items; binding the most common branch keeps the alarm detail page actionable. | `js/app.js` variable editor renders a single-select `.ve-kb`; `bridge.py` `eval_alarms` attaches one `kb_id` per variable. |
+| 2026-12-10 | KB titles must contain both the exact variable name and the on-site colloquial wording. | Retrieval is 2-gram overlap over title+category only; pure technical wording missed "Y轴尺寸越做越偏" and "刀补改完Z轴撞了". | `llm_kb_matches` in `bridge.py`; measured 12/14 → 14/14 after rewording. |
+| 2026-12-10 | Do not invent FANUC alarm-code meanings, axis travel limits, or the MCGS flag's purpose; leave them blank and list them as site confirmations. | User's top rule is that data must be real and sourced; a wrong limit would either mask a real fault or cause false alarms. | `plc-monitor/对策库_初稿_13变量.md` §6; `DB20_对照表.md` notes DB20 has no comments. |
 | 2026-12-06 | Use multi-document Agent handoff memory. | Keep current state fast to read while preserving decisions, validation, backlog, and risks in dedicated files. | Bootstrap action via `agent-handoff` skill. |
 | 2026-12-06 | Keep handoff files committed in the repository. | They are repository-local continuity state intended to survive across sessions and hosts; no secrets are included. | User request to establish project handoff mechanism; files contain only verified repo facts. |
 | 2026-11-27 | PLC alarms derive from PLC variable bits, not MCGS touchscreen history. | Matches available signal source and avoids depending on HMI history. | `plc-monitor/PRD.md`, project memory. |
