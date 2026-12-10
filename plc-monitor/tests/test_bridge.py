@@ -1056,6 +1056,7 @@ def main():
     test_cell_dispatch()
     test_alarm_suppression()
     test_prompt_tool()
+    test_dify_nodes()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -2142,10 +2143,17 @@ def test_prompt_tool():
           f"{len(prompts.get('4A', ''))}/{len(prompts.get('4B', ''))}")
     check("④A 保留 kb_advice 变量、④B 不含该变量",
           mod.KB_VAR in prompts["4A"] and mod.KB_VAR not in prompts["4B"])
-    check("④A/④B 都含五行标签与依据规则",
+    check("两段都含依据规则与信息不足格式",
           all(t in prompts["4A"] and t in prompts["4B"]
-              for t in ("判断：", "排除：①", "处置：1)", "升级：", "提醒：",
-                        "[依据: 变量=值]", "无法判断：")))
+              for t in ("[依据: 变量=值]", "无法判断：", "需要：")))
+    check("④A 是五行、④B 是六行（④B 多一行对策库声明）",
+          "按这五行排列" in prompts["4A"] and "按这六行排列" in prompts["4B"])
+    order_b = ["判断：", "对策库：暂无匹配条目", "排除：①", "处置：1)", "升级：", "提醒：涉及停电"]
+    pos_b = [prompts["4B"].find(t) for t in order_b]
+    check("④B 的对策库行紧跟判断行且顺序正确",
+          all(i >= 0 for i in pos_b) and pos_b == sorted(pos_b), str(pos_b))
+    check("④A 不出现「暂无匹配」（有对策时不该声明未命中）",
+          "暂无匹配条目" not in prompts["4A"])
     check("④B 明确「对策库暂无匹配」且禁止编造条目",
           "对策库：暂无匹配条目" in prompts["4B"] and "不得编造对策库条目标题" in prompts["4B"])
     # 校验器必须能拦住真实会犯的错，否则它只是装饰
@@ -2153,10 +2161,113 @@ def test_prompt_tool():
     check("删掉 kb_advice 变量会被校验拦下", any("kb_advice" in e for e in errs_missing))
     errs_query = mod.validate("4A", prompts["4A"] + "\n{{#sys.query#}}")[0]
     check("system 里误写 sys.query 会被校验拦下", any("sys.query" in e for e in errs_query))
+    errs_order = mod.validate("4B", prompts["4B"].replace("对策库：暂无匹配条目，以下为通用排查方向，未经本厂验证。\n", ""))[0]
+    check("④B 漏掉对策库行会被校验拦下", any("暂无匹配" in e or "行序" in e for e in errs_order))
     ok_a = not mod.validate("4A", prompts["4A"])[0]
     ok_b = not mod.validate("4B", prompts["4B"])[0]
     check("文档原文两段均通过校验", ok_a and ok_b)
 
+
+def test_dify_nodes():
+    print("\n[24] Dify 节点 ①/② 补丁（用桥接真实提问验匹配）")
+    import importlib.util
+    import bridge
+
+    def _load(fname, alias):
+        path = ROOT / "dify_nodes" / fname
+        if not path.exists():
+            return None
+        spec = importlib.util.spec_from_file_location(alias, path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    n1 = _load("node1-facts.py", "dify_node1")
+    n2 = _load("node2-kb-match.py", "dify_node2")
+    check("节点补丁文件存在（①/@②）", n1 is not None and n2 is not None)
+    if not (n1 and n2):
+        return
+
+    kb_path = ROOT / "bridge" / "data" / "kb.json"
+    items = json.loads(kb_path.read_text(encoding="utf-8")) if kb_path.exists() else bridge.DEFAULT_KB
+    items = items.get("items") if isinstance(items, dict) else items
+    check("对策库有可测条目", bool(items) and len(items) >= 5, f"{len(items)} 条")
+
+    class _Store:
+        alarms = []
+        devices = {"live-plc-01": {"name": "现场PLC"}}
+
+    def ask(rec):
+        q = bridge.build_alarm_question(rec, _Store(), None)
+        full = q + "\n<KB_JSON>" + json.dumps(items, ensure_ascii=False) + "</KB_JSON>"
+        facts = n1.main(full)
+        return facts, n2.main(facts["facts"], full)
+
+    base = {"id": "x", "deviceId": "live-plc-01", "deviceName": "现场PLC",
+            "triggeredAt": 1796880000000}
+
+    # ① 通用解析：不再是写死 MPa 的压力示范
+    f = n1.main("现场报警，请给出处置方案：现场PLC；变量 FANUC_故障；类型 报警位；"
+                "当前值 1；对策主题 kb-13v-05a；已持续 55 分钟。请给出最可能原因…")
+    check("① 解出设备名", f["device"] == "现场PLC", f["device"])
+    check("① 解出当前值与类型（非 MPa 也认）",
+          f["current"] == "1" and f["kind"] == "报警位", f"{f['current']}/{f['kind']}")
+    f2 = n1.main("现场报警，请给出处置方案：现场PLC；变量 主轴负载；类型 超上限；"
+                 "当前值 92.5；限值 85；已持续 12 分钟。")
+    check("① 解出限值", f2["limit"] == "85", f2["limit"])
+    f3 = n1.main("现在一共有几条进行中的报警？")
+    check("① 自由提问不硬编设备/事实",
+          f3["device"] == "未指明设备" and f3["facts"] == "无结构化事实", f3["facts"])
+
+    # ② 绑定 kbId 优先（旧代码用 facts 文本匹配，三个 13v 条目会平票）
+    for name, kid, want in (
+            ("FANUC_故障", "kb-13v-05a", "FANUC_故障位常亮"),
+            ("FANUC_急停", "kb-13v-06a", "FANUC_急停位为 1"),
+            ("FANUC_报警码", "kb-13v-08a", "FANUC_报警码非 0"),
+            ("产量计数", "kb-count-stall", "计数中断")):
+        rec = dict(base, name=name, kind="bool", value=1, kbId=kid)
+        _, r = ask(rec)
+        check(f"② 绑定主对策命中：{name} → {kid}",
+              r["kb_hit"] == "yes" and r["kb_source"] == "bridge:kbId" and want in r["kb_advice"],
+              f"{r['kb_hit']}/{r['kb_source']}/{(r['kb_advice'] or '')[:24]}")
+        check(f"② 命中内容带条目标题：{name}",
+              (r["kb_advice"] or "").startswith("【对策库条目】"), (r["kb_advice"] or "")[:20])
+
+    # ② 无绑定 → 变量名兜底
+    _, r = ask(dict(base, name="FANUC_故障", kind="bool", value=1))
+    check("② 无绑定时按变量名兜底命中", r["kb_hit"] == "yes" and "故障位常亮" in r["kb_advice"],
+          f"{r['kb_hit']}/{r['kb_source']}")
+    _, r = ask(dict(base, name="运行位", kind="bool", value=0))
+    check("② 短名「运行位」也能对上停机条目",
+          r["kb_hit"] == "yes" and "设备意外停机" in r["kb_advice"],
+          f"{r['kb_hit']}/{(r['kb_advice'] or '')[:20]}")
+
+    # ② 不该命中时老实说没有（旧代码会硬套「气压低」）
+    for name, kw in (("主轴负载", "high"), ("液压油温", "high"), ("气压", "low")):
+        rec = dict(base, name=name, kind=kw, value=61, limit=60)
+        _, r = ask(rec)
+        check(f"② 对策库无对应条目时未命中：{name}", r["kb_hit"] == "no", r["kb_advice"][:24])
+        check(f"② 未命中时不夹带兜底文案：{name}",
+              "气压低" not in (r["kb_advice"] or "") and "供气不足" not in (r["kb_advice"] or ""))
+
+    # ② 绑定 id 已失效 → 回落名称匹配，仍不中则 no
+    _, r = ask(dict(base, name="主轴负载", kind="high", value=92.5, limit=85, kbId="kb-gone"))
+    check("② 绑定 id 失效时不误用别人条目", r["kb_hit"] == "no", r["kb_advice"][:24])
+
+    # ② 无 KB_JSON / 损坏 JSON 都安全降级
+    r = n2.main("变量=无", "现场报警：现场PLC；变量 急停；类型 报警位")
+    check("② 无 KB_JSON 时返回未命中", r["kb_hit"] == "no" and r["kb_source"] == "empty")
+    r = n2.main("变量=无", "q\n<KB_JSON>{bad json</KB_JSON>")
+    check("② KB_JSON 损坏时安全降级", r["kb_hit"] == "no" and r["kb_source"] == "empty")
+
+    # ② 歧义防护：两条同义标题时宁可说未命中
+    dup = [{"id": "d1", "title": "气压低处理", "category": "压力", "steps": "a"},
+           {"id": "d2", "title": "气压低处理（备用）", "category": "压力", "steps": "b"}]
+    q = "现场报警，请给出处置方案：现场PLC；变量 气压低；类型 低于下限；当前值 0.4；限值 0.5。"
+    r = n2.main("", q + "\n<KB_JSON>" + json.dumps(dup, ensure_ascii=False) + "</KB_JSON>")
+    both = all(all(g in (it["title"] + it["category"]) for g in ("气压", "压低")) for it in dup)
+    check("② 歧义用例本身有效（两条标题都能匹配）", both)
+    check("② 命中多条时按歧义处理（不随便挑一条）", r["kb_hit"] == "no", r["kb_hit"])
 
 if __name__ == "__main__":
     main()

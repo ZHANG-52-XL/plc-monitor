@@ -36,18 +36,23 @@ COMMON_REQUIRED = [
     "[依据: 变量=值]", "无法判断：", "需要：", "反例",
     "≤300 字",
 ]
+TAIL_REMIND = "提醒：涉及停电"      # 用作定位的完整行首，避免误匹配正文里的「提醒」二字
+
 SPEC = {
     "4A": {
         "title": "④A 有对策·生成方案",
-        "required": ["[对策库: 条目标题]", KB_VAR],
-        "forbidden": ["暂无匹配条目"],
+        "required": ["[对策库: 条目标题]", KB_VAR, "按这五行排列"],
+        "forbidden": ["暂无匹配条目", "按这六行排列"],
+        # 格式块五行必须按序出现（顺序错了模型会照错的顺序输出）
+        "order": ["判断：", "排除：①", "处置：1)", "升级：", TAIL_REMIND],
         "paste": "粘贴到 Dify ④A 节点的 system 消息；user 消息保持 {{#sys.query#}}；"
                  "kb_advice 变量不能删，否则对策库内容进不来。",
     },
     "4B": {
         "title": "④B 无对策·如实标注",
-        "required": ["对策库：暂无匹配条目", "不得编造对策库条目标题"],
-        "forbidden": [KB_VAR],
+        "required": ["按这六行排列", "对策库：暂无匹配条目", "不得编造对策库条目标题"],
+        "forbidden": [KB_VAR, "按这五行排列"],
+        "order": ["判断：", "对策库：暂无匹配条目", "排除：①", "处置：1)", "升级：", TAIL_REMIND],
         "paste": "粘贴到 Dify ④B 节点的 system 消息；user 消息保持 {{#sys.query#}}。",
     },
 }
@@ -85,6 +90,14 @@ def validate(key, text):
     for token in SPEC[key]["forbidden"]:
         if token in text:
             problems.append(f"出现不该有的内容：{token}")
+    order = SPEC[key].get("order") or []
+    idx = [(token, text.find(token)) for token in order]
+    missing = [t for t, i in idx if i < 0]
+    if not missing:                      # 有缺失时由上面的必填检查报，避免重复噪音
+        pos = [i for _, i in idx]
+        if pos != sorted(pos):
+            problems.append("格式块行序不对：" + " → ".join(t[:8] for t, _ in
+                                                        sorted(idx, key=lambda x: x[1])))
     if "```" in text:
         problems.append("正文里混入了代码块标记 ```（粘贴时会带进 Dify）")
     if QUERY_VAR in text:
