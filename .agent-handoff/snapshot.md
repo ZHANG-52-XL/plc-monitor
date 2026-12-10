@@ -5,7 +5,7 @@
 - Last updated: 2026-12-10 13:45
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
 - Current objective: #13 抑制聚合已上线；#14 提示词已交付，等用户粘贴到 Dify ④A/④B 后跑 5 条自检。之后等 PLC 上电做真机验证。
-- Current status: #13 已上线；#14 提示词 + 兜底通道同款化已交付；**Dify ①② 节点修复（`fa33473`）** 解决「对策库从未进入模型」——② 改为 kbId 优先 + 变量名兜底、删气压兜底；**提示词事实边界（`fcfff92`）** 禁止跨轮挪用数值并收紧「无法判断」门槛。Dify 已发布 v7（含 1753/1603 提示词）；④A/④B 若再改需重新发布。339 项测试全绿。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
+- Current status: #13 已上线；#14 提示词 + 兜底通道同款化已交付；**Dify ①② 节点修复（`fa33473`）** 解决「对策库从未进入模型」——② 改为 kbId 优先 + 变量名兜底、删气压兜底；**提示词事实边界（`fcfff92`）** 禁止跨轮挪用数值并收紧「无法判断」门槛。Dify **v7 已发布并端到端验证**（①②④A④B 均为新版，Web 应用实测出现 `[对策库: FANUC_故障位常亮]`）；桥接侧仍未启用 Dify（无 dify-config.json，走兜底）。339 项测试全绿。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
 - Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次"、#14 的 5 条自检都需真实报警；Cloudflare 线上仍 v31，发布需用户确认。
 
 - Immediate next actions:

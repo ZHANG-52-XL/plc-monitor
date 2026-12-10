@@ -1,21 +1,5 @@
 # Current Work Log
 
-## 2026-12-10 15:05: Dify v7 已发布；接管开关模板就绪
-
-- 用户在 Dify 点「发布更新」，最新版本 **v7（#7 命名）**。此前 11:23 备份比对显示画布草稿与 v5 在 8 个节点、代码/提示词/模型/变量上完全一致，所以 v7 的增量就是今天两段 system 提示词。
-- 发布时出现黄色警告「⑤ 安全过滤 ← ④A / ④B 可能读到被跳过的支路」：v5 起就存在，④A/④B 互斥、⑤ 同时引用两路。⑤ 代码首行 `(answer or "") + (answer_miss or "")` 已对空路兜底，实测两条支路都跑通过，判定为无害提示，不建议改结构消它。
-- 新增 `bridge/dify-config.example.json`（入库，无密钥）：enabled=false / url / apiKey 占位 / 跟进三项。已用 `resolve_dify_config` 验证多余键 `_说明` 被忽略、默认不启用。
-- 待用户：确认 ④B 是否为 1603 字版本；若要 Dify 接管，复制 example 为 `dify-config.json`、填 apiKey、enabled=true、重启桥接。
-
-
-## 2026-12-10 15:05: Dify v7 已发布；接管开关模板就绪
-
-- 用户在 Dify 点「发布更新」，最新版本 **v7（#7 命名）**。此前 11:23 备份比对显示画布草稿与 v5 在 8 个节点、代码/提示词/模型/变量上完全一致，所以 v7 的增量就是今天两段 system 提示词。
-- 发布时出现黄色警告「⑤ 安全过滤 ← ④A / ④B 可能读到被跳过的支路」：v5 起就存在，④A/④B 互斥、⑤ 同时引用两路。⑤ 代码首行 `(answer or "") + (answer_miss or "")` 已对空路兜底，实测两条支路都跑通过，判定为无害提示，不建议改结构消它。
-- 新增 `bridge/dify-config.example.json`（入库，无密钥）：enabled=false / url / apiKey 占位 / 跟进三项。已用 `resolve_dify_config` 验证多余键 `_说明` 被忽略、默认不启用。
-- 待用户：确认 ④B 是否为 1603 字版本；若要 Dify 接管，复制 example 为 `dify-config.json`、填 apiKey、enabled=true、重启桥接。
-
-
 ## 2026-12-07 03:40: Integration plan documented with guardrails
 
 - Created `plc-monitor/DIFY_INTEGRATION_PLAN.md`: full event-driven closed loop, layer responsibilities, reuse inventory, multi-turn Chatflow design, two mandatory guardrails, risks/red lines, five decision points, verification evidence table.
