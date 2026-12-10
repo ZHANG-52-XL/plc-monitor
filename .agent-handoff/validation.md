@@ -86,3 +86,8 @@
 | 2026-12-10 | `python tests/test_bridge.py` | passed | 213 checks green after adding `/api/dify-backup` route. |
 | 2026-12-10 | `git check-ignore plc-monitor/backups/...` | passed | Backups ignored by `.gitignore:20`; not committed to public repo. |
 | 2026-12-10 | E2E suite | not run | Not executed this round; no E2E-relevant behavior changed beyond a new read-only GET route and settings text. |
+| 2026-12-10 | `git show HEAD:plc-monitor/bridge/bridge.py` / `js/app.js` | passed | Confirmed alarm-residue fix (close_open_alarms / closeOrphanAlarms) already in `5961eb0`; no duplicate commit needed. |
+| 2026-12-10 | `git diff --cached --stat` before each commit | passed | Commit 1 = 12 files (backup + autostart), commit 2 = 9 files (docs + handoff); no cross-contamination. |
+| 2026-12-10 | `git push origin main` | passed | `1ef421b..5d07ce0`, 4 commits pushed; working tree clean, local == origin/main. |
+| 2026-12-10 | `git ls-files plc-monitor/backups` | passed | Empty output: backup directory correctly excluded from public repo. |
+| 2026-12-10 | Secret scan on `tools/backup_dify.py` + 2 new docs | passed | No `app-*` / `sk-*` / password / api_key matches. |

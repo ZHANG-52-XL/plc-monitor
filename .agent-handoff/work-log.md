@@ -259,3 +259,13 @@
 - `.gitignore` 增加 `plc-monitor/backups/`（public 仓库，备份含内部工作流图与对策库内容）。
 - 测试：test_lib 46 ✓ / audit_static 14 ✓ / test_bridge **213 ✓ 全绿**；端点实测 200 `{"ok":true,"count":1,"latest":"2026-12-10_1123","days":0}`。
 - 未提交（#8 待办）。
+
+## 2026-12-10 11:35 提交与推送（清单 #8 完成）
+
+- 用户确认「按报警修复和自启分两个 commit」。核对后发现**报警修复已在 HEAD**（`5961eb0` 孪生提交时一并入库：`Store.close_open_alarms` + 前端 `closeOrphanAlarms` + `ackAlarms` count=0 收口 + 智能体卡按设备过滤 + SW v35），用 `git show HEAD:...` 逐项确认，无需重复提交。
+- 实际分两组提交：
+  - `5f0929a` feat(bridge): 备份与自启（12 文件）——tools/backup_dify.py、bridge.py `/api/dify-backup`、index.html/css/app.js 设置提示、sw.js v36、deploy/ 四件、启动桥接.bat、.gitignore。
+  - `5d07ce0` docs: DIFY_L1L2 方案 v2.0、智能体待办清单 v3、DIFY_L2 标注历史稿、handoff 四件（9 文件）。
+- 推送 `1ef421b..5d07ce0` 成功（4 个 commit，含此前未推的孪生两个）。`git ls-files plc-monitor/backups` 为空，备份未入库。
+- 敏感串扫描：新增 py 与两份新文档均无 app-/sk-/password/api_key 命中。
+- snapshot 已清理过时项（旧「未提交」「提交决策待确认」「推送待办」）。

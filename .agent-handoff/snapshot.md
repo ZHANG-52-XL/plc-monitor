@@ -2,15 +2,15 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 11:28
-- Workspace root: `D:\my-fitness-app`　|　Latest commit: `a89cb56`（main，local == origin/main，SSH remote）　|　⚠️ 工作区有未提交改动：孪生功能（另一会话 00:38 留下）+ 本次报警残留修复
+- Last updated: 2026-12-10 11:35
+- Workspace root: `D:\my-fitness-app`　|　Latest commit: `5d07ce0`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
-### 2026-12-10 凌晨（报警残留修复，未提交）
+### 2026-12-10 凌晨（报警残留修复，已入库 `5961eb0`）
 
 1. **症状**：接上真机 `live-plc-01` 后，智能体页仍显示模拟期报警「1号空压机 · 急停报警」，点确认无效、清不掉。
 2. **根因（已取证）**：`bridge/data-live/alarms.json`（12-07 演示运行遗留，952 次写入/356 条记录，1 条 `preview-stable` 于 12-07 12:48:33 触发后从未恢复）被前端同步进 IndexedDB；当前桥接数据目录是 `bridge/data`（只有 live-plc-01，**无 alarms.json**）。于是：① 桥接推空报警列表，不会删除本地残留；② 确认/静音 POST `/api/alarms/ack` 找不到 id → `count=0`（bridge.log 20:21–20:28 多次"确认 0 条"）；③ 智能体卡 `renderAgentAlarms` 不按设备过滤；④ 报警页无单条操作，清空只清 `restoredAt` 记录；⑤ 桥接 `unregister` 不收口未恢复报警 → 恢复事件永不到来。
-3. **修复（本地已改，未提交）**：
+3. **修复（已随 `5961eb0` 入库）**：
    - 桥接 `Store.unregister` 调 `close_open_alarms(dev_id)`：该设备未恢复报警置 `restoredAt=now` + `restoredReason="device-removed"`，落盘并广播全量 alarms。
    - 前端新增 `closeOrphanAlarms()`：boot 时、`mergeDevices` 后把"设备已不存在且未恢复"的报警本地收口（保留历史，标注"设备已移除/已归档"）。
    - `ackAlarms` 在 `count=0` 时对孤儿记录本地收口并如实提示，不再"点确认毫无反应"。
@@ -47,11 +47,13 @@
 - **MCGS 心跳脚本配置（进行中，23:30）**：用户在电脑上用「MCGS 嵌入版组态环境」逐步操作，触摸屏当前不在线（配完需下载才生效）。已完成：①西门子驱动已存在；②实时数据库建变量 **`MCGS心跳位00`**（开关型，注意带 `00` 后缀）；③设备窗口 0001 通道「读写DB20:0.0」已绑定该变量，读写属性正确。**待做**：运行策略 → 双击固有「循环策略」→ 循环时间设 2000ms → 新增策略行 → 拖入「脚本程序」构件 → 写 `MCGS心跳位00 = NOT MCGS心跳位00`（变量名必须带00）→ 编译下载到触摸屏 → TIA 监控表看 DBX0.0 每 2 秒闪烁。Agent 正逐步引导，用户每步发截图确认。
 - 机器人信号写入 DB20（选定通信方式 + 现场 I/O 地址后，agent 可写具体 MOVE 程序段）
 - Dify 密码已由用户找到（未记入任何文件，正确做法）
-- **推送待办**：handoff 修复 commit `50342f8` 未推送（SSH 22 端口被重置），本地 ahead 1；网络恢复后 `git push`。
-
 ### Immediate next actions
 
-0a. **清单 #7（Dify 备份）与 #9（wb-proxy 自启）已完成（2026-12-10 11:28，未提交）**：
+0a. **清单 #7（Dify 备份）、#8（提交）、#9（wb-proxy 自启）均已完成并推送（2026-12-10 11:35）**：
+   - 提交 `5f0929a` feat(bridge): 备份工具 + `GET /api/dify-backup` + 设置页提示 + `启动桥接.bat` 自启与 `--if-stale 24` + `.gitignore backups/` + SW v36（12 文件）。
+   - 提交 `5d07ce0` docs: DIFY_L1L2 方案 v2.0 + 待办清单 v3 + 接力状态（9 文件）。
+   - **报警残留修复不在本轮提交**：HEAD 早已包含（`5961eb0` 孪生提交时一并入库，含 `Store.close_open_alarms` 与前端 `closeOrphanAlarms`），已核对 `git show HEAD` 确认，无需重复提交。
+   - 推送 `1ef421b..5d07ce0` 成功；`git ls-files plc-monitor/backups` 为空，备份确认未入库。
    - `plc-monitor/tools/backup_dify.py` 已建（零第三方依赖，`docker exec psql` 只读）。首份备份 `backups/dify/2026-12-10_1123`：3 应用 / 10 工作流版本 / 26 文件 233KB；每版本同时有 JSON（保真）与 DSL 0.7.0 YAML，YAML 全部经 Dify 自带 PyYAML 验证（8 节点主应用、3 节点护栏版）。
    - **发现 draft 未发布**：完整闭环画布有 12-09 12:36 的 draft（15522B），线上跑的是 12-07 04:19 的 v5（15330B）。
    - **Dify datasets = 0**，证实知识库未使用、本地 kb.json 为权威。
@@ -64,8 +66,8 @@
 0d. **证据链现状实测（2026-12-10 11:16，已写入清单 v3「证据链现状」表）**：①真实 PLC = **192.168.1.60**（rack0/slot1），`data-live` 里的 192.168.1.100 是 12-07 演示残留；②PLC **当前不在线**（1.60 与 1.100 均 ping 超时），本机 192.168.1.1/24 在「以太网X」；③13 变量全部 `db:20`，偏移无重叠（bit0–5 Bool / 2,4,6 Int / 8,12,16 Real / 20 String[16] maxLen=16）；④**仅 FANUC_故障、FANUC_急停 两个 Bool 勾了 isAlarm**；⑤**13 变量 isKey 全 false、limitHigh/limitLow/stallMinutes 全空 → high/low/stall 三类报警规则目前完全无效**；⑥`MCGS心跳位` isAlarm **已为 false**（devices.json 改于 12-10 01:01），原清单 #2 降级为「你确认后勾掉」；⑦真实报警 **0 条**（356 条全为 demo-1/preview-dev，集中在 12-07 12:48–13:24 共 36 分钟）；⑧`backups/` 目录不存在；⑨`启动桥接.bat` 未传 `--data-dir`，走默认 `bridge/data`（真实配置生效，非 data-live）。
 0b. **Dify 环境已实测确认（2026-12-10 10:35）**：Dify **1.20.0**、plugin_daemon **0.6.16-local**、sandbox 0.2.15、agent_backend 1.20.0；应用「现场处置助手-完整闭环」为 `advanced-chat`，**8 节点**（报警输入 > ①解析现场事实 > ②对策库检索（桥接推送）> ③对策是否命中 > ④A有对策·生成方案 / ④B无对策·如实标注 > ⑤安全过滤 > 输出处置方案），已发布版本 `2026-12-07 04:19:09`。**wb-proxy 容器处于 Exited(255) 导致全部模型调用失败，已 docker start 修复并实测返回正常**（根因见清单 #5）。
 0c. **UI 路线已定（2026-12-10 11:02）**：桌面 `.lnk` 指向 `msedge_proxy.exe --app-url=http://127.0.0.1:8082/index.html`（12-09 的 dify-desktop iframe 壳，内嵌 Dify Web App）。**该壳标记废弃**，不再优化；改为自建值班台 + Dify 退后端 BFF，快捷方式待 #19 改指新前端。
-1. **验证报警残留修复**：用户双击 `启动桥接.bat` → App 刷新（SW v35 需两次或等 activate 自动重载）→ 智能体页那条 12-07「1号空压机·急停报警」应自动转「已归档」，报警页历史里显示"设备已移除"。
-1. **提交决策待用户确认**：工作区混有另一会话未提交的孪生改动（`js/twin.js`、`vendor/`、`models/`、`index.html` 孪生页、css、e2e/audit 新增用例）与本次报警修复，且 `app.js` 两者交织。建议分两个 commit（先孪生、后报警修复）或一并提交，不能只提交 app.js（会引用未入库的 twin.js 而断链）。
+1. **下一步（不依赖现场，可立即做）**：#6 由用户确认 `MCGS心跳位` 已取消报警勾选（实测已 false，确认即勾掉）；#1a 用户从 TIA 导出 DB20 符号表（不需 PLC 上电）；#3 预约老师傅访谈；#5 影子测试并行观察。
+2. **卡在 PLC 上电**：#1b 读 DB20 真实字节比对、#2 导出 MCGS 历史报警、#15 真机对比验证、#24 闭环统计——均需真实报警，当前真实报警为 0 条。
 2. ~~MCGS 心跳位报警勾选风险~~ → **已核实解决（12-10 11:16）**：`bridge/data/devices.json` 中 `MCGS心跳位` 已为 `isAlarm: false`，仅 `FANUC_故障`/`FANUC_急停` 保留报警勾选。**PLC 侧心跳脚本（循环策略 2000ms）仍待现场操作**，心跳超时判 MCGS 离线仍属 backlog。
 3. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
 2. 若用户要做 L2：从阶段 0 连通性实测开始（决定插件架构路线）。
