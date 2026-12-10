@@ -1,0 +1,10 @@
+{
+  "_说明": "复制本文件为 dify-config.json 后填入 apiKey 并重启桥接。真实文件已被 .gitignore 排除，不会进仓库。",
+  "enabled": false,
+  "url": "http://127.0.0.1:8081/v1/chat-messages",
+  "apiKey": "app-在此填入 Dify 应用的 API Key",
+  "followUpEnabled": true,
+  "followUpIntervalMin": 30,
+  "followUpMax": 5,
+  "followUpSpeak": true
+}
