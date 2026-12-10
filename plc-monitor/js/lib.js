@@ -171,6 +171,31 @@ const Lib = {
   alarmKindText(kind) {
     return { bool: '报警位', high: '超上限', low: '低于下限', stall: '计数中断' }[kind || 'bool'] || '报警';
   },
+  /* 报警聚合（#13）：把活跃报警按根因归组，与桥接 aggregate_active_alarms 同口径。
+   * 返回 { groups: [{ root, items }], loose: [] }：items 为被该根因抑制的连带报警。
+   * 只读纯函数——不改入参、不依赖 DOM。 */
+  aggregateAlarms(alarms) {
+    const list = (Array.isArray(alarms) ? alarms : []).filter(a => a && !a.restoredAt);
+    const byId = new Map();
+    for (const a of list) { if (a.id) byId.set(a.id, a); }
+    const items = new Map();
+    const dependent = new Set();
+    for (const a of list) {
+      if (a.suppressed && a.rootAlarmId && byId.has(a.rootAlarmId)) {
+        if (!items.has(a.rootAlarmId)) items.set(a.rootAlarmId, []);
+        items.get(a.rootAlarmId).push(a);
+        dependent.add(a.id);
+      }
+    }
+    const groups = [], loose = [];
+    for (const a of list) {
+      if (dependent.has(a.id)) continue;
+      const kids = items.get(a.id) || [];
+      if (kids.length || a.rootCause) groups.push({ root: a, items: kids });
+      else loose.push(a);
+    }
+    return { groups, loose };
+  },
 
   /* ---------- 报警确认 / 静音 ---------- */
   /* 静音判定：单条 mutedUntil=-1 表示直到恢复（记录恢复后不再展示）；

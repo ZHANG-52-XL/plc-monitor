@@ -1,5 +1,19 @@
 # Current Work Log
 
+## 2026-12-10 13:20: Alarm suppression / root-cause aggregation (checklist #13)
+
+- Two independent mechanisms in `bridge.py`, both affecting only notification and display — alarm evaluation and persistence are untouched:
+  - **Root suppression**: per-variable `rootCause` / `suppressedBy`. While the root alarm is active, dependents that trigger are tagged `suppressed / suppressedBy / rootAlarmId / suppressedAt`; they are broadcast (so every client sees them) but skipped for TTS and for `_alarm_advice`, so **Dify/LLM is called once per incident**. Records still land in `alarms.json` — suppression is not deletion.
+  - **Reopen merge**: same `(device, variable, kind)` re-triggering within `MERGE_WINDOW_MS = 60 s` of its restore reuses the record (`repeatCount+1`, `lastTriggeredAt`, `mergedAt=ts`) and updates `value`/`limit` to the live reading. `_monitor` skips TTS and advice when `mergedAt == ts`, so a flickering threshold costs zero model quota.
+  - **Promotion on root restore**: `release_suppressed()` clears the suppression flags, stamps `promotedAt`, and returns those records so they are broadcast, announced and advised as standalone alarms.
+- Ordering matters: suppression is annotated **after** `add_alarms`, because root and dependents can trigger in the same poll cycle. Merge clears suppression flags first and lets the annotation re-decide, otherwise a record could stay "suppressed" forever after its root recovered.
+- Added read-only `GET /api/alarms/aggregate?deviceId=` backed by `aggregate_active_alarms()`; frontend mirrors it in `Lib.aggregateAlarms`. Alarm page groups active alarms under their root, dims dependents, and shows "已抑制 · 根因 X" / "反复 N 次" / "· N 条由根因抑制".
+- Device editor gained a "根因" checkbox and a "抑制于" select populated from sibling variable names (refreshed on rename/add).
+- LLM context now states suppressed counts, "已被根因「急停」抑制", "反复触发 N 次", and line-lists the root variables.
+- Real device configured (gitignored `bridge/data/devices.json`, backup `*.bak-20261210-1312`): `FANUC_急停` = root; `FANUC_故障` / `FANUC_报警码` = suppressed by it.
+- Deviation from the checklist wording, deliberate: the original item proposed picking a root automatically by severity within 60 s. Auto-picking silently hides genuinely independent faults (a low-pressure alarm and an overheat alarm 30 s apart are two problems), so suppression is explicit and severity is only used for ordering. The 60 s window is kept for the merge rule.
+- Semantic change to an existing test: `test_always_on_alarm` now checks `lastTriggeredAt` (falling back to `triggeredAt`) instead of `triggeredAt`, because merges keep the original trigger time. Intent unchanged — alarms are still evaluated and persisted while no client is connected.
+
 ## 2026-12-10 13:07: Alarm context packing (checklist #12)
 
 - Rewrote `build_llm_context(store, history=None, limit)` into six ordered sections: overview (device/alarm counts written explicitly, including "0 条"), active alarms sorted by severity with duration/ack/mute, 10-minute trend + full variable snapshot, 24h stats (counts, top-3, mean/max recovery time), last advice marked "for reference only", KB titles last (first to drop under budget).

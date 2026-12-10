@@ -2,6 +2,9 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `python tests/test_bridge.py` | 290/290 passed | #13 added `test_alarm_suppression` (28 cases): same-cycle root+dependent suppression, `rootAlarmId` linkage, persistence of suppressed records, unaffected unconfigured variables, reopen-merge keeping suppression, promotion on root restore (in-memory + on disk), no false suppression when the root is idle, aggregate grouping/loose/orphan/filter, merge window 40 s vs 259 s, value refresh on merge, LLM context wording. Two pre-existing assertions in `test_always_on_alarm` adjusted to the merge semantics (`lastTriggeredAt`). |
+| 2026-12-10 | `node tests/test_lib.test.cjs` | 52/52 passed | 6 new `aggregateAlarms` cases: no-root, root+child, restored exclusion, orphan downgrade, invalid input, purity. |
+| 2026-12-10 | `node tests/audit_static.test.cjs` | 14/14 passed | SW floor still satisfied at v37; source/deploy byte equality verified after `cp js/app.js js/lib.js css/style.css`. |
 | 2026-12-10 | `python tests/test_bridge.py` | 262/262 passed | #12 added `test_llm_context_pack` (21 cases): counts incl. explicit "0 条", severity ordering, restored alarm exclusion, trend with arrow, integer formatting `+401`, sawtooth as 来回波动, 24h stats + recovery time, advice marked reference-only, budget drop-whole-section, Dify-prefix slice compatibility. |
 | 2026-12-10 | `python tools/eval_agent.py --only E10 --gap 0` | 预判 2/2（1 次额度） | E10 went 0 → 2. Answer also volunteered that "0 alarms cannot rule out a real fault because there is no sampling data" — the no-data fact reached the model. Record: `eval/runs/2026-12-10_1305.md`. |
 | 2026-12-10 | `node tests/test_lib.test.cjs` / `node tests/audit_static.test.cjs` | 46/46, 14/14 | Unchanged by #12 (backend-only change). |

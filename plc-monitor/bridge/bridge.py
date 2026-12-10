@@ -67,6 +67,14 @@ DEMO = False
 ALARM_CAP = 2000        # 报警历史上限（滚动丢弃最旧）
 SYNC_ALARM_COUNT = 500  # 新客户端接入时同步的最近报警条数
 
+# ---------------------------------------------------------------- 报警抑制 / 根因聚合（切片九）
+# 两条独立机制，都只影响「提醒与展示」，绝不改变报警判定与落盘：
+#   ① 根因抑制：变量配置 rootCause / suppressedBy —— 根因未恢复时，从属报警标记 suppressed，
+#      不播报、不调智能体，前端折叠到根因下；根因恢复后自动「提升」为独立报警。
+#   ② 重触发合并：同一 (设备,变量,类别) 刚恢复不到 MERGE_WINDOW_MS 又触发 → 并入原记录，
+#      repeatCount+1，不新建卡片、不重复生成方案（应对阈值边界抖动刷屏）。
+MERGE_WINDOW_MS = 60_000    # 重触发合并窗口（60 秒，与待办清单 #13 口径一致）
+
 # ---------------------------------------------------------------- 对策库
 KB_TOKEN_TTL = 2 * 3600   # 编辑令牌有效期（秒）：输对解锁后 2 小时内可编辑
 KB_UNLOCK_RATE = 5        # 编辑口令限流：每个来源每分钟最多尝试次数
@@ -1376,15 +1384,109 @@ class Monitor:
             except Exception as e:
                 LOG.warning("[智能体] 跟进调度异常（已忽略）: %s", e)
 
+    # ---------------------------------------------------------------- 报警抑制 / 根因聚合
+    def _merge_recent(self, dev_id, name, kind, ts):
+        """重触发合并：同键记录恢复未超过 MERGE_WINDOW_MS 又触发 → 复用原记录。
+        返回被复活的记录；不适合合并返回 None（走新建）。alarms 按时间倒序，
+        命中第一条同键记录即可判定（更早的记录已被它遮蔽）。"""
+        for a in self.store.alarms:
+            if (a.get("deviceId") != dev_id or a.get("name") != name
+                    or a.get("kind", "bool") != kind):
+                continue
+            restored = a.get("restoredAt")
+            if not restored:
+                return None        # 已有活动记录（重启后边沿态未恢复）→ 不重复建
+            if ts - int(restored) > MERGE_WINDOW_MS:
+                return None        # 隔得太久，按新报警处理
+            a["restoredAt"] = None
+            a.pop("restoredReason", None)
+            # 抑制标记一律清掉：复活后由 annotate_suppression 按当前根因状态重新判定，
+            # 否则根因已恢复而这条仍挂着「已抑制」会永远不被提醒。
+            for k in ("suppressed", "suppressedBy", "rootAlarmId"):
+                a.pop(k, None)
+            a["repeatCount"] = int(a.get("repeatCount") or 1) + 1
+            a["lastTriggeredAt"] = ts
+            a["mergedAt"] = ts     # 本轮回合标记：_monitor 据此跳过播报与智能体
+            LOG.info("[报警] %s/%s 在 %.0f 秒内重触发，并入原记录（第 %s 次）",
+                     dev_id, name, (ts - int(restored)) / 1000, a["repeatCount"])
+            return a
+        return None
+
+    def active_roots(self, dev_id):
+        """该设备当前处于活动状态的根因报警：{变量名: 报警记录}。"""
+        return {a.get("name"): a for a in self.store.alarms
+                if (a.get("deviceId") == dev_id and not a.get("restoredAt")
+                    and a.get("rootCause"))}
+
+    def annotate_suppression(self, cfg, events):
+        """根因未恢复时，把从属变量的新触发标记为「已抑制」。
+        必须在本轮记录入内存之后调用——同一次采样里根因与连带可能同时触发。"""
+        roots = self.active_roots(cfg["id"])
+        if not roots:
+            return events
+        by_name = {v.get("name"): v for v in cfg.get("variables", [])}
+        marked = 0
+        for rec in events:
+            if rec.get("restoredAt") or rec.get("suppressed"):
+                continue
+            var = by_name.get(rec.get("name")) or {}
+            parent = str(var.get("suppressedBy") or "").strip()
+            if not parent or parent == rec.get("name"):
+                continue
+            root = roots.get(parent)
+            if not root:
+                continue        # 配置指向的根因当前没有报警 → 不抑制，正常提醒
+            rec["suppressed"] = True
+            rec["suppressedBy"] = parent
+            rec["rootAlarmId"] = root.get("id", "")
+            rec["suppressedAt"] = rec.get("lastTriggeredAt") or rec.get("triggeredAt")
+            marked += 1
+        if marked:
+            self.store.save_alarms()
+            LOG.info("[报警] 根因 %s 活动中，抑制连带报警 %s 条",
+                     "/".join(roots), marked)
+        return events
+
+    def release_suppressed(self, cfg, events):
+        """根因恢复 → 释放它抑制的、仍在活动的连带报警，返回需重新广播的记录。
+        提升后方可正常播报与生成方案：此时它们才具备独立价值。"""
+        released = [r.get("name") for r in events
+                    if r.get("restoredAt") and r.get("rootCause")]
+        if not released:
+            return []
+        now = int(time.time() * 1000)
+        out = []
+        for a in self.store.alarms:
+            if (a.get("deviceId") == cfg["id"] and not a.get("restoredAt")
+                    and a.get("suppressed") and a.get("suppressedBy") in released):
+                a.pop("suppressed", None)
+                a.pop("suppressedBy", None)
+                a.pop("rootAlarmId", None)
+                a["promotedAt"] = now
+                out.append(a)
+        if out:
+            self.store.save_alarms()
+            LOG.info("[报警] 根因 %s 已恢复，释放连带报警 %s 条", "/".join(released), len(out))
+        return out
+
     def _edge(self, dev_id, cfg, name, kind, active, ts, kb_id, value=None, extra=None):
         """通用报警边沿判定：0→1 触发，1→0 恢复。键 (dev, name, kind)——
-        同一变量的 Bool 位 / 超上限 / 低于下限 / 计数中断是相互独立的报警。"""
+        同一变量的 Bool 位 / 超上限 / 低于下限 / 计数中断是相互独立的报警。
+        触发时先尝试并入「刚刚恢复」的同键记录（重触发合并），避免抖动刷屏。"""
         key = (dev_id, name, kind)
         prev = self.prev_alarm.get(key, 0)
         if active == prev:
             return []
         self.prev_alarm[key] = active
         if active:
+            merged = self._merge_recent(dev_id, name, kind, ts)
+            if merged is not None:
+                # 合并后的卡片必须反映最新现场值，否则值班看到的是过期读数
+                if value is not None:
+                    merged["value"] = value
+                if extra:
+                    merged.update(extra)
+                return [merged]
             rec = {"id": uuid.uuid4().hex[:12], "deviceId": dev_id,
                    "deviceName": cfg.get("name", ""), "name": name, "kind": kind,
                    "triggeredAt": ts, "restoredAt": None}
@@ -1413,10 +1515,12 @@ class Monitor:
             name = v.get("name", "?")
             kb_id = v.get("kbId") or None
             raw = values.get(name)
+            root_extra = {"rootCause": True} if v.get("rootCause") else None
             # ① Bool 报警位（原有行为）
             if v.get("isAlarm"):
                 events += self._edge(dev_id, cfg, name, "bool",
-                                     1 if values.get(name) else 0, ts, kb_id)
+                                     1 if values.get(name) else 0, ts, kb_id,
+                                     None, root_extra)
             if not (v.get("isKey") and isinstance(raw, (int, float))):
                 continue
             # ② 阈值越限：limitHigh（>上限报警）/ limitLow（<下限报警）
@@ -1428,12 +1532,15 @@ class Monitor:
                     limit = float(limit)
                 except (TypeError, ValueError):
                     continue
+                extra = {"limit": limit}
+                if root_extra:
+                    extra.update(root_extra)
                 if over:
                     events += self._edge(dev_id, cfg, name, kind, 1 if raw > limit else 0,
-                                         ts, kb_id, raw, {"limit": limit})
+                                         ts, kb_id, raw, extra)
                 else:
                     events += self._edge(dev_id, cfg, name, kind, 1 if raw < limit else 0,
-                                         ts, kb_id, raw, {"limit": limit})
+                                         ts, kb_id, raw, extra)
             # ③ 计数变化率：stallMinutes 分钟内值无增长 → 计数中断；值恢复变化 → 解除
             sm = v.get("stallMinutes")
             if sm not in (None, "", 0):
@@ -1452,6 +1559,10 @@ class Monitor:
                         events += self._edge(dev_id, cfg, name, "stall", 1, ts, kb_id, raw)
         if events:
             self.store.add_alarms(events)
+            # 抑制判定必须在入内存之后：同一次采样里根因与连带可能同时触发
+            events = self.annotate_suppression(cfg, events)
+            # 根因恢复 → 释放连带报警，让它们以独立报警身份重新广播/播报
+            events = events + self.release_suppressed(cfg, events)
         return events
 
     async def _monitor(self, dev_id):
@@ -1481,6 +1592,12 @@ class Monitor:
                                       "ts": ts, "values": values})
                 for rec in self.eval_alarms(cfg, values, ts):
                     await self.broadcast({"type": "alarm", "record": rec})
+                    if rec.get("mergedAt") == ts:
+                        # 重触发合并：卡片已在，只刷新次数——不播报、不重复生成方案（省额度）
+                        continue
+                    if rec.get("suppressed"):
+                        # 根因未恢复的连带报警：照常落盘可追溯，但不打扰值班
+                        continue
                     # 语音播报第一段：摘要（判定/去重在专用线程，绝不阻塞 PLC 轮询与 WS 广播）
                     if self.tts:
                         self.tts.announce(rec)
@@ -1676,6 +1793,17 @@ async def alarms_state_handler(request):
         return web.json_response({"ok": False, "error": "invalid token"}, status=401)
     store: Store = request.app["monitor"].store
     return web.json_response({"ok": True, **store.alarm_state_payload()})
+
+
+async def alarms_aggregate_handler(request):
+    """活跃报警按根因聚合（切片九）：一条根因 + 它抑制的连带报警。
+    与前端 Lib.aggregateAlarms 同一口径，供脚本/外部核对，不写任何状态。"""
+    if not token_ok(request):
+        return web.json_response({"ok": False, "error": "invalid token"}, status=401)
+    store: Store = request.app["monitor"].store
+    dev_id = request.query.get("deviceId") or None
+    return web.json_response({"ok": True, "deviceId": dev_id,
+                              **aggregate_active_alarms(store.alarms, dev_id)})
 
 
 async def alarms_ack_handler(request):
@@ -1928,6 +2056,10 @@ def _alarm_line(rec, now, with_state=True):
         bits.append(f"限值 {rec['limit']}")
     if rec.get("triggeredAt"):
         bits.append(f"已持续 {_fmt_span(now - int(rec['triggeredAt']))}")
+    if rec.get("suppressed"):
+        bits.append(f"已被根因「{rec.get('suppressedBy') or '?'}」抑制")
+    if int(rec.get("repeatCount") or 1) > 1:
+        bits.append(f"反复触发 {rec['repeatCount']} 次")
     if with_state:
         bits.append("已确认" if rec.get("ackAt") else "未确认")
         muted = rec.get("mutedUntil")
@@ -1935,6 +2067,37 @@ def _alarm_line(rec, now, with_state=True):
             bits.append(f"已静音至 {_fmt_clock(muted)}")
     dev = rec.get("deviceName") or rec.get("deviceId") or "设备"
     return f"- {dev} 的 {rec.get('name')}（{'，'.join(bits)}）"
+
+
+def aggregate_active_alarms(alarms, device_id=None):
+    """把活跃报警按根因归组（与前端 Lib.aggregateAlarms 同一口径）。
+
+    返回 {"counts": {...}, "groups": [{"root": rec, "items": [连带]}], "loose": [独立]}。
+    只读：不改任何记录，不写盘。"""
+    active = [a for a in (alarms or [])
+              if not a.get("restoredAt")
+              and (device_id is None or a.get("deviceId") == device_id)]
+    by_id = {a.get("id"): a for a in active if a.get("id")}
+    items = {}
+    dependent = set()
+    for a in active:
+        root_id = a.get("rootAlarmId")
+        if a.get("suppressed") and root_id in by_id:
+            items.setdefault(root_id, []).append(a)
+            dependent.add(a.get("id"))
+    groups, loose = [], []
+    for a in active:
+        if a.get("id") in dependent:
+            continue
+        kids = items.get(a.get("id"))
+        if kids or a.get("rootCause"):
+            groups.append({"root": a, "items": kids or []})
+        else:
+            loose.append(a)
+    return {"counts": {"active": len(active), "suppressed": len(dependent),
+                       "roots": len(groups)},
+            "groups": groups, "loose": loose}
+
 
 
 def _device_facts(dev_id, cfg, history, now, minutes, trend_limit=6):
@@ -2013,8 +2176,14 @@ def build_llm_context(store, history=None, limit=LLM_MAX_CONTEXT):
 
     # 1) 总览：台数与条数必须写死数字——「0 条」和「没给数据」对模型是两回事
     acked = len([a for a in active if a.get("ackAt")])
+    suppressed = len([a for a in active if a.get("suppressed")])
+    extra = []
+    if acked:
+        extra.append(f"{acked} 条已确认")
+    if suppressed:
+        extra.append(f"{suppressed} 条为根因抑制的连带报警")
     overview = (f"【现场状态】在监控设备 {len(devices)} 台；当前进行中报警 {len(active)} 条"
-                + (f"（其中 {acked} 条已确认）" if active else "")
+                + (f"（其中 {'、'.join(extra)}）" if extra else "")
                 + f"。以下为桥接在 {_fmt_clock(now)} 采集到的事实。")
     sections.append((overview, None))
 
@@ -2023,6 +2192,10 @@ def build_llm_context(store, history=None, limit=LLM_MAX_CONTEXT):
         rows = [_alarm_line(a, now) for a in active[:LLM_MAX_ACTIVE_ALARMS]]
         if len(active) > LLM_MAX_ACTIVE_ALARMS:
             rows.append(f"- 另有 {len(active) - LLM_MAX_ACTIVE_ALARMS} 条未列出（按严重度排序后截断）")
+        roots = sorted({str(a.get("suppressedBy") or "") for a in active if a.get("suppressed")})
+        roots = [r for r in roots if r]
+        if roots:
+            rows.append(f"- 上述连带报警的根因变量：{'、'.join(roots)}")
         sections.append(("【当前进行中报警】", rows))
     else:
         sections.append(("【当前进行中报警】", ["无。"]))
@@ -2676,6 +2849,7 @@ def main():
     app.router.add_post("/api/kb/unlock", kb_unlock_handler)
     app.router.add_post("/api/kb", kb_post_handler)
     app.router.add_get("/api/alarms/state", alarms_state_handler)
+    app.router.add_get("/api/alarms/aggregate", alarms_aggregate_handler)
     app.router.add_post("/api/alarms/ack", alarms_ack_handler)
     app.router.add_post("/api/alarms/mute", alarms_mute_handler)
     app.router.add_get("/api/tts", tts_get_handler)

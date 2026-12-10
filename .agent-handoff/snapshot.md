@@ -2,9 +2,23 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 13:07
-- Workspace root: `D:\my-fitness-app`　|　Latest commit: `73bb1e9`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
-- **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
+- Last updated: 2026-12-10 13:22
+- Workspace root: `D:\my-fitness-app`　|　Latest commit: 见 `git log -1`（main，local == origin/main，SSH remote）　|　✅ 工作区干净
+- **当前主线：智能体能力补强（#11/#12/#13 已完成）+ MCGS/FANUC 真机接入（PLC 离线）**
+
+### 2026-12-10 13:20（#13 报警抑制 / 根因聚合，已入库）
+
+1. **两条独立机制，都只改「提醒与展示」，不改报警判定、不改落盘**：
+   - **根因抑制**：变量配置 `rootCause: true` / `suppressedBy: "根因变量名"`。根因未恢复时，从属变量新触发的报警标 `suppressed / suppressedBy / rootAlarmId / suppressedAt`，**不播报、不调智能体，前端折叠在根因卡下**；记录照常进 `alarms.json`（可追溯，不是删记录）。
+   - **根因恢复自动提升**：`release_suppressed()` 清 `suppressed`，写 `promotedAt`，把这些报警当独立报警重新广播、播报、生成方案。
+   - **重触发合并**：同 `(设备,变量,kind)` 恢复后 60 秒（`MERGE_WINDOW_MS`，与清单 #13 口径一致）内再触发 → 复用原记录：`repeatCount+1`、`lastTriggeredAt`、`mergedAt=ts`，**卡片只刷新读数与次数，不重复调 AI（省额度）**。
+2. **为什么不是「按严重度自动选根因」**（清单原描述）：自动压制会误隐藏独立故障（如气压低与过热 30 秒内先后触发）。改为**显式配置**（准确、可控），代价是需要逐变量点两下；真实设备已配好，见下。`_alarm_severity` 仍用于展示排序。
+3. **接口与前端**：新增只读 `GET /api/alarms/aggregate?deviceId=`（`aggregate_active_alarms()`，与 `Lib.aggregateAlarms` 同口径）；报警页「进行中」按根因分组，根因卡带「根因」标、连带卡缩进弱化并显示「已抑制 · 根因 X」「反复 N 次」，日期条显示「· N 条由根因抑制」；设备编辑器新增「根因」勾选与「抑制于」下拉（同级变量名，自动去重自己）。
+4. **上下文**：`build_llm_context` 总览加「其中 N 条为根因抑制的连带报警」，报警行加「已被根因「X」抑制」「反复触发 N 次」，并追加一行「上述连带报警的根因变量：X」。
+5. **真机配置**（`bridge/data/devices.json`，gitignored，备份 `*.bak-20261210-1312`）：`FANUC_急停` = 根因；`FANUC_故障`、`FANUC_报警码` = 抑制于 `FANUC_急停`。
+6. **验证**：test_bridge 262→**290**（新增 `test_alarm_suppression` 28 项）、test_lib 46→**52**（新增 `aggregateAlarms` 6 项）、audit_static 14 ✓。SW v36→**v37**，deploy/ 已同步。
+7. **已知语义变化**：`test_always_on_alarm` 的判定改为「窗口内被更新过」（`lastTriggeredAt`），因为翻转可能合并进更早记录；断言语义不变（客户端离线仍判定并落盘）。
+8. **未验证**：真实越限/急停链路（PLC 离线）；Dify 路径下「只调 1 次」需真实报警触发才能实测，逻辑上连带报警不再进入 `_alarm_advice`。
 
 ### 2026-12-10 凌晨（报警残留修复，已入库 `5961eb0`）
 
@@ -37,10 +51,10 @@
 
 | 服务 | 状态 | 备注 |
 |---|---|---|
-| 桥接 8080 | ❌ 停（agent 后台任务退出） | 用户需双击 `启动桥接.bat` 恢复；真机配置已持久化 |
+| 桥接 8080 | ✅ 运行中（PID 28296，13:05 启动） | **改了 bridge.py 需重启才生效**；本次 #13 改动需重启（agent 已于 13:20 重启并验证 `/api/alarms/aggregate` 200） |
 | Dify 8081 | ✅ 运行（16 容器） | 画布 `http://127.0.0.1:8081/app/2ffe4d25-.../workflow` |
 | wb-proxy | ✅ 已启动（20:31） | Docker 重启后需手动 start |
-| Cloudflare | v31（旧） | 本地 SW v34；发布待用户确认 |
+| Cloudflare | v31（旧） | 本地 SW **v37**；发布待用户确认 |
 
 ### 现场待用户执行（不在 agent 能力范围）
 
@@ -104,15 +118,15 @@
 - 只读红线：绝不写 PLC；PUT/GET 已开 → 局域网任意客户端可写 → 建议网段隔离。
 - Git remote：SSH 别名 `git@github.com-plc:ZHANG-52-XL/plc-monitor.git`，key `~/.ssh/id_ed25519_plc`（HTTP 代理 502 不可靠）。
 - 用户流程：改代码 → 测试全绿 → commit + push → **用户确认才发布**。
-- SW network-first + activate reload；`/api|/ws|/auth-check` 不缓存；每次前端发版 bump 版本（现 v34）。
+- SW network-first + activate reload；`/api|/ws|/auth-check` 不缓存；每次前端发版 bump 版本（现 **v37**）。
 - 桥接 Python 代码改动需重启才生效；静态文件实时。Docker GUI 必须由用户从桌面启动。
 - Dify SSRF：容器→宿主机 HTTP 被拦截（403），知识库靠桥接 `<KB_JSON>` 推送；勿重新引入容器反读。
 - 凭据不下发前端、不入库：`bridge/password.txt`、`dify-config.json`、`llm-config.json` 等 gitignored；Dify 管理员邮箱 `admin@plc-monitor.local`，密码不落盘。
 
 ### Active files
 
-- `plc-monitor/bridge/bridge.py`（String 扩展 + 13 变量真机配置在 `bridge/data/devices.json`，后者 gitignored）
-- `plc-monitor/js/app.js`、`js/lib.js`、`sw.js`、`deploy/`（SW v34 已同步）
+- `plc-monitor/bridge/bridge.py`（String 扩展 + #11 环形缓冲 + #12 上下文 + #13 抑制；13 变量真机配置在 `bridge/data/devices.json`，后者 gitignored）
+- `plc-monitor/js/app.js`、`js/lib.js`、`css/style.css`、`sw.js`（v37）、`deploy/`（已同步）
 - `plc-monitor/MCGS_FANUC_接入方案.md`、`FANUC信号写入DB20_方案.md`、`A12_现场操作手册.html`
 - `plc-monitor/DIFY_L2_自有前端_方案.md`、`dify-desktop/`
 - `AGENT_HANDOFF.md`、`.agent-handoff/*.md`
@@ -127,7 +141,7 @@
 ## Recovery Summary
 
 - 读 `AGENT_HANDOFF.md` → 本 snapshot → risks → backlog；按需读 validation / decisions / workspace / work-log。
-- 当前功能状态：桥接六切片智能体 + Dify 闭环 + String 读取；SW v34；真机 13 变量已验证读取。
-- 全套测试最近一次：433 项全绿（2026-12-09，String 扩展后）。
+- 当前功能状态：桥接六切片智能体 + Dify 闭环 + String 读取 + #11 趋势 + #12 上下文 + #13 抑制聚合；SW v37；真机 13 变量已验证读取。
+- 全套测试最近一次：290 桥接 + 52 lib + 14 静态 = **356 项全绿**（2026-12-10，#13 后）。
 - 本文件是 replace-in-place 当前状态，不要追加历史；历史见 work-log。
 - 不替代源码核查。

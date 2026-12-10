@@ -537,7 +537,14 @@ def test_always_on_alarm():
                     await asyncio.sleep(25)
                     gap_end = int(time.time() * 1000)
                     alarms = json.loads((datapath / "alarms.json").read_text(encoding="utf-8"))
-                    in_gap = [a for a in alarms if gap_start <= a["triggeredAt"] <= gap_end]
+
+                    # #13 重触发合并后，翻转可能并入更早的记录（triggeredAt 留在窗口外，
+                    # lastTriggeredAt 更新到窗口内）。判定标准改为「该报警在窗口内被更新过」，
+                    # 语义不变：客户端不在线时报警仍被判定并落盘。
+                    def _touched(a):
+                        return int(a.get("lastTriggeredAt") or a.get("triggeredAt") or 0)
+
+                    in_gap = [a for a in alarms if gap_start <= _touched(a) <= gap_end]
                     check("断开连接期间报警仍被记录(7×24)", len(in_gap) >= 1,
                           f"in_gap={len(in_gap)} total={len(alarms)}")
                     # 3) 重连，同步应包含断开窗口内的记录
@@ -551,7 +558,7 @@ def test_always_on_alarm():
                             if d.get("type") == "alarms":
                                 sync_records = d["records"]
                         got = [a for a in (sync_records or [])
-                               if gap_start <= a["triggeredAt"] <= gap_end]
+                               if gap_start <= _touched(a) <= gap_end]
                         check("重连后 alarms 同步包含断开期间记录", len(got) >= 1,
                               f"sync={len(sync_records or [])} got={len(got)}")
                         # 4) unregister 后配置落盘移除
@@ -1047,6 +1054,7 @@ def main():
     test_dify_followup()
     test_agent_ask()
     test_cell_dispatch()
+    test_alarm_suppression()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -1964,6 +1972,133 @@ def test_agent_ask():
             except subprocess.TimeoutExpired:
                 proc.kill()
             mock.shutdown()
+
+
+# ================================================================ 22) 报警抑制 / 根因聚合 / 重触发合并（#13）
+def test_alarm_suppression():
+    print("\n[22] 报警抑制 / 根因聚合 / 重触发合并（纯逻辑，临时目录）")
+    import bridge
+    T = 1_700_000_000_000
+    with tempfile.TemporaryDirectory() as td:
+        store = bridge.Store(Path(td))
+        dev = {"id": "s1", "name": "加工中心", "variables": [
+            {"name": "急停", "type": "Bool", "isAlarm": True, "rootCause": True},
+            {"name": "报警码", "type": "Int", "isKey": True, "limitHigh": 0,
+             "suppressedBy": "急停"},
+            {"name": "气压低", "type": "Bool", "isAlarm": True},
+            {"name": "过热", "type": "Bool", "isAlarm": True, "suppressedBy": "急停"},
+        ]}
+        store.register(dev)
+        m = bridge.Monitor(store)
+        # 1) 同一轮采样里根因与连带同时触发
+        evs = m.eval_alarms(dev, {"急停": 1, "报警码": 401, "气压低": 0, "过热": 0}, T)
+        root = [e for e in evs if e["name"] == "急停"][0]
+        dep = [e for e in evs if e["name"] == "报警码"][0]
+        check("根因变量触发时记录带 rootCause", root.get("rootCause") is True)
+        check("同轮触发的连带报警被抑制", dep.get("suppressed") is True
+              and dep.get("suppressedBy") == "急停")
+        check("抑制记录指向根因报警 id", dep.get("rootAlarmId") == root["id"])
+        disk = json.loads((Path(td) / "alarms.json").read_text(encoding="utf-8"))
+        on_disk = [a for a in disk if a["name"] == "报警码"][0]
+        check("被抑制的报警仍落盘（可追溯，不是删记录）",
+              on_disk.get("suppressed") is True and on_disk.get("rootAlarmId") == root["id"])
+        # 2) 未配置 suppressedBy 的变量不受任何影响
+        evs2 = m.eval_alarms(dev, {"急停": 1, "报警码": 401, "气压低": 1, "过热": 0}, T + 2000)
+        gas = [e for e in evs2 if e["name"] == "气压低"][0]
+        check("未配置抑制关系的变量照常独立报警", not gas.get("suppressed"))
+        # 3) 根因活动期间，连带报警「恢复→再次触发」：既合并计数又保持抑制
+        m.eval_alarms(dev, {"急停": 1, "报警码": 0, "气压低": 1, "过热": 0}, T + 4000)
+        evs3 = m.eval_alarms(dev, {"急停": 1, "报警码": 502, "气压低": 1, "过热": 0}, T + 8000)
+        again = [e for e in evs3 if e["name"] == "报警码"][0]
+        check("窗口内重触发复用原记录（同 id）", again["id"] == dep["id"])
+        check("合并后 repeatCount 递增到 2", again.get("repeatCount") == 2)
+        check("合并后卡片反映最新读数（value 更新）", again.get("value") == 502)
+        check("合并后根因仍活动 → 重新标记为已抑制", again.get("suppressed") is True)
+        check("合并轮次有 mergedAt 标记（供监控循环跳过播报/智能体）",
+              again.get("mergedAt") == T + 8000)
+        # 4) 根因恢复 → 释放连带报警
+        evs4 = m.eval_alarms(dev, {"急停": 0, "报警码": 502, "气压低": 1, "过热": 0}, T + 10000)
+        root_restored = [e for e in evs4 if e["name"] == "急停" and e.get("restoredAt")]
+        released = [e for e in evs4 if e["name"] == "报警码" and not e.get("restoredAt")]
+        check("根因恢复产生恢复记录", len(root_restored) == 1)
+        check("根因恢复后连带报警被提升（释放抑制）",
+              len(released) == 1 and not released[0].get("suppressed")
+              and released[0].get("promotedAt") is not None)
+        check("释放后不再指向根因", "rootAlarmId" not in released[0])
+        disk2 = json.loads((Path(td) / "alarms.json").read_text(encoding="utf-8"))
+        rec2 = [a for a in disk2 if a["name"] == "报警码"][0]
+        check("释放状态已落盘", not rec2.get("suppressed") and rec2.get("promotedAt"))
+        # 5) 根因不在活动状态 → 配置了 suppressedBy 的变量也独立报警
+        evs5 = m.eval_alarms(dev, {"急停": 0, "报警码": 0, "气压低": 1, "过热": 1}, T + 14000)
+        hot = [e for e in evs5 if e["name"] == "过热"][0]
+        check("根因未报警时不误抑制", not hot.get("suppressed"))
+        # 6) 聚合视图：根因分组 + 独立报警分开 + 已恢复不入组
+        agg0 = bridge.aggregate_active_alarms(store.alarms)
+        check("聚合统计：仅统计未恢复记录", agg0["counts"]["active"] == 2, str(agg0["counts"]))
+        check("根因恢复后无残留抑制标记", agg0["counts"]["suppressed"] == 0)
+        store_agg = bridge.Store(Path(td) / "agg")
+        store_agg.alarms = [
+            {"id": "r", "deviceId": "x", "name": "急停", "kind": "bool",
+             "triggeredAt": T, "restoredAt": None, "rootCause": True},
+            {"id": "d", "deviceId": "x", "name": "报警码", "kind": "high",
+             "triggeredAt": T + 1, "restoredAt": None, "suppressed": True,
+             "suppressedBy": "急停", "rootAlarmId": "r"},
+            {"id": "l", "deviceId": "x", "name": "气压低", "kind": "bool",
+             "triggeredAt": T + 2, "restoredAt": None},
+            {"id": "old", "deviceId": "x", "name": "旧报警", "kind": "bool",
+             "triggeredAt": T, "restoredAt": T + 5},
+            {"id": "orphan", "deviceId": "x", "name": "孤儿", "kind": "bool",
+             "triggeredAt": T + 3, "restoredAt": None,
+             "suppressed": True, "rootAlarmId": "gone"},
+        ]
+        agg = bridge.aggregate_active_alarms(store_agg.alarms)
+        check("聚合统计：活动 4 条（不含已恢复）", agg["counts"]["active"] == 4, str(agg["counts"]))
+        check("聚合统计：抑制 1 条", agg["counts"]["suppressed"] == 1)
+        check("聚合分组：根因下挂一条连带",
+              len(agg["groups"]) == 1 and agg["groups"][0]["root"]["id"] == "r"
+              and [a["id"] for a in agg["groups"][0]["items"]] == ["d"])
+        check("聚合松散：独立报警与失主孤儿各自成条",
+              [a["name"] for a in agg["loose"]] == ["气压低", "孤儿"])
+        check("聚合结果按设备过滤",
+              bridge.aggregate_active_alarms(store_agg.alarms, "other")["counts"]["active"] == 0)
+
+    # 7) 重触发合并窗口边界（独立库，避免相互干扰）
+    with tempfile.TemporaryDirectory() as td2:
+        store2 = bridge.Store(Path(td2))
+        dev2 = {"id": "m1", "name": "B", "variables": [
+            {"name": "气压低", "type": "Bool", "isAlarm": True}]}
+        store2.register(dev2)
+        m2 = bridge.Monitor(store2)
+        first = m2.eval_alarms(dev2, {"气压低": 1}, T)[0]
+        m2.eval_alarms(dev2, {"气压低": 0}, T + 1000)
+        merged = m2.eval_alarms(dev2, {"气压低": 1}, T + 40000)[0]
+        check("窗口内(39s)重触发并入原记录",
+              merged["id"] == first["id"] and merged.get("repeatCount") == 2
+              and merged.get("restoredAt") is None)
+        m2.eval_alarms(dev2, {"气压低": 0}, T + 41000)
+        fresh = m2.eval_alarms(dev2, {"气压低": 1}, T + 300000)[0]
+        check("超出窗口(259s)重触发建新记录", fresh["id"] != first["id"]
+              and not fresh.get("repeatCount"))
+        check("新记录不继承抑制字段", not fresh.get("suppressed")
+              and not fresh.get("rootAlarmId"))
+
+    # 8) 智能体上下文：抑制与重复次数要作为事实写入（#12 上下文的增补）
+    with tempfile.TemporaryDirectory() as td3:
+        store3 = bridge.Store(Path(td3))
+        store3.register({"id": "c1", "name": "加工中心", "variables": []})
+        now = int(time.time() * 1000)
+        store3.alarms = [
+            {"id": "r1", "deviceId": "c1", "deviceName": "加工中心", "name": "急停",
+             "kind": "bool", "triggeredAt": now - 60000, "restoredAt": None, "rootCause": True},
+            {"id": "d1", "deviceId": "c1", "deviceName": "加工中心", "name": "报警码",
+             "kind": "high", "triggeredAt": now - 50000, "restoredAt": None,
+             "suppressed": True, "suppressedBy": "急停", "rootAlarmId": "r1",
+             "repeatCount": 3},
+        ]
+        ctx = bridge.build_llm_context(store3)
+        check("上下文写明「已被根因抑制」", "已被根因「急停」抑制" in ctx)
+        check("上下文写明反复触发次数", "反复触发 3 次" in ctx)
+        check("上下文汇总抑制条数", "1 条为根因抑制的连带报警" in ctx)
 
 
 if __name__ == "__main__":

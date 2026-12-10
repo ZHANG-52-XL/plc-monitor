@@ -679,22 +679,39 @@ function renderAlarms() {
   const renderOne = a => {
     const gone = a.restoredReason === 'device-removed';
     const dur = a.restoredAt ? durText(a.restoredAt - a.triggeredAt) : '进行中';
+    const reps = Number(a.repeatCount || 1);
     const flags = `${a.ackAt ? '<span class="a-flag ack">已确认</span>' : ''}`
       + `${gone ? '<span class="a-flag">设备已移除</span>' : ''}`
+      + `${a.suppressed ? `<span class="a-flag sup">已抑制 · 根因 ${esc(a.suppressedBy || '—')}</span>` : ''}`
+      + `${reps > 1 ? `<span class="a-flag">反复 ${reps} 次</span>` : ''}`
       + `${!a.restoredAt && Lib.alarmMuted(a, Date.now(), state.alarmGlobal.muteUntil) ? '<span class="a-flag mute">静音中</span>' : ''}`;
-    return `<div class="alarm-item ${a.restoredAt ? 'done' : 'active'}">
+    const cls = `alarm-item ${a.restoredAt ? 'done' : 'active'}${a.suppressed ? ' suppressed' : ''}`;
+    return `<div class="${cls}">
       <span class="a-dot"></span>
       <div class="a-body">
-        <div class="a-name">${esc(a.name)}</div>
+        <div class="a-name">${esc(a.name)}${a.rootCause && !a.restoredAt ? '<span class="a-root">根因</span>' : ''}</div>
         <div class="a-time">触发 ${fmtTs(a.triggeredAt)}${a.restoredAt ? ` → ${gone ? '设备移除' : '恢复'} ${fmtTs(a.restoredAt)}` : ''}</div>
         <div class="a-device">${esc(a.deviceName || '')}${dur !== '进行中' && !gone ? ' · 持续 ' + dur : ''}${flags}</div>
       </div>
-      <span class="a-state ${a.restoredAt ? 'off' : 'on'}">${a.restoredAt ? (gone ? '已归档' : '已恢复') : '报警中'}</span>
+      <span class="a-state ${a.restoredAt ? 'off' : 'on'}">${a.restoredAt ? (gone ? '已归档' : '已恢复') : (a.suppressed ? '已抑制' : '报警中')}</span>
     </div>`;
   };
 
+  /* 进行中：根因在前、连带折叠在其下（#13）。历史保持时间倒序原样展示。 */
+  const agg = Lib.aggregateAlarms(cur);
+  const supTotal = agg.groups.reduce((n, g) => n + g.items.length, 0);
+  const curParts = [];
+  for (const g of agg.groups) {
+    curParts.push(renderOne(g.root));
+    if (g.items.length) {
+      curParts.push(`<div class="alarm-sup-note">连带 ${g.items.length} 条已抑制（根因：${esc(g.root.name)}）</div>`);
+      curParts.push(...g.items.map(a => renderOne(a)));
+    }
+  }
+  curParts.push(...agg.loose.map(a => renderOne(a)));
+
   $('alarm-current').innerHTML = cur.length
-    ? `<div class="alarm-date-head">进行中</div>` + cur.map(renderOne).join('')
+    ? `<div class="alarm-date-head">进行中${supTotal ? ` · ${supTotal} 条由根因抑制` : ''}</div>` + curParts.join('')
     : '<div class="empty-hint">当前没有报警，一切正常 ✓</div>';
 
   if (!hist.length) {
@@ -804,6 +821,10 @@ function varRowHTML(v = {}) {
       <label class="ve-flag"><input type="checkbox" class="ve-alarm"${v.isAlarm ? ' checked' : ''}>⚠ 报警位</label>
       <button class="ve-del" type="button">删除</button>
     </div>
+    <div class="ve-row ve-supp"${(v.isAlarm || v.isKey) ? '' : ' hidden'}>
+      <label class="ve-flag"><input type="checkbox" class="ve-root"${v.rootCause ? ' checked' : ''}>根因</label>
+      <select class="ve-sup" data-cur="${esc(v.suppressedBy || '')}"><option value="">不抑制（独立报警）</option></select>
+    </div>
     <div class="ve-row ve-ext"${v.isKey ? '' : ' hidden'}>
       <input class="ve-limit-hi" type="number" placeholder="上限" value="${v.limitHigh ?? ''}" step="any">
       <input class="ve-limit-lo" type="number" placeholder="下限" value="${v.limitLow ?? ''}" step="any">
@@ -815,6 +836,22 @@ function varRowHTML(v = {}) {
       <input class="ve-encoding" placeholder="编码(默认latin-1,中文填gbk)" value="${esc(v.encoding || '')}">
     </div>
   </div>`;
+}
+/* 抑制下拉选项：取同级变量名（排除自己），保留已配置值 */
+function refreshSupOptions() {
+  const items = [...$('var-editor-list').querySelectorAll('.var-editor-item')];
+  const names = items.map(it => it.querySelector('.ve-name').value.trim()).filter(Boolean);
+  for (const it of items) {
+    const sel = it.querySelector('.ve-sup');
+    if (!sel) continue;
+    const self = it.querySelector('.ve-name').value.trim();
+    const cur = (sel.value || sel.dataset.cur || '').trim();
+    sel.innerHTML = '<option value="">不抑制（独立报警）</option>'
+      + names.filter(n => n !== self)
+        .map(n => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
+    sel.dataset.cur = '';
+    if (!names.includes(cur) || cur === self) sel.value = '';
+  }
 }
 function openEditor(deviceId) {
   editingDeviceId = deviceId || null;
@@ -829,6 +866,7 @@ function openEditor(deviceId) {
   $('f-interval').value = dev ? (dev.pollInterval || 2) : 2;
   $('var-editor-list').innerHTML = (dev ? dev.variables : []).map(v => varRowHTML({ ...v, _tid: uid() })).join('')
     || varRowHTML({ name: '', type: 'Real', db: 1, offset: 0, bit: 0, unit: '', _tid: uid() });
+  refreshSupOptions();
   $('editor-delete').hidden = !dev;
   $('editor-modal').hidden = false;
 }
@@ -856,6 +894,12 @@ async function saveEditor() {
       isKey: item.querySelector('.ve-key').checked,
       isAlarm: item.querySelector('.ve-alarm').checked,
     };
+    /* 报警抑制（#13）：根因标记 + 被谁抑制（指向同设备另一变量名） */
+    const rootEl = item.querySelector('.ve-root');
+    if (rootEl && rootEl.checked) v.rootCause = true;
+    const supEl = item.querySelector('.ve-sup');
+    const sup = supEl ? supEl.value.trim() : '';
+    if (sup && sup !== v.name) v.suppressedBy = sup;
     /* String 专属：最大长度与编码（空值走桥接默认值） */
     if (v.type === 'String') {
       const ml = item.querySelector('.ve-maxlen').value.trim();
@@ -1824,10 +1868,16 @@ function bindEvents() {
       const ext = item.querySelector('.ve-ext');
       if (ext) ext.hidden = !e.target.checked;
     }
+    if (e.target.closest('.ve-key') || e.target.closest('.ve-alarm')) {
+      const sup = item.querySelector('.ve-supp');
+      if (sup) sup.hidden = !(item.querySelector('.ve-key').checked
+        || item.querySelector('.ve-alarm').checked);
+    }
     if (e.target.closest('.ve-type')) {
       const sr = item.querySelector('.ve-string-row');
       if (sr) sr.hidden = e.target.value !== 'String';
     }
+    if (e.target.closest('.ve-name')) refreshSupOptions();
   });
   $('device-list').addEventListener('click', e => {
     const edit = e.target.closest('[data-edit]');
@@ -1845,6 +1895,7 @@ function bindEvents() {
 
   $('btn-editor-add-var').onclick = () => {
     $('var-editor-list').insertAdjacentHTML('beforeend', varRowHTML({ name: '', type: 'Real', db: 1, offset: 0, bit: 0, unit: '', _tid: uid() }));
+    refreshSupOptions();
   };
   $('var-editor-list').addEventListener('click', e => {
     const del = e.target.closest('.ve-del');

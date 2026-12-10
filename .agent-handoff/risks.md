@@ -2,11 +2,13 @@
 
 ## Current Blockers
 
-- 桥接 8080 当前**运行中**（PID 27364，2026-12-10 12:26 实测 `/api/kb`、`/api/alarms/state`、WS 均正常；由 agent 后台任务启动，会话结束可能退出，长期运行需用户双击 `启动桥接.bat`）。PLC 192.168.1.60 仍离线。
-- Cloudflare v34 发布待用户确认（用户确认制，非技术 blocker）。
+- 桥接 8080 当前**运行中**（PID 28296，2026-12-10 13:20 重启加载 #13 代码；由 agent 后台任务启动，会话结束可能退出，长期运行需用户双击 `启动桥接.bat`）。PLC 192.168.1.60 仍离线。
+- Cloudflare v37 发布待用户确认（用户确认制，非技术 blocker；线上仍是 v31）。
 
 ## Current Risks
 
+- **#13 合并会降低报警记录粒度**：同一报警键 60 秒内「恢复→再触发」只留一条记录（`repeatCount` 累加），审计时看到的是「反复 N 次」而非 N 条独立记录。若现场需要逐次留痕（如用于考核或事故复盘），应把 `MERGE_WINDOW_MS` 调小或设为 0。**这是刻意的取舍，不是缺陷**。
+- **#13 抑制依赖配置正确性**：`suppressedBy` 指向的变量名写错（或改名后未同步）会导致「应该被抑制的报警照常刷屏」；反向写错（把独立故障配成抑制）会隐藏真实问题。改完配置后应在设备编辑器里核对一遍变量名。快照/backup 导入会保留这两个字段。
 - **wb-proxy 不自启**：每次 Docker Desktop 重启后容器 Exited(255)，Dify 模型调用报 `Failed to resolve 'wb-proxy'`（12-09 复发两次）。修复：`docker start wb-proxy`。
 - **前端 sync-devices 覆盖**：直接写 `bridge/data/devices.json` 会被在线前端的 IndexedDB 旧设备推回覆盖。设备变更必须走 WS API（unregister 立墓碑 + config）。
 - **桥接启动方式**：agent 后台任务启动的桥接在会话结束时可能被 Windows 终止；生产运行必须用 `启动桥接.bat`（用户双击）。

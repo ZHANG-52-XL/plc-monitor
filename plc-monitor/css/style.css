@@ -342,6 +342,10 @@ body {
 .ve-flags { display: flex; gap: 16px; align-items: center; }
 .ve-flag { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text2); cursor: pointer; }
 .ve-flag input { accent-color: var(--accent); width: 15px; height: 15px; }
+/* 报警抑制（#13）：根因勾选 + 抑制归属下拉 */
+.ve-row.ve-supp { align-items: center; gap: 12px; }
+.ve-row.ve-supp .ve-flag { flex: none; }
+.ve-row.ve-supp .ve-sup { flex: 1; }
 .ve-del { margin-left: auto; background: none; border: none; color: var(--red); font-size: 13px; cursor: pointer; padding: 2px 4px; font-family: inherit; }
 
 /* ---------- 弹层 ---------- */
@@ -458,6 +462,12 @@ body {
 .a-flag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: 1px; }
 .a-flag.ack { background: #E6F1FB; color: #00629b; }
 .a-flag.mute { background: var(--amber-bg); color: #8a5a00; }
+/* 报警抑制（#13）：连带报警弱化显示，但仍可见、可确认——不做隐藏式"消音" */
+.a-flag.sup { background: var(--gray-bg); color: var(--text2); }
+.alarm-item.suppressed { margin-left: 18px; border-left: 3px solid var(--border-soft); padding-left: 14px; background: var(--gray-bg); }
+.alarm-item.suppressed .a-name { font-weight: 500; color: var(--text2); }
+.alarm-sup-note { font-size: 12px; color: var(--text3); padding: 2px 4px 6px 30px; }
+.a-root { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--red-bg); color: #A32D2D; vertical-align: 1px; }
 
 /* ================= 智能体 · 语音播报（切片四） ================= */
 .tts-card { padding: 14px 16px; margin-bottom: 10px; border-left: 3px solid var(--border); transition: border-color var(--tr); }

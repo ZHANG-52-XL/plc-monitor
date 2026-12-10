@@ -362,3 +362,54 @@ test('agentQuick: AI 入口打开问答面板且说明需联网启用', () => {
   assert.ok(r.summary.includes('联网并启用'));
   assert.equal(Lib.agentQuick('unknown', {}, 1000), null);
 });
+
+/* ---------- 报警聚合 #13（根因 → 连带） ---------- */
+test('aggregateAlarms: 无根因时全部为独立报警', () => {
+  const r = Lib.aggregateAlarms([
+    { id: 'a', name: '气压低', triggeredAt: 1 },
+    { id: 'b', name: '过热', triggeredAt: 2 },
+  ]);
+  assert.equal(r.groups.length, 0);
+  assert.equal(r.loose.length, 2);
+});
+test('aggregateAlarms: 根因下挂连带，连带不再重复出现在独立列表', () => {
+  const r = Lib.aggregateAlarms([
+    { id: 'r', name: '急停', rootCause: true, triggeredAt: 3 },
+    { id: 'd', name: '报警码', suppressed: true, rootAlarmId: 'r', triggeredAt: 2 },
+    { id: 'l', name: '气压低', triggeredAt: 1 },
+  ]);
+  assert.equal(r.groups.length, 1);
+  assert.equal(r.groups[0].root.id, 'r');
+  assert.deepEqual(r.groups[0].items.map(a => a.id), ['d']);
+  assert.deepEqual(r.loose.map(a => a.id), ['l']);
+});
+test('aggregateAlarms: 已恢复记录不参与聚合', () => {
+  const r = Lib.aggregateAlarms([
+    { id: 'r', name: '急停', rootCause: true, triggeredAt: 3 },
+    { id: 'd', name: '报警码', suppressed: true, rootAlarmId: 'r', triggeredAt: 2, restoredAt: 9 },
+  ]);
+  assert.equal(r.groups.length, 1);
+  assert.equal(r.groups[0].items.length, 0);
+});
+test('aggregateAlarms: 根因已不在活跃列表时孤儿降级为独立报警', () => {
+  const r = Lib.aggregateAlarms([
+    { id: 'd', name: '报警码', suppressed: true, rootAlarmId: 'gone', triggeredAt: 2 },
+  ]);
+  assert.equal(r.groups.length, 0);
+  assert.deepEqual(r.loose.map(a => a.id), ['d']);
+});
+test('aggregateAlarms: 非法入参安全返回空结构', () => {
+  for (const bad of [null, undefined, 'x', 3, {}]) {
+    const r = Lib.aggregateAlarms(bad);
+    assert.deepEqual(r, { groups: [], loose: [] });
+  }
+});
+test('aggregateAlarms: 纯函数，不改入参', () => {
+  const list = [
+    { id: 'r', name: '急停', rootCause: true, triggeredAt: 3 },
+    { id: 'd', name: '报警码', suppressed: true, rootAlarmId: 'r', triggeredAt: 2 },
+  ];
+  const snap = JSON.stringify(list);
+  Lib.aggregateAlarms(list);
+  assert.equal(JSON.stringify(list), snap);
+});
