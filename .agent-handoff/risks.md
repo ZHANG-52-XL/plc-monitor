@@ -40,6 +40,12 @@ SSH key generated (`~/.ssh/id_ed25519_plc`, ed25519, no passphrase), public key 
 - Whether and when to resume parked `feature/wf-view` static workflow work.
 - A12 real PLC site status: UNKNOWN; requires user on-site execution and feedback.
 
+## 2026-12-10 12:36
+
+- **Remaining AI quota is not observable from this project** (verified, not assumed): `OPTIONS /.cloud/llm/chat/completions` → 204 and `GET` → 401 carry no `X-RateLimit-*`, `quota`, or `usage` headers, and `llm_call_sync` reads only the response body. The new `llm-usage.json` counter answers 「本机用了多少次」 only. Do not tell the user a remaining-call number.
+- **The counter under-counts after a bridge restart**: it persists to disk, so totals survive restarts, but any calls made before 2026-12-10 12:34 (and any made while the bridge was down) are not counted. Treat the number as "since the counter existed", not lifetime.
+- **Rate-limited requests are intentionally not counted**: 429 responses and disabled-config refusals never reach the model, so `ok+fail` is a lower bound on HTTP hits but an accurate count of model calls.
+
 ## 2026-12-10 12:30
 
 - **E10 scores 0 today because the context is thin, not because the judge is wrong**: `build_llm_context` lists device names without a count and omits alarms entirely when there are zero, so the model honestly answered 「无法确定」. Fixing this means stating 「共 N 台设备」 and 「当前无进行中报警」 in the context — that is #12 scope, deliberately not done here. Do not "fix" E10 by loosening the judge.

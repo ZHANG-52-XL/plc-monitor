@@ -1,5 +1,13 @@
 # Current Work Log
 
+## 2026-12-10 12:36: Local AI usage counter (quota not queryable)
+
+- User asked how many AI calls are available. Probed the免密钥 channel: `OPTIONS` → 204 and `GET` → 401, neither carries `X-RateLimit-*`, `quota`, or `usage` headers; `llm_call_sync` never reads response headers. Conclusion recorded honestly: remaining quota lives server-side and cannot be read from the bridge.
+- Implemented local accounting per the user's choice: `Store.llm_usage()` / `bump_llm_usage()` persist `bridge/data/llm-usage.json` with separate ok/fail counters plus `lastAt`/`lastError`; disk failure only logs a warning and never blocks the answer.
+- Counted at real model calls only: success + all four error branches in both `_llm_ask_json` and `_llm_ask_sse`; rate-limited (429) and disabled-config paths deliberately excluded.
+- `GET /api/llm` now returns `usage`; settings status line shows 「本机已调用 N 次（失败 M 次）」; `eval_agent.py` reports the before/after delta and writes it into the run record header.
+- Verified 0 → 1 on a real single-question run (`eval/runs/2026-12-10_1234.md`); E10 scored 1/2 this time — the model said 「共1台」 correctly and honestly declined on alarms, confirming the remaining gap is `build_llm_context` (#12).
+
 ## 2026-12-10 12:30: E10 dynamic scoring per live snapshot (checklist #4)
 
 - User decided E10 must be graded against the state at run time, not a fixed answer.

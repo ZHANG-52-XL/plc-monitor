@@ -1267,7 +1267,7 @@ async function fetchLLM() {
     const r = await fetch(kbApiUrl('/api/llm'), { cache: 'no-store' });
     if (!r.ok) return;
     const d = await r.json();
-    if (d.ok) { state.llm = { enabled: d.enabled, configured: d.configured, model: d.model }; renderAIStatus(); syncAICompose(); }
+    if (d.ok) { state.llm = { enabled: d.enabled, configured: d.configured, model: d.model, usage: d.usage || null }; renderAIStatus(); syncAICompose(); }
   } catch (e) { /* 桥接未连接：状态行给出提示，不编造 */ }
 }
 function renderAIStatus() {
@@ -1287,7 +1287,13 @@ function renderAIStatus() {
   if (!l) { el.textContent = '未连接桥接——AI 问答需桥接电脑在线'; el.className = 'ai-status off'; return; }
   if (!l.configured) { el.textContent = 'AI 未配置：请在桥接电脑设置 llm-config.json'; el.className = 'ai-status off'; return; }
   if (!l.enabled) { el.textContent = 'AI 兜底未启用：需在桥接的 llm-config.json 中把 enabled 设为 true'; el.className = 'ai-status off'; return; }
-  el.textContent = `AI 已就绪（${esc(l.model || 'auto')}）· 现场信息由桥接自动附带`;
+  let used = '';
+  if (l.usage) {
+    const total = (l.usage.ok || 0) + (l.usage.fail || 0);
+    used = ` · 本机已调用 ${total} 次`;
+    if (l.usage.fail) used += `（失败 ${l.usage.fail} 次）`;
+  }
+  el.textContent = `AI 已就绪（${esc(l.model || 'auto')}）· 现场信息由桥接自动附带${used}`;
   el.className = 'ai-status on';
 }
 function renderAIThread() {

@@ -152,6 +152,18 @@ def snapshot_text(snap):
     return head
 
 
+def fetch_usage(base_url):
+    """取桥接本地累计调用次数（成功+失败）。取不到返回 None。
+    只能回答「本机用了多少次」——剩余额度在服务端，桥接查不到。"""
+    try:
+        with urllib.request.urlopen(base_url.rstrip("/") + "/api/llm", timeout=6) as resp:
+            d = json.loads(resp.read().decode("utf-8", errors="replace"))
+        u = d.get("usage") or {}
+        return int(u.get("ok") or 0) + int(u.get("fail") or 0)
+    except Exception:
+        return None
+
+
 def judge(item, answer):
     """预判：返回 (建议分, 命中组数, 总组数, 敏感词列表)。仅供提示。"""
     groups = item.get("key_points") or []
@@ -189,6 +201,8 @@ def main():
         snap = fetch_snapshot(args.base_url)
         print(snapshot_text(snap) if snap else "失败（动态题将跳过预判）")
 
+    usage_before = fetch_usage(args.base_url)
+
     rows = []
     for i, item in enumerate(items):
         if i:
@@ -221,6 +235,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
 
     ok_rows = [r for r in rows if r["ok"]]
+    usage_after = fetch_usage(args.base_url)
     scored = [r for r in ok_rows if r.get("score") is not None]
     total_score = sum(r["score"] for r in scored)
     bad_count = sum(1 for r in ok_rows if r["bad"])
@@ -231,6 +246,9 @@ def main():
         "",
         "> 题库版本 %s ｜ 桥接 %s" % (version, args.base_url),
         "> 当次快照：%s" % snapshot_text(snap),
+        "> 本次消耗：%s" % (
+            "%d 次（桥接累计 %d → %d）" % (usage_after - usage_before, usage_before, usage_after)
+            if (usage_before is not None and usage_after is not None) else "未知（未取到桥接计数）"),
         "> **预判分由关键词命中自动生成，必须人工复核后定稿。**",
         "",
         "| 题号 | 预判 | 命中组 | 敏感词 | 人工分 |",
@@ -269,6 +287,9 @@ def main():
     out.write_text("\n".join(lines), encoding="utf-8")
 
     print("\n预判合计 %d/%d，敏感词提示 %d 次" % (total_score, max_score, bad_count))
+    if usage_before is not None and usage_after is not None:
+        print("桥接累计调用 %d → %d 次（本次 %d 次）" % (
+            usage_before, usage_after, usage_after - usage_before))
     print("已写入：%s" % out)
     print("提醒：预判不等于得分，请打开文件逐条复核。")
 

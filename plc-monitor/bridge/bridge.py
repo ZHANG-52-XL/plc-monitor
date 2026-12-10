@@ -533,6 +533,30 @@ class Store:
     def recent_alarms(self, n):
         return self.alarms[:n]
 
+    def llm_usage(self):
+        """AI 调用累计次数（本地记账）。额度在服务端查不到，这里只回答「用了多少次」。"""
+        try:
+            d = json.loads((self.dir / "llm-usage.json").read_text(encoding="utf-8"))
+            return {"ok": int(d.get("ok") or 0), "fail": int(d.get("fail") or 0),
+                    "lastAt": d.get("lastAt"), "lastError": d.get("lastError") or ""}
+        except (OSError, ValueError):
+            return {"ok": 0, "fail": 0, "lastAt": None, "lastError": ""}
+
+    def bump_llm_usage(self, ok, note=""):
+        """成功/失败各计一次。落盘失败只告警，绝不影响问答本身。"""
+        d = self.llm_usage()
+        d["ok" if ok else "fail"] += 1
+        d["lastAt"] = int(time.time() * 1000)
+        if not ok:
+            d["lastError"] = str(note)[:160]
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            (self.dir / "llm-usage.json").write_text(
+                json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            LOG.warning("[AI] 用量计数落盘失败（不影响问答）")
+        return d
+
     def add_alarms(self, events):
         """把报警事件并入历史（新的在前），落盘并滚动裁剪。"""
         for rec in events:
@@ -1749,13 +1773,16 @@ def llm_call_stream(cfg, question, context=""):
 
 
 async def llm_get_handler(request):
-    """AI 兜底状态：是否启用 + 配置是否完整（不回传 publishableKey 明文）。"""
+    """AI 兜底状态：是否启用 + 配置是否完整（不回传 publishableKey 明文）+ 本地调用计数。
+    注意：额度在服务端，桥接只能统计「本机调用过多少次」，查不到「还剩多少次」。"""
     cfg = request.app["llm"]
     configured = bool(cfg["endpoint"] and cfg["publishableKey"] and cfg["origin"])
     dify = request.app.get("dify") or {}
+    usage = request.app["monitor"].store.llm_usage()
     return web.json_response({"ok": True, "enabled": cfg["enabled"],
                               "configured": configured, "model": LLM_MODEL,
-                              "difyEnabled": bool(dify.get("enabled"))})
+                              "difyEnabled": bool(dify.get("enabled")),
+                              "usage": usage})
 
 
 async def dify_backup_handler(request):
@@ -1812,7 +1839,8 @@ async def llm_ask_handler(request):
 
 async def _llm_ask_json(request, cfg, question, ip):
     """旧版单步 JSON 行为（逻辑原样保留）。"""
-    context = build_llm_context(request.app["monitor"].store)
+    store = request.app["monitor"].store
+    context = build_llm_context(store)
     loop = asyncio.get_running_loop()
     try:
         answer = await loop.run_in_executor(None, llm_call_sync, cfg, question, context)
@@ -1823,22 +1851,27 @@ async def _llm_ask_json(request, cfg, question, ip):
         except Exception:
             pass
         LOG.warning("[AI] 服务返回 HTTP %s：%s", e.code, detail)
+        store.bump_llm_usage(False, "HTTP %s" % e.code)
         return web.json_response({"ok": False,
                                   "error": f"AI 服务返回错误（HTTP {e.code}）。可到工作台「AI」入口重试；本地报警与对策不受影响。"},
                                  status=502)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         LOG.warning("[AI] 网络/超时失败：%s", e)
+        store.bump_llm_usage(False, "网络/超时")
         return web.json_response({"ok": False,
                                   "error": "连接 AI 服务失败（网络不通或超时）。请检查桥接电脑联网；本地报警与对策不受影响。"},
                                  status=502)
     except (ValueError, RuntimeError) as e:
         LOG.warning("[AI] 配置/响应异常：%s", e)
+        store.bump_llm_usage(False, str(e)[:80])
         return web.json_response({"ok": False, "error": str(e)}, status=502)
     except Exception as e:
         LOG.exception("[AI] 未预期的问答失败")
+        store.bump_llm_usage(False, "未预期异常")
         return web.json_response({"ok": False,
                                   "error": "AI 问答暂时不可用：" + str(e)[:120]}, status=502)
     LOG.info("[AI] 问答成功（来源 %s，问题 %d 字，回答 %d 字）", ip, len(question), len(answer))
+    store.bump_llm_usage(True)
     return web.json_response({"ok": True, "answer": answer, "model": LLM_MODEL,
                               "notice": "AI 生成仅供参考，请以现场实际情况和规程为准"})
 
@@ -1858,11 +1891,11 @@ async def _llm_ask_sse(request, cfg, question):
 
     ip = request.remote or "?"
     loop = asyncio.get_running_loop()
+    store = request.app["monitor"].store
     t0 = time.time()
     try:
         await send({"type": "step", "step": "security", "label": "安全边界", "state": "done",
                     "summary": "全程只读 · 不写 PLC"})
-        store = request.app["monitor"].store
         context = build_llm_context(store)
         n_active = len([a for a in (getattr(store, "alarms", []) or []) if not a.get("restoredAt")])
         n_dev = len(getattr(store, "devices", {}) or {})
@@ -1914,6 +1947,7 @@ async def _llm_ask_sse(request, cfg, question):
             except Exception:
                 pass
             LOG.warning("[AI] 服务返回 HTTP %s：%s", e.code, detail)
+            store.bump_llm_usage(False, "HTTP %s" % e.code)
             await send({"type": "error", "step": "llm",
                         "message": f"AI 服务返回错误（HTTP {e.code}）。可到工作台「AI」入口重试；本地报警与对策不受影响。"})
             await send({"type": "end"})
@@ -1921,6 +1955,7 @@ async def _llm_ask_sse(request, cfg, question):
             return resp
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             LOG.warning("[AI] 网络/超时失败：%s", e)
+            store.bump_llm_usage(False, "网络/超时")
             await send({"type": "error", "step": "llm",
                         "message": "连接 AI 服务失败（网络不通或超时）。请检查桥接电脑联网；本地报警与对策不受影响。"})
             await send({"type": "end"})
@@ -1928,12 +1963,14 @@ async def _llm_ask_sse(request, cfg, question):
             return resp
         except (ValueError, RuntimeError) as e:
             LOG.warning("[AI] 配置/响应异常：%s", e)
+            store.bump_llm_usage(False, str(e)[:80])
             await send({"type": "error", "step": "llm", "message": str(e)})
             await send({"type": "end"})
             await resp.write_eof()
             return resp
         except Exception as e:
             LOG.exception("[AI] 未预期的问答失败")
+            store.bump_llm_usage(False, "未预期异常")
             await send({"type": "error", "step": "llm", "message": "AI 问答暂时不可用：" + str(e)[:120]})
             await send({"type": "end"})
             await resp.write_eof()
@@ -1946,6 +1983,7 @@ async def _llm_ask_sse(request, cfg, question):
                     "summary": f"共 {len(answer)} 字 · 总耗时 {total}s"})
         LOG.info("[AI] 问答成功（SSE 轨迹，来源 %s，问题 %d 字，回答 %d 字，总耗时 %.1fs）",
                  ip, len(question), len(answer), total)
+        store.bump_llm_usage(True)
         await send({"type": "answer", "answer": answer, "model": LLM_MODEL,
                     "notice": "AI 生成仅供参考，请以现场实际情况和规程为准"})
         await send({"type": "end"})

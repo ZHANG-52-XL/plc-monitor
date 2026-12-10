@@ -2,6 +2,12 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `python -m py_compile bridge/bridge.py tools/eval_agent.py` + `node --check js/app.js` | passed | Syntax OK after usage-counter edits. |
+| 2026-12-10 | `python tests/test_bridge.py` | 213/213 passed | No regression from `bump_llm_usage` insertion points. |
+| 2026-12-10 | `node tests/audit_static.test.cjs` | 14/14 passed | First run failed on deploy drift after editing `js/app.js`; fixed by `cp js/app.js deploy/js/app.js`. |
+| 2026-12-10 | `node tests/test_lib.test.cjs` | 46/46 passed | Unaffected but re-run for completeness. |
+| 2026-12-10 | `GET /api/llm` after bridge restart | passed | Returns `usage: {ok:0,fail:0,...}` on a fresh counter. |
+| 2026-12-10 | `python tools/eval_agent.py --only E10` (second run) | 1/2 predicted, counter 0→1 | Record `eval/runs/2026-12-10_1234.md`; header shows 「本次消耗：1 次（桥接累计 0 → 1）」. Answer: 「现场PLC，共1台」+ honest refusal on alarms. |
 | 2026-12-10 | `fetch_snapshot` against running bridge | passed | Returned 设备 1 台（现场PLC）/ 进行中报警 0 条 at 12:26:29; WS frames `alarms`+`devices` parsed, active filter uses `restoredAt`. |
 | 2026-12-10 | `snapshot_key_points` + `judge` on 5 synthetic answers | passed | Correct answer 2/2; wrong alarm count 1/2; 「两台」variant recognised after fix; fabricated 「空压机」→ 0 points + flag; partial-credit limitation documented (device-count-only answer scores 1). |
 | 2026-12-10 | `python -m py_compile tools/eval_agent.py` | passed | Syntax OK after edits. |
