@@ -47,6 +47,7 @@
 - **项目**：`plc-monitor` —— 西门子 S7-1200 只读监控 PWA（`plc-monitor/`）+ Python 桥接（`bridge/bridge.py`）+ 本地 Dify 智能体（8081，报警处置方案）。
 - **目录**：必须用 `D://my-fitness-app` 打开。换目录会导致 `.agent-handoff/` 与 `.workbuddy/memory/` 找不到，等于失忆。
 - **跑起来**：双击 `plc-monitor\启动桥接.bat`（崩溃 5 秒自重启）；手机开 `http://<电脑IP>:8080`。
+- **切换账号时（2026-12-10 22:20）**：桥接 8080 与 Docker/Dify 8081 **均已停止**（Docker Desktop 未运行，日志最后活动 21:04）。新会话先启动 **Docker Desktop**，再双击 `启动桥接.bat`；bat 会自动拉起 wb-proxy 与 Dify 备份。二者与 WorkBuddy 账号无关，但换号期间不会被自动启动。
 - **红线**：绝不写 PLC（纯只读）；不加登录/云同步/外网暴露；发布上线与改生产配置必须用户确认；测试全绿才提交。
 - **读哪里**：本快照 → `backlog.md`（待办与优先级）→ `validation.md`（最近验证过的命令与结果）→ `risks.md`（踩过的坑）→ `decisions.md`（为什么这么定）。
 - **当前一句话**：Dify v7 已发布并端到端验证（命中对策库并引用条目）；#27 实测「代码节点够不到桥接、插件可通」；#4 基线人工 20/20（兜底通道）；桥接由 bat 托管；PLC 因网线未接不可达（`以太网` Disconnected）。
