@@ -2,6 +2,10 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `python tests/test_bridge.py` | 241/241 passed | Ring buffer added 28 cases; no regression in the previous 213. |
+| 2026-12-10 | Demo instance on port 8099 → `GET /api/history/dev-hist?minutes=10` | 200, 4 summaries | Also verified 404 for unknown device, `minutes=999`→60, `minutes=abc`→10. Temp data dir, 8080 untouched. |
+| 2026-12-10 | `GET /api/history/live-plc-01` on the real bridge | 200 but `points: 0` | PLC 192.168.1.60 is offline, so no samples are recorded. Expected; real trend needs the PLC powered. |
+| 2026-12-10 | `node tests/test_lib.test.cjs` / `node tests/audit_static.test.cjs` | 46 pass / 14 pass, 0 fail | No frontend change, run as regression guard. |
 | 2026-12-10 | `python -m py_compile bridge/bridge.py tools/eval_agent.py` + `node --check js/app.js` | passed | Syntax OK after usage-counter edits. |
 | 2026-12-10 | `python tests/test_bridge.py` | 213/213 passed | No regression from `bump_llm_usage` insertion points. |
 | 2026-12-10 | `node tests/audit_static.test.cjs` | 14/14 passed | First run failed on deploy drift after editing `js/app.js`; fixed by `cp js/app.js deploy/js/app.js`. |

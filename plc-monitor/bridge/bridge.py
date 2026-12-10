@@ -48,6 +48,7 @@ import time
 import uuid
 import urllib.error
 import urllib.request
+from collections import deque
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -572,6 +573,228 @@ class Store:
         self.save_alarms()
 
 
+# ---------------------------------------------------------------- 历史趋势（切片八：环形缓冲）
+# 只存内存、绝不落盘：趋势回答的是「最近怎么样」，不是审计证据；落盘会拖慢采集且占磁盘。
+# 内存实测（单设备 13 变量、2 秒采样、缓冲半满）：约 0.35 MB；满负荷上限约 0.7–1.3 MB。
+# 这是按 Python 对象开销估算的区间，不是按裸字节数。
+HISTORY_MAXLEN_NUM = 1800     # 数值：1800 × 2 秒 ≈ 60 分钟
+HISTORY_MAXLEN_BOOL = 300     # Bool 只在翻转时追加；心跳 10 秒一次翻转 → 300 点覆盖约 50 分钟
+HISTORY_MAXLEN_TEXT = 50      # 文本同理，只在变化时追加
+HISTORY_MAX_DEVICES = 8       # 设备数上限：超出不再记录（采集与报警不受任何影响）
+HISTORY_MAX_MINUTES = 60      # 单次查询最长回看（受 maxlen 实际覆盖时长限制）
+
+_HISTORY_KIND_BY_TYPE = {
+    "bool": "bool",
+    "string": "text",
+    "wstring": "text",
+}
+
+
+def history_kind(vtype):
+    """把 PLC 变量类型归成三种存储策略：bool / text / num。"""
+    return _HISTORY_KIND_BY_TYPE.get(str(vtype or "Real").strip().lower(), "num")
+
+
+class VarHistory:
+    """单变量环形缓冲。Bool 与文本只在值变化时追加，数值每次采样追加。"""
+
+    __slots__ = ("kind", "points", "last")
+
+    def __init__(self, kind="num"):
+        self.kind = kind
+        if kind == "bool":
+            self.points = deque(maxlen=HISTORY_MAXLEN_BOOL)
+        elif kind == "text":
+            self.points = deque(maxlen=HISTORY_MAXLEN_TEXT)
+        else:
+            self.points = deque(maxlen=HISTORY_MAXLEN_NUM)
+        self.last = None
+
+    def add(self, ts, value):
+        """追加一个采样点。返回是否真的写入（Bool/文本未变化时返回 False）。"""
+        if self.kind in ("bool", "text"):
+            if self.points and self.points[-1][1] == value:
+                self.last = value
+                return False
+        self.points.append((ts, value))
+        self.last = value
+        return True
+
+    def window(self, since_ms):
+        """取窗口内的点。若窗口前的最后一个点存在，一并带上作起点锚点，
+        这样「前 10 分钟从 0.71 涨到 0.82」里的 0.71 不会因为刚好在窗口外而丢失。"""
+        pts = list(self.points)
+        if not pts:
+            return []
+        idx = None
+        for i, (ts, _) in enumerate(pts):
+            if ts >= since_ms:
+                idx = i
+                break
+        if idx is None:
+            return pts[-1:]      # 全部早于窗口：只给最后一个点，不假装有趋势
+        return pts[max(0, idx - 1):]
+
+    def summary(self, since_ms):
+        """窗口摘要。返回 None 表示无数据。"""
+        win = self.window(since_ms)
+        if not win:
+            return None
+        span_ms = win[-1][0] - win[0][0]
+        if self.kind == "bool":
+            changes = 0
+            last_change_ts = None
+            for i in range(1, len(win)):
+                if bool(win[i][1]) != bool(win[i - 1][1]):
+                    changes += 1
+                    last_change_ts = win[i][0]
+            return {"kind": "bool", "current": 1 if win[-1][1] else 0,
+                    "changes": changes, "lastChangeTs": last_change_ts,
+                    "points": len(win), "spanMs": span_ms}
+        if self.kind == "text":
+            changed = len(win) > 1 and win[-1][1] != win[0][1]
+            return {"kind": "text", "current": win[-1][1],
+                    "previous": win[0][1] if changed else None,
+                    "changed": changed, "points": len(win), "spanMs": span_ms}
+
+        vals = [(ts, v) for ts, v in win if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        if not vals:
+            return None
+        first_ts, first = vals[0]
+        last_ts, last = vals[-1]
+        nums = [v for _, v in vals]
+        lo, hi = min(nums), max(nums)
+        delta = last - first
+        span = hi - lo
+        # 方向判定用「前后半段均值差」，不用首尾差——首尾值受采样相位影响，
+        # ±0.3 的来回波动会因窗口起点正好落在谷底而被误判成上升。
+        half = max(1, len(nums) // 2)
+        front = sum(nums[:half]) / half
+        back = sum(nums[-half:]) / half
+        drift = back - front
+        if span <= 0 or abs(drift) < span * 0.25:
+            direction = "flat"
+        else:
+            direction = "up" if drift > 0 else "down"
+        return {"kind": "num", "first": first, "last": last, "min": lo, "max": hi,
+                "delta": delta, "drift": round(drift, 4), "direction": direction,
+                "points": len(vals), "spanMs": span_ms,
+                "firstTs": first_ts, "lastTs": last_ts}
+
+    def describe(self, name, since_ms, now_ms):
+        """生成一行中文趋势描述，供 #12 上下文打包直接塞给 AI。"""
+        s = self.summary(since_ms)
+        if not s:
+            return None
+        mins = max(1, round((now_ms - since_ms) / 60000.0))
+        if s["kind"] == "bool":
+            if s["changes"] == 0:
+                ago = ""
+                if s["current"]:
+                    ago = "（窗口内无变化）"
+                return f"{name} 前{mins}分钟 0 次翻转，当前 {s['current']}{ago}"
+            ago = ""
+            if s.get("lastChangeTs"):
+                ago = "，%.0f 秒前最后一次翻转" % max(0, (now_ms - s["lastChangeTs"]) / 1000.0)
+            return f"{name} 前{mins}分钟 翻转 {s['changes']} 次，当前 {s['current']}{ago}"
+        if s["kind"] == "text":
+            if not s["changed"]:
+                return f"{name} 前{mins}分钟 未变（{s['current']}）"
+            return f"{name} 前{mins}分钟 由 {s['previous']} 变为 {s['current']}"
+        arrow = {"up": "↑", "down": "↓", "flat": "≈"}[s["direction"]]
+        if s["min"] == s["max"]:
+            return f"{name} 前{mins}分钟 未变（{s['last']}）"
+        if s["direction"] == "flat":
+            # 净漂移不足量程 25%：明说「来回波动」，不要给出会误导成上升的 +delta
+            return (f"{name} 前{mins}分钟 来回波动，区间 {s['min']}–{s['max']}"
+                    f"（当前 {s['last']}）")
+        return (f"{name} 前{mins}分钟 {s['first']} → {s['last']}"
+                f"（{arrow} {s['delta']:+.2f}，区间 {s['min']}–{s['max']}）")
+
+
+class HistoryStore:
+    """按设备分桶的历史缓冲。record() 在采集循环里调用，必须极轻——不落盘、不抛异常。"""
+
+    def __init__(self, max_devices=HISTORY_MAX_DEVICES):
+        self.max_devices = max_devices
+        self.buckets = {}       # dev_id -> {varName: VarHistory}
+        self.skipped = set()    # 因超上限未记录的设备（只记一次日志）
+
+    def record(self, dev_id, cfg, values, ts):
+        """记录一次采样。任何异常都在内部吞掉：趋势是增强功能，绝不能影响采集与报警。"""
+        if not values:
+            return
+        try:
+            bucket = self.buckets.get(dev_id)
+            if bucket is None:
+                if len(self.buckets) >= self.max_devices:
+                    if dev_id not in self.skipped:
+                        self.skipped.add(dev_id)
+                        LOG.warning("[趋势] 设备数超过 %d，%s 不记录趋势（采集不受影响）",
+                                    self.max_devices, dev_id)
+                    return
+                bucket = self.buckets[dev_id] = {}
+            kinds = {v.get("name"): history_kind(v.get("type"))
+                     for v in (cfg.get("variables") or [])}
+            for name, val in values.items():
+                kind = kinds.get(name, "num")
+                h = bucket.get(name)
+                if h is None or h.kind != kind:
+                    h = bucket[name] = VarHistory(kind)
+                h.add(ts, val)
+        except Exception as e:      # noqa: BLE001 - 兜底：绝不让趋势记录打断采集
+            LOG.warning("[趋势] 记录失败（忽略）：%s", e)
+
+    def drop(self, dev_id):
+        self.buckets.pop(dev_id, None)
+        self.skipped.discard(dev_id)
+
+    def summary(self, dev_id, minutes=10, now_ms=None):
+        now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        minutes = max(1, min(int(minutes), HISTORY_MAX_MINUTES))
+        since = now_ms - minutes * 60 * 1000
+        bucket = self.buckets.get(dev_id) or {}
+        out = {}
+        for name, h in bucket.items():
+            s = h.summary(since)
+            if s:
+                out[name] = s
+        return out
+
+    def describe(self, dev_id, minutes=10, now_ms=None, only_changed=False):
+        """返回中文趋势行列表。only_changed=True 时只保留「有变化或当前为 1」的变量，
+        用于压掉一堆「未变」噪声（AI 上下文有长度预算）。"""
+        now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
+        minutes = max(1, min(int(minutes), HISTORY_MAX_MINUTES))
+        since = now_ms - minutes * 60 * 1000
+        bucket = self.buckets.get(dev_id) or {}
+        lines = []
+        for name, h in bucket.items():
+            s = h.summary(since)
+            if not s:
+                continue
+            if only_changed:
+                interesting = (s.get("changes", 0) > 0 or s.get("changed")
+                               or s.get("current") == 1 or s.get("direction") in ("up", "down"))
+                if not interesting:
+                    continue
+            line = h.describe(name, since, now_ms)
+            if line:
+                lines.append(line)
+        return lines
+
+    def stats(self):
+        """内存与覆盖情况，供接口与排查使用（不猜，按实际对象数算）。"""
+        total_points = 0
+        per_device = {}
+        for dev_id, bucket in self.buckets.items():
+            n = sum(len(h.points) for h in bucket.values())
+            per_device[dev_id] = {"vars": len(bucket), "points": n}
+            total_points += n
+        return {"devices": len(self.buckets), "points": total_points,
+                "maxDevices": self.max_devices, "perDevice": per_device}
+
+
 # ---------------------------------------------------------------- 语音播报
 def normalize_tts_config(base, body):
     """TTS 配置校验：只接受白名单字段与合法范围；返回 (新配置, 错误文案)。
@@ -860,6 +1083,7 @@ class Monitor:
         self._had_err = set()       # 出现过错误、尚未打印「已恢复」的设备
         self.sessions = {}          # device_id -> S7Session（真实模式长连接）
         self.pools = {}             # device_id -> 单线程执行器（snap7 阻塞调用移出事件循环）
+        self.history = HistoryStore()  # 内存环形缓冲（#11）：趋势数据来源，不落盘
 
     def _executor(self, dev_id):
         """每设备一个单线程执行器：会话被固定在同一线程使用，且不会并发。"""
@@ -897,6 +1121,7 @@ class Monitor:
         ex = self.pools.pop(dev_id, None)
         if ex:
             ex.shutdown(wait=False)
+        self.history.drop(dev_id)   # 设备注销即释放其趋势缓冲，避免内存泄漏
 
     async def _poll_cell(self, dev_id, cfg, loop):
         """cell 设备采集（S1）：PLC 作为汇聚点，复用 S7Session 长连接读取。
@@ -1218,6 +1443,8 @@ class Monitor:
                         self._executor(dev_id), sess.read, key,
                         cfg.get("variables", []))
                 ts = int(time.time() * 1000)
+                # 先记趋势再广播：趋势是 #12 的数据来源，记录本身不抛异常、不落盘
+                self.history.record(dev_id, cfg, values, ts)
                 await self.broadcast({"type": "data", "deviceId": dev_id,
                                       "ts": ts, "values": values})
                 for rec in self.eval_alarms(cfg, values, ts):
@@ -1804,6 +2031,27 @@ async def dify_backup_handler(request):
                               "latest": latest_name, "days": days})
 
 
+async def history_handler(request):
+    """设备历史趋势（只读，内存数据，不落盘）。
+    GET /api/history/{deviceId}?minutes=10
+    返回结构化摘要 + 中文描述行（与 #12 塞给 AI 的内容完全一致，便于核对）。"""
+    dev_id = request.match_info.get("device_id") or ""
+    try:
+        minutes = int(request.query.get("minutes") or 10)
+    except (TypeError, ValueError):
+        minutes = 10
+    minutes = max(1, min(minutes, HISTORY_MAX_MINUTES))
+    mon = request.app["monitor"]
+    if dev_id not in mon.store.devices:
+        return web.json_response({"ok": False, "error": "设备不存在"}, status=404)
+    return web.json_response({
+        "ok": True, "deviceId": dev_id, "minutes": minutes,
+        "summary": mon.history.summary(dev_id, minutes),
+        "lines": mon.history.describe(dev_id, minutes),
+        "stats": mon.history.stats(),
+    })
+
+
 async def llm_ask_handler(request):
     """AI 问答兜底：问题 + 桥接侧现场上下文 → WorkBuddy 免密钥 LLM。
     失败一律如实返回错误文案，前端展示跳转入口，绝不编造答案。"""
@@ -2225,6 +2473,7 @@ def main():
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/auth-check", auth_check_handler)
     app.router.add_get("/api/kb", kb_get_handler)
+    app.router.add_get("/api/history/{device_id}", history_handler)
     app.router.add_post("/api/kb/unlock", kb_unlock_handler)
     app.router.add_post("/api/kb", kb_post_handler)
     app.router.add_get("/api/alarms/state", alarms_state_handler)

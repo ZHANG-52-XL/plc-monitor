@@ -230,6 +230,129 @@ def test_ws_demo():
 
 
 # ================================================================ 3) 报警边沿判定与落盘（纯逻辑）
+def test_history():
+    """#11 环形缓冲：纯逻辑，不启服务、不落盘、不依赖真机。"""
+    print("\n[3b] 历史趋势环形缓冲（纯逻辑）")
+    import bridge
+
+    cfg = {"id": "d1", "name": "设备A", "variables": [
+        {"name": "计数", "type": "Int"},
+        {"name": "坐标", "type": "Real"},
+        {"name": "运行", "type": "Bool"},
+        {"name": "版本", "type": "String"},
+    ]}
+    h = bridge.HistoryStore()
+    t0, step = 1_700_000_000_000, 2000
+
+    # 30 分钟：坐标单调上升、计数恒定、运行位每 10 秒翻转、版本不变
+    n = 30 * 60 // 2
+    for i in range(n):
+        h.record("d1", cfg, {
+            "坐标": round(0.71 + 0.11 * i / n, 3),
+            "计数": 12,
+            "运行": (i // 5) % 2,
+            "版本": "V1.2",
+        }, t0 + i * step)
+
+    now = t0 + (n - 1) * step
+    s = h.summary("d1", 10, now)
+    check("四个变量都有摘要", set(s) == {"坐标", "计数", "运行", "版本"})
+    check("窗口点数 ≈ 10 分钟 / 2 秒",
+          300 <= s["坐标"]["points"] <= 303, f"实得 {s['坐标']['points']}")
+    check("坐标首值在窗口内（不是 30 分钟前的起点）",
+          s["坐标"]["first"] > 0.75, f"first={s['坐标']['first']}")
+    check("坐标末值接近终点", abs(s["坐标"]["last"] - 0.82) < 0.01)
+    check("坐标方向 up", s["坐标"]["direction"] == "up")
+    check("计数恒定 → flat 且 min==max",
+          s["计数"]["direction"] == "flat" and s["计数"]["min"] == s["计数"]["max"])
+    check("运行位 10 分钟翻转 60 次", s["运行"]["changes"] == 60,
+          f"实得 {s['运行']['changes']}")
+    check("运行位当前为 1", s["运行"]["current"] == 1)
+    check("版本号未变", s["版本"]["changed"] is False and s["版本"]["current"] == "V1.2")
+
+    # 中文描述行（#12 会原样塞给 AI）
+    lines = h.describe("d1", 10, now)
+    check("描述行数 = 变量数", len(lines) == 4, f"实得 {len(lines)}")
+    coord = [x for x in lines if x.startswith("坐标")][0]
+    check("坐标描述含「前10分钟」与箭头", "前10分钟" in coord and "↑" in coord, coord)
+    ver = [x for x in lines if x.startswith("版本")][0]
+    check("未变变量描述含「未变」", "未变" in ver, ver)
+
+    # only_changed：压掉「0 次翻转且当前 0」的噪声，但保留当前为 1 的位
+    only = h.describe("d1", 10, now, only_changed=True)
+    check("only_changed 保留有变化的变量",
+          any(x.startswith("坐标") for x in only) and any(x.startswith("运行") for x in only))
+    check("only_changed 压掉未变文本", not any(x.startswith("版本") for x in only))
+
+    # Bool 只在翻转时追加：30 分钟、每 10 秒翻转一次 → 180 个变化点（远小于 900 次采样）
+    pts = len(h.buckets["d1"]["运行"].points)
+    check("Bool 点数 = 翻转数（不按采样存）", pts == 180, f"实得 {pts}")
+    check("数值点数按采样存", len(h.buckets["d1"]["坐标"].points) == 900,
+          f"实得 {len(h.buckets['d1']['坐标'].points)}")
+
+    # 锯齿波不能被判成上升（首尾差会被采样相位骗）
+    h2 = bridge.HistoryStore()
+    for i in range(300):
+        h2.record("d2", cfg, {"坐标": 50.0 + (0.3 if i % 2 else -0.3)}, t0 + i * step)
+    s2 = h2.summary("d2", 10, t0 + 299 * step)
+    check("±0.3 锯齿 → flat（不是 up）", s2["坐标"]["direction"] == "flat",
+          f"direction={s2['坐标']['direction']}")
+    line2 = h2.describe("d2", 10, t0 + 299 * step)[0]
+    check("锯齿描述说「来回波动」且不出现 +delta",
+          "来回波动" in line2 and "+0.60" not in line2, line2)
+
+    # 窗口锚点：窗口外的最后一个点要带上，否则「从多少涨到多少」会缺起点
+    h3 = bridge.HistoryStore()
+    h3.record("d3", cfg, {"坐标": 1.0}, t0)                      # 20 分钟前
+    h3.record("d3", cfg, {"坐标": 2.0}, t0 + 20 * 60 * 1000)      # 现在
+    s3 = h3.summary("d3", 10, t0 + 20 * 60 * 1000)
+    check("窗口锚点：起点取窗口前最后一点", s3["坐标"]["first"] == 1.0 and s3["坐标"]["last"] == 2.0)
+
+    # 全部数据都早于窗口：只给最后一点，不假装有趋势
+    h4 = bridge.HistoryStore()
+    h4.record("d4", cfg, {"坐标": 5.0}, t0)
+    s4 = h4.summary("d4", 10, t0 + 60 * 60 * 1000)
+    check("全早于窗口只返回最后一点", s4["坐标"]["points"] == 1 and s4["坐标"]["first"] == 5.0)
+
+    # maxlen 生效，内存有界
+    h5 = bridge.HistoryStore()
+    for i in range(bridge.HISTORY_MAXLEN_NUM + 500):
+        h5.record("d5", cfg, {"坐标": float(i)}, t0 + i * step)
+    check("数值缓冲不超 maxlen",
+          len(h5.buckets["d5"]["坐标"].points) == bridge.HISTORY_MAXLEN_NUM)
+    for i in range(bridge.HISTORY_MAXLEN_BOOL + 100):
+        h5.record("d5", cfg, {"运行": i % 2}, t0 + i * step)
+    check("Bool 缓冲不超 maxlen",
+          len(h5.buckets["d5"]["运行"].points) == bridge.HISTORY_MAXLEN_BOOL)
+
+    # 设备数上限：超出不记录、不抛异常、采集不受影响
+    h6 = bridge.HistoryStore(max_devices=2)
+    for dev in ("a", "b", "c"):
+        h6.record(dev, cfg, {"坐标": 1.0}, t0)
+    check("超设备上限只记前 N 台", set(h6.buckets) == {"a", "b"} and "c" in h6.skipped)
+
+    # 异常必须被吞掉（趋势是增强功能，不能打断采集）
+    bad = {"id": "x", "variables": None}
+    try:
+        h6.record("x", bad, {"坐标": 1.0}, t0)
+        h6.record("x", {}, None, t0)
+        ok_exc = True
+    except Exception as e:      # noqa: BLE001
+        ok_exc = False
+        print("    异常:", e)
+    check("非法输入不抛异常", ok_exc)
+
+    # drop 释放
+    h6.drop("a")
+    check("drop 后不再占位", "a" not in h6.buckets)
+    check("stats 结构完整",
+          set(h6.stats()) == {"devices", "points", "maxDevices", "perDevice"})
+
+    # 未记录的设备查询返回空，不报错
+    check("未知设备摘要为空", h.summary("nope", 10, now) == {})
+    check("未知设备描述为空", h.describe("nope", 10, now) == [])
+
+
 def test_store_eval_alarms():
     print("\n[3] 报警边沿判定与落盘（纯逻辑，临时目录）")
     import bridge
@@ -825,6 +948,7 @@ def test_cell_dispatch():
 
 def main():
     test_s7_decode()
+    test_history()
     test_store_eval_alarms()
     test_s7_session()
     test_ws_demo()

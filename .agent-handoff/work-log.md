@@ -1,5 +1,13 @@
 # Current Work Log
 
+## 2026-12-10 13:05: In-memory ring buffer for variable trends (checklist #11)
+
+- Added `history_kind()`, `VarHistory`, `HistoryStore` to `bridge.py`, mounted as `Monitor.history`. `_monitor` records before broadcasting; `stop_task` drops the bucket so deleting a device frees memory.
+- Storage policy: numeric `deque(maxlen=1800)` (~60 min at 2 s), Bool `maxlen=300`, text `maxlen=50`, and Bool/text append **only on change**. Never persisted — trends answer "how has it been lately", not audit evidence.
+- Fixed a real defect found by simulation: direction was derived from first-vs-last, so a ±0.3 sawtooth was reported as "up" because the window happened to start at a trough. Now uses the difference between the front-half and back-half means (`drift`), with a 25% threshold. `flat` renders as "来回波动" and deliberately omits the signed delta so the model cannot read it as a rise.
+- Added read-only `GET /api/history/{deviceId}?minutes=10` returning `summary` / `lines` / `stats`; `minutes` clamped to 1–60, unknown device → 404. `describe(only_changed=True)` exists for #12 to trim "unchanged" noise under the context budget.
+- Verified: test_bridge 213 → 241 (28 new pure-logic cases), test_lib 46, audit_static 14 all green. Demo-mode instance on a separate port returned 200 with four variable summaries plus correct 404 and clamping. Real PLC is offline, so `/api/history/live-plc-01` reports `points: 0` — expected, not a bug.
+
 ## 2026-12-10 12:36: Local AI usage counter (quota not queryable)
 
 - User asked how many AI calls are available. Probed the免密钥 channel: `OPTIONS` → 204 and `GET` → 401, neither carries `X-RateLimit-*`, `quota`, or `usage` headers; `llm_call_sync` never reads response headers. Conclusion recorded honestly: remaining quota lives server-side and cannot be read from the bridge.

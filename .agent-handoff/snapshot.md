@@ -2,7 +2,7 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 12:52
+- Last updated: 2026-12-10 13:05
 - Workspace root: `D:\my-fitness-app`　|　Latest commit: `73bb1e9`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
@@ -49,6 +49,7 @@
 - Dify 密码已由用户找到（未记入任何文件，正确做法）
 ### Immediate next actions
 
+0j. **#11 环形缓冲已完成（2026-12-10 13:05）**：`bridge.py` 新增 `history_kind()` / `VarHistory` / `HistoryStore`，挂在 `Monitor.history`。采集循环 `_monitor` 在广播前 `record()`；`stop_task` 调 `drop()` 释放。策略：数值 `deque(maxlen=1800)`（≈60 分钟）每采样追加，Bool `maxlen=300`、文本 `maxlen=50` **只在变化时追加**。实测半满 0.35 MB、满负荷 0.7–1.3 MB，**不落盘**。**关键修正**：方向判定用前后半段均值差（`drift`）而非首尾差，否则 ±0.3 锯齿波会因窗口起点落在谷底被判成上升；`flat` 时描述改「来回波动」不显示 `+delta`，避免 AI 误读。新增只读接口 `GET /api/history/{deviceId}?minutes=10`（返回 `summary` 结构化 + `lines` 中文行 + `stats`，`minutes` 夹紧 1–60，未知设备 404）。`describe(only_changed=True)` 供 #12 压掉「未变」噪声。**验证**：test_bridge 213→**241**（新增 28 项纯逻辑）、test_lib 46、audit_static 14 全绿；demo 模式独立端口实测接口 200 + 4 变量摘要 + 404/夹紧边界。**未验证**：真实 PLC 离线，`/api/history/live-plc-01` 返回 `points: 0`（无采样即无趋势，符合预期），真实趋势需上电后确认。
 0i. **付费 API 迁移：已评估，用户决定暂不做（2026-12-10 12:52）**：用户问「换 DeepSeek 要多少钱、能跑多久」→ 实测本项目单次约 200 输入 + 100 输出 token（`build_llm_context` 真实输出 128 字平时 / 442 字高峰），按 DeepSeek flash 官方人民币价（2026-09-10 起：空闲输入 1 元/M、输出 4 元/M，高峰翻倍，起充 1 元）**单次约 0.0009 元**，中度使用约 1.35 元/月，10 元可跑 7 个月以上。**结论：钱不是瓶颈，成本在 1–2 小时改造工时 + 数据外发合规 + 域名白名单**。用户明确「先不改，等额度不够再切」。切换要点已写入 `decisions.md`（4 处字段 + 流式格式已兼容 + 关思考省钱）。**额度耗尽判据**：看设置页「失败 M 次」与 `llm-usage.json` 的 `lastError`，不要去查剩余额度（查不到）。**触发切换的条件**：fail 持续增长且 lastError 指向额度/通道失效，或免密钥通道整体不可用。
 0h. **AI 用量本地计数器（2026-12-10 12:36）**：用户问「总共有几次额度」→ 实测通道不暴露额度（`OPTIONS` 204 / `GET` 401 响应头无 `X-RateLimit`/`quota`/`usage`，`llm_call_sync` 也只读响应体）→ 用户选择「方案一：本地记账」。实现：`Store.llm_usage()` / `bump_llm_usage()` 落盘 `bridge/data/llm-usage.json`（`{ok,fail,lastAt,lastError}`，成功/失败分开，落盘失败只告警）；`_llm_ask_json` 4 个错误分支 + 成功、`_llm_ask_ssE` 4 个错误分支 + 成功均计数（429 限流与未启用不计数，因为没真调用模型）；`GET /api/llm` 增加 `usage` 字段；前端设置页状态行显示「本机已调用 N 次（失败 M 次）」；`eval_agent.py` 跑前后取差值，打印「桥接累计调用 A → B（本次 N）」并写进记录头。实测 0→1 递增正确。**边界**：只回答「本机用了多少次」，剩余额度仍在服务端，查不到。
 0g. **#4 E10 判分口径已定 + 动态判分已实现（2026-12-10 12:30）**：用户确认 **E10 按当次实际状态判，不做固定答案版**。实现：`eval_agent.py` 提问前连 WS 抓快照（设备数 + `restoredAt` 为空报警），用快照生成当次 `key_points`（设备数/报警数/报警名三组），快照写入记录头与 E10 段落；**抓不到快照则 `score=None` 跳过预判**，绝不退回旧答案。题库升 v1.1，E10 加 `dynamic: "system_state"`、`key_points` 留空、`must_not` 只留「空压机」（数字类改动态，避免实际台数变化时误伤）。离线验证：5 组假答案判分符合预期；中文「两台」变体已补。
