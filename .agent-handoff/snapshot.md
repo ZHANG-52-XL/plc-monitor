@@ -2,18 +2,18 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 13:36
+- Last updated: 2026-12-10 13:45
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
-- Current objective: 智能体清单 #13（报警抑制 / 根因聚合）已交付并验证；现在等 PLC 上电做真机验证，再决定 #14（推理结构提示词）与是否发布 Cloudflare。
-- Current status: #13 两次提交 `ee9b7b8`（桥接+前端+测试）+ `68d90b9`（前端复活/释放修复）已推送；SW v37，deploy/ 已同步。测试：test_bridge 290、test_lib 52、audit_static 14、e2e 192 全绿。桥接 8080 运行中（PID 29300，13:20 重启，已加载 #13）。
-- Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次" 只能靠逻辑推理，无法实测；Cloudflare 线上仍 v31，发布需用户确认。
+- Current objective: #13 抑制聚合已上线；#14 提示词已交付，等用户粘贴到 Dify ④A/④B 后跑 5 条自检。之后等 PLC 上电做真机验证。
+- Current status: #13 三次提交（`ee9b7b8`/`68d90b9`/文档）已推送；#14 提示词（`提示词_#14_v1.md`）+ 兜底通道同步 + TTS 标签剥离已改并 296 项测试通过。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
+- Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次"、#14 的 5 条自检都需真实报警；Cloudflare 线上仍 v31，发布需用户确认。
 
 - Immediate next actions:
-  - PLC 上电后：按下急停，看报警页是否「1 条根因 + 2 条已抑制」、TTS 只播 1 条、`llm-usage.json` 只 +1
-  - PLC 上电后：核对 `/api/history/live-plc-01?minutes=10` 的 `points` 是否随采样增长、X/Y/Z 趋势是否符合实际加工
-  - 用户决定是否继续 #14（推理结构提示词）或跑全量基线评测（10 次 AI 额度）
-  - 用户确认后才发布 Cloudflare（流程见下行）
-  - 长期运行改双击 `启动桥接.bat`（当前实例是 agent 后台任务，会话结束可能被回收）
+  - 用户把 `提示词_#14_v1.md` 的 ④A/④B system 粘贴进 Dify，按 §四 5 条自检（约 2–5 次额度）
+  - PLC 上电后：按急停验证「1 根因 + 2 已抑制」、TTS 只播 1 条、`llm-usage.json` 只 +1
+  - PLC 上电后：核对 `/api/history/live-plc-01?minutes=10` 的 `points` 与 X/Y/Z 趋势是否合理
+  - 用户决定是否跑全量基线评测（10 次额度）或推进 #27 连通性实测
+  - 用户确认后才发布 Cloudflare（PowerShell 进程级 Bypass + 清代理）
 
 - Active files:
   - `plc-monitor/bridge/bridge.py`：#13 抑制/合并/聚合 + #12 上下文 + #11 环形缓冲
@@ -35,11 +35,19 @@
 - **e2e 抓到的真 bug**：`mergeAlarmRecord` 未处理「桥接复活同一记录」，合并后卡片永远停在「已恢复」（T5 超时）。已修：复活时清 `restoredAt/restoredReason`，同步 `repeatCount/lastTriggeredAt/mergedAt/value` 与抑制字段。
 - **语义变化**：`test_always_on_alarm` 与 e2e T9 改按 `lastTriggeredAt` 判定（合并会让 `triggeredAt` 留在窗口外），断言意图不变。
 
+## 2026-12-10 #14 提示词（等用户粘贴 Dify）
+
+- `提示词_#14_v1.md`：④A/④B 两个 LLM 节点 system 全文，固定五行「判断 / 排除 / 处置 / 升级 / 提醒」；依据三选一 `[依据: 变量=值]`、`[对策库: 标题]`、`[推测]`；「排除」必须两条不同可能各带依据；信息不足用「无法判断 + 需要」；**只给反例不给正例**（正例会被照抄成标准答案）。
+- **补掉原提示词缺口**：老版要求「末尾附上固定安全提醒」但这段文字从未定义（节点 ⑧ 只输出 `safe_answer`），模型每次自己编。已写死一行文案。
+- 字数 250→300（依据行占位），temperature 保持 0.3（降到 0 会让两条排除写成同义重复）。
+- **兜底通道已同步**：`LLM_SYSTEM_PROMPT` 同款结构 + A/B 问题分流（报警走五段、查询走一行事实），因为兜底同时服务自由问答，硬套五段会把"产量多少"写成排故方案。
+- `TTSAnnouncer.speak_advice` 播报前剥掉方括号标签（否则 SAPI 会念"左方括号 依据 冒号"）。
+
 ## Runtime
 
 | 服务 | 状态 | 备注 |
 |---|---|---|
-| 桥接 8080 | ✅ 运行（PID 29300，13:20 启动） | 改了 bridge.py 必须重启才生效；会话结束可能回收，生产用 `启动桥接.bat` |
+| 桥接 8080 | ✅ 运行（PID 32732，13:43 由 bat 看门狗重启） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
 | Dify 8081 | ✅ 运行（16 容器） | Docker 重启后必须 `docker start wb-proxy`，否则模型调用报 `Failed to resolve 'wb-proxy'` |
 | Cloudflare | v31（旧） | 本地 SW v37；发布走 PowerShell 进程级 Bypass + 清代理 |
 | PLC 192.168.1.60 | ❌ 离线 | 真机配置已在 devices.json 持久化，上电即恢复监控 |
@@ -66,5 +74,5 @@
 - 读本文件 → `risks.md` → `backlog.md`；细节看 `work-log.md` / `validation.md` / `decisions.md`。
 - 历史（12-10 之前的报警残留修复、Dify 闭环、String 扩展、真机验证）已归档到 `archive/snapshot-2026-12-10-1335-full.md`。
 - 当前功能：桥接六切片智能体 + Dify 闭环 + String 读取 + #11 趋势 + #12 上下文 + #13 抑制聚合。
-- 最近一次全套测试：290 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10）。
+- 最近一次全套测试：296 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10，#14 后）。
 - 本文件是 replace-in-place 当前状态，追加历史请写 `work-log.md`；内容不替代源码核查。

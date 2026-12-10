@@ -1232,6 +1232,17 @@ def test_tts():
         h = ann.payload()["history"]
         check("TTS 静默驱动已记录播报历史", len(h) >= 3 and all(x["ok"] for x in h)
               and "静默模式" in h[0]["message"])
+        # #14：方案里的 [依据: …] / [对策库: …] / [推测] 不进播报文案，否则 TTS 会念出括号与冒号
+        ann.set_config(dict(bridge.DEFAULT_TTS_CONFIG, enabled=True, scope="all", dedupeSec=0))
+        spoke = ann.speak_advice(
+            "判断：报警码 401 非零，机床已锁停 [依据: 报警码=401]\n"
+            "排除：① 急停 [依据: 急停=0]  ② 气压低 [推测]\n"
+            "处置：1) 记录报警码 2) 联系维修", "a7")
+        time.sleep(0.3)
+        texts = [x.get("text", "") for x in ann.payload()["history"]]
+        adv = texts[0] if texts else ""
+        check("TTS 方案播报去掉依据标签", spoke and "报警码 401 非零" in adv
+              and "依据" not in adv and "推测" not in adv and "[" not in adv, adv[:80])
 
     # —— HTTP 接口 + 鉴权 + WS 广播 + 重启持久化 ——
     port = 8101
@@ -1349,6 +1360,16 @@ def test_llm():
     check("LLM 上下文含活跃报警/值/限值/设备/对策",
           all(x in ctx for x in ("炉温", "85.6", "80", "1号机", "急停按钮触发")))
     check("LLM 上下文不含已恢复报警", "急停（报警位" not in ctx)
+    # 系统提示词（#14 推理结构）：四条硬要求必须在，且不允许回退成旧的一句话版
+    sp = bridge.LLM_SYSTEM_PROMPT
+    check("系统提示词含安全红线四条", "严禁建议修改 PLC 参数" in sp and "严禁建议短接" in sp
+          and "需持证人员按规程评估后执行" in sp and "带电作业" in sp)
+    check("系统提示词要求每条结论带依据", "[依据: 变量=值]" in sp and "[推测]" in sp
+          and "[对策库: 主题]" in sp)
+    check("系统提示词要求先列两条排除项", "排除：①" in sp and "两条不同的可能" in sp)
+    check("系统提示词要求信息不足就说无法判断", "无法判断：" in sp and "需要：" in sp)
+    check("系统提示词给反例且区分报警/查询两类问题",
+          "反例 1" in sp and "反例 5" in sp and "查询类" in sp and "一行事实格式" in sp)
     # 默认关闭须用「空目录」验证：真实 bridge/ 下可能已有用户显式开启的 llm-config.json，
     # 那是运行态配置，不应让测试因用户开启功能而误报失败。
     with tempfile.TemporaryDirectory() as td:

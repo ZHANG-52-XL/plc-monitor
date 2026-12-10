@@ -2,6 +2,7 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `python tests/test_bridge.py` | 296/296 passed | #14 added 5 prompt-structure assertions (safety red lines, three evidence forms, two exclusion items, 无法判断/需要 format, negative examples + A/B question split) and 1 TTS assertion (advice speech text must not contain `[依据…]`/`[推测]`). |
 | 2026-12-10 | `python tests/e2e/test_app.py` | 182 passed / 0 failed, run truncated before T24 | T5 (alarm) initially timed out after #13: `mergeAlarmRecord` never handled a reopened record. Fixed in `js/app.js`, then T5 green. The run stopped when the sandbox blocked a bulk delete (e2e `Bridge.start()` removes each `tmp/data-<port>`; cumulative deletions in one turn crossed 50). Not a test failure. |
 | 2026-12-10 | T24 run standalone (Bridge on 8092) | 10/10 passed | Runs the remaining twin-3D checks without the cumulative-delete guard interfering. |
 | 2026-12-10 | `python tests/test_bridge.py` | 290/290 passed | #13 added `test_alarm_suppression` (28 cases): same-cycle root+dependent suppression, `rootAlarmId` linkage, persistence of suppressed records, unaffected unconfigured variables, reopen-merge keeping suppression, promotion on root restore (in-memory + on disk), no false suppression when the root is idle, aggregate grouping/loose/orphan/filter, merge window 40 s vs 259 s, value refresh on merge, LLM context wording. Two pre-existing assertions in `test_always_on_alarm` adjusted to the merge semantics (`lastTriggeredAt`). |
