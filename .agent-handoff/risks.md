@@ -2,7 +2,7 @@
 
 ## Current Blockers
 
-- 桥接 8080 当前停止（2026-12-09 22:15 agent 后台任务异常退出 code 1073807364）；真机数据断。用户需双击 `启动桥接.bat` 恢复（带崩溃自动重启）。配置已持久化，无需重配。
+- 桥接 8080 当前**运行中**（PID 27364，2026-12-10 12:26 实测 `/api/kb`、`/api/alarms/state`、WS 均正常；由 agent 后台任务启动，会话结束可能退出，长期运行需用户双击 `启动桥接.bat`）。PLC 192.168.1.60 仍离线。
 - Cloudflare v34 发布待用户确认（用户确认制，非技术 blocker）。
 
 ## Current Risks
@@ -39,6 +39,13 @@ SSH key generated (`~/.ssh/id_ed25519_plc`, ed25519, no passphrase), public key 
 - Whether to publish v32 (+ Step2 frontend) to Cloudflare now: await explicit user approval. Per user flow, commit+push is done but production not published.
 - Whether and when to resume parked `feature/wf-view` static workflow work.
 - A12 real PLC site status: UNKNOWN; requires user on-site execution and feedback.
+
+## 2026-12-10 12:30
+
+- **E10 scores 0 today because the context is thin, not because the judge is wrong**: `build_llm_context` lists device names without a count and omits alarms entirely when there are zero, so the model honestly answered 「无法确定」. Fixing this means stating 「共 N 台设备」 and 「当前无进行中报警」 in the context — that is #12 scope, deliberately not done here. Do not "fix" E10 by loosening the judge.
+- **E10 partial credit can mislead**: an answer with the right device count but a wrong alarm count still scores 1 by design. Human review must override; the record file prints the actual snapshot beside the answer for this reason.
+- **E10 numeric matching is substring-based**: 「1 台」 also matches inside 「11 台」. Irrelevant at the current 1-device scale, but revisit if the plant ever monitors double-digit devices.
+- **`eval/runs/` is tracked**: run records contain real AI answers and device names. If the repo must stay free of operational content, add `plc-monitor/eval/runs/` to `.gitignore` — decision pending.
 
 ## 2026-12-10 11:55
 

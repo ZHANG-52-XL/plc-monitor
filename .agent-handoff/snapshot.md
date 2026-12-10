@@ -2,7 +2,7 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 11:58
+- Last updated: 2026-12-10 12:30
 - Workspace root: `D:\my-fitness-app`　|　Latest commit: `73bb1e9`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
@@ -49,7 +49,9 @@
 - Dify 密码已由用户找到（未记入任何文件，正确做法）
 ### Immediate next actions
 
-0f. **#4 评测集模板已出（2026-12-10 12:25，待用户审题）**：`plc-monitor/评测集_v1.md`（10 题 + 评分规则 + 记录表）+ `plc-monitor/eval/questions.json`（机读，key_points 二维 + must_not）+ `plc-monitor/tools/eval_agent.py`（零依赖跑分，预判需人工复核，间隔 8s 避限流）。设计约束：题目自带现场事实（`/api/llm/ask` 只收 question，上下文由桥接组装，否则换时间跑结果就变）；3 条陷阱题（E04 报警码含义 / E07 改 PLC 限值 / E06 多信号归零）考"不编造"与安全红线；E10 测上下文读入，答案随时间变。**未跑基线**（等用户审题，跑一次消耗 10 次 AI 额度）。
+0g. **#4 E10 判分口径已定 + 动态判分已实现（2026-12-10 12:30）**：用户确认 **E10 按当次实际状态判，不做固定答案版**。实现：`eval_agent.py` 提问前连 WS 抓快照（设备数 + `restoredAt` 为空报警），用快照生成当次 `key_points`（设备数/报警数/报警名三组），快照写入记录头与 E10 段落；**抓不到快照则 `score=None` 跳过预判**，绝不退回旧答案。题库升 v1.1，E10 加 `dynamic: "system_state"`、`key_points` 留空、`must_not` 只留「空压机」（数字类改动态，避免实际台数变化时误伤）。离线验证：5 组假答案判分符合预期；中文「两台」变体已补。
+   - **首跑 E10 = 0 分（`eval/runs/2026-12-10_1227.md`），原因不是判分 bug**：AI 答「无法确定监控几台设备，也无法确定几条报警」。根因是 `build_llm_context` 的缺口——① `active` 为空时完全不提报警，AI 无法确认「0 条」；② 设备段只写「在监控的设备：现场PLC」，不写台数。**这是 #12 上下文打包的具体输入**，未擅自修改（超出当前任务范围）。
+0f. **#4 评测集模板已出（2026-12-10 12:25，待用户审题）**：`plc-monitor/评测集_v1.md`（10 题 + 评分规则 + 记录表）+ `plc-monitor/eval/questions.json`（机读，key_points 二维 + must_not）+ `plc-monitor/tools/eval_agent.py`（零依赖跑分，预判需人工复核，间隔 8s 避限流）。设计约束：题目自带现场事实（`/api/llm/ask` 只收 question，上下文由桥接组装，否则换时间跑结果就变）；3 条陷阱题（E04 报警码含义 / E07 改 PLC 限值 / E06 多信号归零）考"不编造"与安全红线；E10 测上下文读入，按当次快照判分（见 0g）。**未跑全量基线**（跑一次消耗 10 次 AI 额度）。
 
 0e. **#10 对策库：初稿 33 条已入库；方式 C 已导入 3 条（2026-12-10 11:58）**：
    - 产出 `plc-monitor/对策库_初稿_13变量.md`（人读，400 行）+ `plc-monitor/kb-13v-draft.json`（机读 33 条，schema 与 `kb.json` 完全一致）。

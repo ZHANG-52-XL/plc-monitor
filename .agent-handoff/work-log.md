@@ -1,5 +1,12 @@
 # Current Work Log
 
+## 2026-12-10 12:30: E10 dynamic scoring per live snapshot (checklist #4)
+
+- User decided E10 must be graded against the state at run time, not a fixed answer.
+- `eval/questions.json` → v1.1: E10 gets `dynamic: "system_state"`, `key_points` emptied, `must_not` trimmed to `空压机` (numeric terms removed because the real device count can change and would false-flag a correct answer).
+- `tools/eval_agent.py`: added `fetch_snapshot` (WS → devices + alarms, active = `restoredAt` empty), `snapshot_key_points` (device count / alarm count / alarm names, Chinese numeral variants incl. 「两台」), `snapshot_text` (human-readable line for the record). If the snapshot fails, E10 is scored `None` and marked 「—（无快照）」 instead of falling back to a hardcoded answer; totals use only scorable rows.
+- First E10 run = 0 points (`eval/runs/2026-12-10_1227.md`). Not a scoring bug: the model answered 「无法确定监控几台设备，也无法确定几条报警」 because `build_llm_context` never states the device count and says nothing about alarms when there are zero. Left unfixed on purpose — it is #12 scope.
+
 ## 2026-12-10 12:25: Eval set template (checklist #4)
 
 - User cannot confirm anything on-site (PLC offline), asked what to do next; recommended #11, then asked for the #4 template first.
