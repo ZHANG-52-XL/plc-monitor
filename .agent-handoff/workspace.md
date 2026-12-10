@@ -17,7 +17,7 @@
 - Direct Python start: `cd plc-monitor/bridge && python bridge.py` (real) or `python bridge.py --demo` (simulated).
 - Frontend entry: `plc-monitor/index.html`; served by bridge at `/`.
 - Cloudflare production: `https://plc-monitor.pages.dev` (static only; no `/api/*` backend).
-- Tailscale remote: `https://desktop-tr4tclq.tail25ecc2.ts.net/` (reverse proxy to bridge, API available).
+- Tailscale remote: `https://desktop-tr4tc1q.tail25ecc2.ts.net/` (reverse proxy to bridge via `tailscale serve --bg 8080`; 域名中是**数字 1**，不是字母 l——旧记录 `tr4tclq` 为笔误，实测 200)。
 
 ## Test Entry Points
 
