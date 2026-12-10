@@ -4,8 +4,8 @@
 
 - Last updated: 2026-12-10 13:45
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
-- Current objective: #13 抑制聚合已上线；#14 提示词已交付，等用户粘贴到 Dify ④A/④B 后跑 5 条自检。之后等 PLC 上电做真机验证。
-- Current status: #13 已上线；#14 提示词 + 兜底通道同款化已交付；**Dify ①② 节点修复（`fa33473`）** 解决「对策库从未进入模型」——② 改为 kbId 优先 + 变量名兜底、删气压兜底；**提示词事实边界（`fcfff92`）** 禁止跨轮挪用数值并收紧「无法判断」门槛。Dify **v7 已发布并端到端验证**（①②④A④B 均为新版，Web 应用实测出现 `[对策库: FANUC_故障位常亮]`）；桥接侧仍未启用 Dify（无 dify-config.json，走兜底）。339 项测试全绿。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
+- Current objective: Dify 智能体链路已修好并发布 v7（①②④A④B 全换新 + 兜底同口径 + 兜底注入对策条目正文）。等 PLC 上电做真实报警验证（含「急停时只调 1 次」「跟随条目步骤」两项）。
+- Current status: #13 抑制聚合已上线。Dify 侧：① 解析器去 MPa 化、② 改 kbId 优先 + 变量名兜底并删气压硬编码兜底、④A/④B 加事实边界与依据写法（禁键名前缀/禁嵌套）、**v7 已发布并用 Web 应用端到端验证**（出现 `[对策库: FANUC_故障位常亮]`）。桥接侧：**Dify 一直是启用的**（`bridge/dify-config.json` 12-07 建，enabled=true）——报警默认走 Dify，失败才降级；降级路径今日补上「命中的对策条目正文注入提问」（`build_alarm_question(with_kb=True)`）。350 项测试全绿。桥接 8080 由用户双击 `启动桥接.bat` 托管（会话内进程已释放端口）。
 - Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次"、#14 的 5 条自检都需真实报警；Cloudflare 线上仍 v31，发布需用户确认。
 
 - Immediate next actions:
