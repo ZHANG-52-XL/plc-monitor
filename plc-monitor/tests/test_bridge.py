@@ -1059,6 +1059,7 @@ def main():
     test_dify_nodes()
     test_kb_in_question()
     test_agent_health_probe()
+    test_address_plan()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -2355,6 +2356,85 @@ def test_agent_health_probe():
             await runner.cleanup()
 
     asyncio.run(_run())
+
+
+# ================================================================ 15) 启动横幅地址清单
+def test_address_plan():
+    """横幅必须列出所有可用地址并标出哪个与 PLC 同网段——现场曾照默认路由地址填写打不开。
+
+    纯函数测试：不依赖真实网卡，用 monkeypatch 顶替探测函数。
+    """
+    import bridge
+
+    cases = {
+        "192.168.0.30": "lan",
+        "10.1.2.3": "lan",
+        "172.20.10.4": "lan",        # 手机热点段
+        "172.32.0.1": "other",       # 172.16/12 之外
+        "100.119.225.25": "tailscale",
+        "100.63.0.1": "other",       # 100.64/10 之外
+        "169.254.187.186": "linklocal",
+        "127.0.0.1": "loopback",
+        "abc": "invalid",
+    }
+    bad = {ip: bridge._ip_kind(ip) for ip, want in cases.items() if bridge._ip_kind(ip) != want}
+    check("地址分类正确（局域网/热点/Tailscale/链路本地/回环）", not bad, str(bad))
+
+    check("同网段判定：与 PLC 同 /24 为真", bridge.same_subnet("192.168.0.30", "192.168.0.60"))
+    check("同网段判定：热点段与车间段不混判",
+          not bridge.same_subnet("172.20.10.4", "192.168.0.60"))
+    check("同网段判定：垃圾输入返回 False",
+          not bridge.same_subnet("abc", "192.168.0.60") and not bridge.same_subnet(None, None))
+
+    zh = ("以太网适配器 以太网:\n"
+          "   IPv4 地址 . . . . . . . . . . . . : 192.168.0.30\n"
+          "   子网掩码  . . . . . . . . . . . . : 255.255.255.0\n"
+          "   默认网关. . . . . . . . . . . . . : 192.168.0.1\n"
+          "   自动配置 IPv4 地址 . . . . . . . : 169.254.187.186\n")
+    en = ("Ethernet adapter Ethernet://n"
+          "   IPv4 Address. . . . . . . . . . . : 172.20.10.4\n"
+          "   Subnet Mask . . . . . . . . . . . : 255.255.255.0\n")
+    check("ipconfig 解析（中文系统）", bridge._parse_ipconfig(zh) == ["192.168.0.30", "169.254.187.186"],
+          str(bridge._parse_ipconfig(zh)))
+    check("ipconfig 解析（英文系统）", bridge._parse_ipconfig(en) == ["172.20.10.4"],
+          str(bridge._parse_ipconfig(en)))
+    check("ipconfig 空输出不炸", bridge._parse_ipconfig("") == [] and bridge._parse_ipconfig(None) == [])
+
+    # 真实 ipconfig 是 GBK 字节；工具函数按 latin-1 透传，间距不会被汉字撑长而漏行
+    gbk_like = ("   IPv4 \xb5\xd8\xd6\xb7 . . . . . . . . . . . . : 100.119.225.25\n"
+                "   \xd7\xd4\xb6\xaf\xc5\xe4\xd6\xc3 IPv4 \xb5\xd8\xd6\xb7  . . . . . . . : 169.254.187.186\n")
+    check("GBK 字节输出按 latin-1 透传仍能解析",
+          bridge._parse_ipconfig(gbk_like) == ["100.119.225.25", "169.254.187.186"],
+          str(bridge._parse_ipconfig(gbk_like)))
+
+    ips = ["172.20.10.4", "192.168.0.30", "100.119.225.25", "169.254.187.186", "127.0.0.1"]
+    plan = bridge.address_plan(ips, ["192.168.0.60"])
+    check("回环地址不进清单", all(r["ip"] != "127.0.0.1" for r in plan), str([r["ip"] for r in plan]))
+    check("与 PLC 同网段的地址排第一",
+          plan[0]["ip"] == "192.168.0.30" and plan[0]["plcHits"] == ["192.168.0.60"],
+          str(plan[0]))
+    check("热点网段不被误标为同网段",
+          not any(r["plcHits"] for r in plan if r["ip"] == "172.20.10.4"), str(plan))
+    check("链路本地排最后且标注不可用",
+          plan[-1]["ip"] == "169.254.187.186" and "不能用于访问" in plan[-1]["label"], str(plan[-1]))
+    check("Tailscale 单独标注",
+          any(r["kind"] == "tailscale" and "Tailscale" in r["label"] for r in plan))
+
+    # 无 PLC（demo 模式）：按 局域网 → 其他 → Tailscale → 链路本地 排序
+    plan2 = bridge.address_plan(ips, [])
+    kinds = [r["kind"] for r in plan2]
+    check("无 PLC 时按网卡类型排序", kinds == ["lan", "lan", "tailscale", "linklocal"], str(kinds))
+
+    # local_addresses：过滤回环/全零、去重
+    orig_host, orig_ipcfg, orig_probe = bridge._hostname_ips, bridge._ipconfig_ips, bridge._udp_source_ip
+    try:
+        bridge._hostname_ips = lambda: ["127.0.0.1", "192.168.0.30"]
+        bridge._ipconfig_ips = lambda: ["192.168.0.30", "169.254.187.186", "0.0.0.0"]
+        bridge._udp_source_ip = lambda target, port=80: "192.168.0.30"
+        got = bridge.local_addresses([])
+    finally:
+        bridge._hostname_ips, bridge._ipconfig_ips, bridge._udp_source_ip = orig_host, orig_ipcfg, orig_probe
+    check("local_addresses 去重且剔除 127/0.0.0.0", got == ["192.168.0.30", "169.254.187.186"], str(got))
 
 
 if __name__ == "__main__":

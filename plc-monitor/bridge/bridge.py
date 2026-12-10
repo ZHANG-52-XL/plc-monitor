@@ -253,15 +253,148 @@ def _loop_exception_handler(loop, context):
 
 
 def local_ip():
-    """获取本机局域网 IP，用于启动提示。"""
+    """获取本机默认路由出口 IP（兼容旧调用：只代表「上网走的那块网卡」）。"""
+    return _udp_source_ip("8.8.8.8") or "127.0.0.1"
+
+
+# ------------------------------------------------------------ 启动横幅：可用地址
+# 背景：现场曾把网段从 192.168.1.x 改到 192.168.0.x，横幅只打默认路由地址（手机热点
+# 172.20.10.x），值班照着填就打不开。所以横幅必须列出**所有**可用地址，并标出
+# 哪一条能到 PLC、哪一条是链路本地（等于没配 IP）。
+_KIND_ORDER = {"lan": 0, "other": 1, "tailscale": 2, "linklocal": 3}
+_KIND_LABEL = {
+    "lan": "局域网",
+    "other": "其他网卡",
+    "tailscale": "Tailscale 远程",
+    "linklocal": "链路本地（网卡未拿到 IP，不能用于访问）",
+}
+
+
+def _ip_kind(ip):
+    """给地址归类：lan / tailscale / linklocal / loopback / other / invalid。纯函数。"""
+    try:
+        a, b, _c, _d = (int(x) for x in str(ip).split("."))
+    except (ValueError, TypeError):
+        return "invalid"
+    if 0 <= a <= 255 and 0 <= b <= 255:
+        if a == 127:
+            return "loopback"
+        if a == 0:
+            return "invalid"
+        if a == 169 and b == 254:
+            return "linklocal"
+        # Tailscale 在 100.64.0.0/10（CGNAT 段）分配地址
+        if a == 100 and 64 <= b <= 127:
+            return "tailscale"
+        if a == 192 and b == 168:
+            return "lan"
+        if a == 10:
+            return "lan"
+        if a == 172 and 16 <= b <= 31:
+            return "lan"
+    return "other"
+
+
+def _udp_source_ip(target, port=80):
+    """向目标做 UDP connect（不真的发包）取本机出口地址；无路由返回空串。"""
+    s = None
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
+        s.settimeout(0.3)
+        s.connect((target, port))
+        return s.getsockname()[0]
     except OSError:
-        return "127.0.0.1"
+        return ""
+    finally:
+        if s is not None:
+            s.close()
+
+
+def _hostname_ips():
+    try:
+        infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+    except OSError:
+        return []
+    out = []
+    for info in infos:
+        ip = info[4][0]
+        if ip not in out:
+            out.append(ip)
+    return out
+
+
+_IPV4_RE = re.compile(r"IPv4[^\d\n]{0,56}(\d{1,3}(?:\.\d{1,3}){3})")
+
+
+def _parse_ipconfig(text):
+    """从 ipconfig 输出提取 IPv4（中英文系统都适用）。纯函数，便于单测。"""
+    out = []
+    for ip in _IPV4_RE.findall(text or ""):
+        if ip not in out:
+            out.append(ip)
+    return out
+
+
+def _ipconfig_ips():
+    """Windows 下用 ipconfig 兜底枚举（hostname 解析常常只给一条）。"""
+    if sys.platform != "win32":
+        return []
+    try:
+        p = subprocess.run(["ipconfig"], capture_output=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    raw = p.stdout or b""
+    # latin-1 一字节一字符：中文系统 ipconfig 是 GBK 字节，按 utf-8 解会把每个汉字
+    # 撑成 3 个替换符、拉长间距导致正则漏行。这里只关心 ASCII 的 IPv4，字节透传最稳。
+    return _parse_ipconfig(raw.decode("latin-1"))
+
+
+def local_addresses(plc_ips=()):
+    """本机全部可用 IPv4（去重、稳定顺序）；plc_ips 用于探测出口网卡。"""
+    ips = []
+
+    def add(ip):
+        if ip and ip not in ips and _ip_kind(ip) not in ("invalid", "loopback"):
+            ips.append(ip)
+
+    for ip in _hostname_ips():
+        add(ip)
+    add(_udp_source_ip("8.8.8.8"))
+    for target in plc_ips:
+        add(_udp_source_ip(target))
+    for ip in _ipconfig_ips():
+        add(ip)
+    return ips
+
+
+def same_subnet(a, b, prefix=24):
+    """两个 IPv4 是否在同一 /24（现场网段惯例）。纯函数。
+
+    不用「UDP connect 能取到出口地址」判断 PLC 可达性：只要存在默认路由，
+    connect 一定成功并返回上网网卡的地址，PLC 掉了也照样"成功"——昨天就是这么误判的。
+    """
+    try:
+        na = [int(x) for x in str(a).split(".")]
+        nb = [int(x) for x in str(b).split(".")]
+    except (ValueError, TypeError):
+        return False
+    if len(na) != 4 or len(nb) != 4:
+        return False
+    keep = 4 - prefix // 8
+    return na[:keep] == nb[:keep]
+
+
+def address_plan(ips, plc_ips=()):
+    """把地址列表排成「先与 PLC 同网段、再局域网、再 Tailscale、最后链路本地」。"""
+    plan = []
+    for ip in ips:
+        kind = _ip_kind(ip)
+        if kind not in _KIND_ORDER:
+            continue
+        hits = [t for t in plc_ips if same_subnet(ip, t)]
+        plan.append({"ip": ip, "kind": kind, "label": _KIND_LABEL[kind], "plcHits": hits})
+    plan.sort(key=lambda r: (0 if r["plcHits"] else 1, _KIND_ORDER[r["kind"]], r["ip"]))
+    return plan
 
 
 # ---------------------------------------------------------------- S7 读取
@@ -2960,11 +3093,33 @@ def main():
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
-    ip = local_ip()
+    plc_ips = [d.get("ip") for d in store.devices.values() if d.get("ip")]
+    plan = address_plan(local_addresses(plc_ips), plc_ips)
+    default_ip = local_ip()
     LOG.info("=" * 52)
     LOG.info("  plc功能监控 — 桥接服务已启动" + ("（模拟模式）" if DEMO else ""))
     LOG.info("  数据目录: %s", data_dir)
-    LOG.info("  手机浏览器打开:  http://%s:%s", ip, args.port)
+    if plan:
+        best = plan[0]
+        best_note = (" · 与 PLC 同网段 %s" % "、".join(best["plcHits"])) if best["plcHits"] else ""
+        if plc_ips and not best["plcHits"]:
+            best_note = " · 与 PLC 不同网段，只能本网段设备打开"
+        LOG.info("  手机浏览器打开:  http://%s:%s（%s%s）", best["ip"], args.port, best["label"], best_note)
+        if len(plan) > 1:
+            LOG.info("  其他可用地址（连同一服务；手机用与自己同网段的那条）:")
+            for row in plan[1:]:
+                note = ("  · 与 PLC 同网段 %s" % "、".join(row["plcHits"])) if row["plcHits"] else ""
+                if row["kind"] == "tailscale":
+                    note += "  （远程请用 https://<机器名>.ts.net）"
+                LOG.info("    http://%s:%s  [%s]%s", row["ip"], args.port, row["label"], note)
+        if plc_ips and not best["plcHits"]:
+            LOG.warning("  注意: 没有一块已配 IP 的网卡与 PLC（%s）同网段 —— 查网线插在哪个口、"
+                        "该网口是否配了同网段地址", "、".join(plc_ips))
+        elif best["plcHits"] and not same_subnet(default_ip, best["ip"]):
+            LOG.info("  提示: 默认上网地址 %s 与 PLC 不同网段，手机请用 %s:%s",
+                     default_ip, best["ip"], args.port)
+    else:
+        LOG.info("  手机浏览器打开:  http://%s:%s", default_ip, args.port)
     LOG.info("  访问口令: %s", "已启用（连接需携带口令）" if password else "未启用（局域网内任何人可查看数据）")
     LOG.info("  对策库: %d 条初始模板；编辑权限 %s", len(store.kb),
              "已启用（需编辑口令解锁）" if kb_password else "只读（未配置 kb-password.txt）")
