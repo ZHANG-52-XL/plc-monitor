@@ -2,17 +2,17 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 13:45
+- Last updated: 2026-12-10 17:55
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
-- Current objective: Dify 智能体链路已修好并发布 v7（①②④A④B 全换新 + 兜底同口径 + 兜底注入对策条目正文）。等 PLC 上电做真实报警验证（含「急停时只调 1 次」「跟随条目步骤」两项）。
-- Current status: #13 抑制聚合已上线。Dify 侧：① 解析器去 MPa 化、② 改 kbId 优先 + 变量名兜底并删气压硬编码兜底、④A/④B 加事实边界与依据写法（禁键名前缀/禁嵌套）、**v7 已发布并用 Web 应用端到端验证**（出现 `[对策库: FANUC_故障位常亮]`）。桥接侧：**Dify 一直是启用的**（`bridge/dify-config.json` 12-07 建，enabled=true）——报警默认走 Dify，失败才降级；降级路径今日补上「命中的对策条目正文注入提问」（`build_alarm_question(with_kb=True)`）。350 项测试全绿。桥接 8080 由用户双击 `启动桥接.bat` 托管（会话内进程已释放端口）。
-- Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次"、#14 的 5 条自检都需真实报警；Cloudflare 已于 2026-12-10 16:20 发布到 v37（线上 app.js/lib.js 与源码 md5 一致）。
+- Current objective: 真机验证。PLC `192.168.1.60` 曾在 17:39–17:47 读取成功（8 分钟），但 **DB20 13 个变量全为 0**；17:47:43 PLC 主动断开（WinError 10054）后彻底不可达（ping 100% 丢包、ARP Incomplete），采样冻结在 1285 点。当前卡在「可达但无数据」→「网络又断开」两个问题上。
+- Current status: 代码侧无待办（354 桥接 + 52 lib + 14 静态 + 192 e2e 全绿；SW v37 已于 12-10 16:20 发布 Cloudflare）。真机侧：网卡 `以太网` Up/100Mbps、本机 `192.168.1.1/24`；17:39:48 读取恢复 → 13 变量全部解析成功（Bool/Int/Real/String）→ 17:47:43 PLC 主动断开 → 之后 ping/ARP 全无响应。同网段另有 `192.168.1.19`（TCP 102 主动拒绝，行为像 Windows 主机）与 `192.168.1.200`（S7 102 超时，可能是 MCGS 屏），以及 `.4` 陈旧邻居 `00-E0-E4-61-4B-41`。桥接 8080 运行中，持续报 `TCP connection failed: timed out`。
+- Blockers: ① PLC `.60` 当前完全不可达（需现场确认电源/网口灯/实际 IP/交换机端口）；② 即使可达，DB20 全 0（FANUC 与 MCGS 均未写入，属现场通信未建立）；③ 真机急停链路（根因抑制、TTS 只播 1 条、Dify 只调 1 次）因此无法验证。Cloudflare v37 已于 12-10 16:20 发布（线上 app.js/lib.js 与源码 md5 一致）。
 
 - Immediate next actions:
-  - 用户把 `提示词_#14_v1.md` 的 ④A/④B system 粘贴进 Dify，按 §四 5 条自检（约 2–5 次额度）
-  - PLC 上电后：按急停验证「1 根因 + 2 已抑制」、TTS 只播 1 条、`llm-usage.json` 只 +1
-  - PLC 上电后：核对 `/api/history/live-plc-01?minutes=10` 的 `points` 与 X/Y/Z 趋势是否合理
-  - 用户决定是否跑全量基线评测（10 次额度）或推进 #27 连通性实测
+  - 现场确认 `.60` 是否通电/网口灯/交换机端口；若 IP 变更，改 `bridge/data/devices.json` 的 ip 后重启桥接
+  - 确认 FANUC/MCGS 是否真的向 DB20 写入（TIA 在线监视 DB20，或 MCGS 屏上有数值即证明屏侧有料）
+  - 数据可写入后：越限报警临时验证（改 `devices.json` 阈值，需用户点头，先备份）→ 验判定/落盘/广播/前端/Dify/回填/TTS
+  - 最后再验急停根因抑制（需真实 `FANUC_急停=1`）
 
 - Active files:
   - `plc-monitor/bridge/bridge.py`：#13 抑制/合并/聚合 + #12 上下文 + #11 环形缓冲
