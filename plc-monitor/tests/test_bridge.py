@@ -1372,6 +1372,13 @@ def test_llm():
     check("系统提示词要求信息不足就说无法判断", "无法判断：" in sp and "需要：" in sp)
     check("系统提示词给反例且区分报警/查询两类问题",
           "反例 1" in sp and "反例 5" in sp and "查询类" in sp and "一行事实格式" in sp)
+    # 实跑缺陷驱动（2026-12-10 14:30 截图）：① 跨轮挪用上一轮数值 ② 有数据也跳到「无法判断」
+    check("系统提示词有事实边界段（禁止跨轮挪用数值）",
+          "【事实边界" in sp and "上一轮的数值不得当成本轮事实" in sp
+          and "反例 6" in sp and "挪用上一轮数值" in sp)
+    check("系统提示词收紧「无法判断」的触发条件",
+          "只要出现了变量名或数值，就必须给出判断" in sp
+          and "才用【信息不足格式】" in sp)
     # 默认关闭须用「空目录」验证：真实 bridge/ 下可能已有用户显式开启的 llm-config.json，
     # 那是运行态配置，不应让测试因用户开启功能而误报失败。
     with tempfile.TemporaryDirectory() as td:
@@ -2154,6 +2161,11 @@ def test_prompt_tool():
           all(i >= 0 for i in pos_b) and pos_b == sorted(pos_b), str(pos_b))
     check("④A 不出现「暂无匹配」（有对策时不该声明未命中）",
           "暂无匹配条目" not in prompts["4A"])
+    check("两段都有事实边界段与反例 5（跨轮挪用数值）",
+          all("【事实边界" in prompts[k] and "反例 5（挪用上一轮数值）" in prompts[k]
+              for k in ("4A", "4B")))
+    check("两段都收紧「无法判断」触发条件（有数据必须给判断）",
+          all("就必须按上面的格式给判断" in prompts[k] for k in ("4A", "4B")))
     check("④B 明确「对策库暂无匹配」且禁止编造条目",
           "对策库：暂无匹配条目" in prompts["4B"] and "不得编造对策库条目标题" in prompts["4B"])
     # 校验器必须能拦住真实会犯的错，否则它只是装饰
