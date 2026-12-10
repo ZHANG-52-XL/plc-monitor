@@ -148,3 +148,8 @@
 | 2026-12-10 | `git check-ignore plc-monitor/exports/...` | passed | Ignored at `.gitignore:56`; TIA export not published to public repo. |
 | 2026-12-10 | Real byte read of DB20 | not run | PLC offline (192.168.1.60 ping timeout); #1b deferred until power-on. |
 
+| 2026-12-10 22:32 | `netstat -ano | grep :8080/:8081` | no listener | 桥接与 Dify 均未启动（换号后未恢复）。 |
+| 2026-12-10 22:32 | `docker ps` | failed | `dockerDesktopLinuxEngine` 管道不存在 → Docker Desktop 未运行，Dify 8081 不可用。 |
+| 2026-12-10 22:32 | `Test-Connection 192.168.0.60` | failed (False) | PLC 不可达；ARP 表无 192.168.0.x。 |
+| 2026-12-10 22:32 | `Get-NetAdapter` + `Get-NetIPInterface` + `arp -a` | diagnosed | `以太网`(Idx20) Disconnected 持有 192.168.0.30；`以太网 2`(Idx9) Up/100Mbps 仅 169.254.187.186（DHCP 无服务器）→ 网卡错位。只读诊断，未改配置。 |
+| 2026-12-10 22:32 | 测试套件 | not run | 本次为只读状态复检，未改代码，未重跑 354+52+14+192。 |

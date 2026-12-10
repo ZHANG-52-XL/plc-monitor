@@ -2,13 +2,15 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 18:07
+- Last updated: 2026-12-10 22:32（换号后只读复检：服务已停 + 网卡错位）
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
 - Current objective: 真机验证。现场网段已改为 **192.168.0.0/24**（PLC `192.168.0.60`、MCGS 屏 `192.168.0.61`、本机 `192.168.0.30/24`）。桥接已改 IP 并重启（PID 4364），`MCGS心跳位` 正在翻转 → **MCGS→DB20 写入已建立**；但 12 个 FANUC 相关变量仍全 0（FANUC 侧未写入 / 机床未就绪），因此报警链路仍无法用真实信号验证。
 - Current status: 代码侧无待办（354 桥接 + 52 lib + 14 静态 + 192 e2e 全绿；SW v37 已于 12-10 16:20 发布 Cloudflare）。真机侧：`以太网` Up/100Mbps；`ping 192.168.0.60` 3/3 通（1–8ms）、`ping 192.168.0.61` 3/3 通；18:04:15 桥接重启后无 `读取失败`，`/api/history` 的 13 变量全部解析，`MCGS心跳位` 前 10 分钟翻转 6 次（证明 MCGS 在写 DB20），其余 12 项为 0。`devices.json` 已备份为 `devices.json.bak-20261210-1803`。
-- Blockers: ① FANUC→DB20 通信未建立（12 个 FANUC 变量全 0，需现场确认机床状态与通信方式）；② 真机急停链路（根因抑制、TTS 只播 1 条、Dify 只调 1 次）因此只能等 FANUC 有数据后验证；③ 越限报警可用临时阈值验证（需用户点头改 `devices.json`，先备份）。Cloudflare v37 已发布（线上 app.js/lib.js 与源码 md5 一致）。
+- Blockers: ⓪ **网卡错位（2026-12-10 22:32 新发现，真机验证的总前置）**：网线实际插在 `以太网 2`（InterfaceIndex 9，100 Mbps Up，DHCP 已启用但该段无 DHCP 服务器 → 只有 `169.254.187.186` 链路本地地址），而静态 IP `192.168.0.30/24` 配在 `以太网`（Index 20，Disconnected / 0 bps）。因此 `ping 192.168.0.60` 不通、ARP 表无 192.168.0.x。修复二选一：把静态 IP 迁到 `以太网 2`，或把网线插回 `以太网` 网口（需用户确认后由用户操作，属网络配置变更）。① FANUC→DB20 通信未建立（12 个 FANUC 变量全 0，需现场确认机床状态与通信方式）；② 真机急停链路（根因抑制、TTS 只播 1 条、Dify 只调 1 次）因此只能等 FANUC 有数据后验证；③ 越限报警可用临时阈值验证（需用户点头改 `devices.json`，先备份）。Cloudflare v37 已发布（线上 app.js/lib.js 与源码 md5 一致）。
 
 - Immediate next actions:
+  - ⓪ 用户现场处理网卡错位（静态 IP 迁到 `以太网 2` 或把线插回 `以太网`），然后 `ping 192.168.0.60` 复验
+  - 起服务：Docker Desktop → `docker start wb-proxy` → 双击 `plc-monitor\启动桥接.bat` → 看横幅六行 + 判活三件套
   - 现场确认 FANUC 侧为什么没往 DB20 写：机床是否上电/进就绪、FANUC 与 PLC 的通信方式（PROFINET / EtherNet-IP / FOCAS / 硬接线）、是否有程序在运行
   - FANUC 有数据后：越限报警（优先）与急停根因抑制（需 `FANUC_急停=1`）逐项验证
   - 若要提前验报警链路：临时把某变量阈值改成必然越限（改 `devices.json`，先备份，需用户点头）
@@ -72,10 +74,10 @@
 
 | 服务 | 状态 | 备注 |
 |---|---|---|
-| 桥接 8080 | ✅ 运行（PID 34620，15:18 会话内启动——bat 看门狗已退出，需用户重开；#14 代码已加载） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
-| Dify 8081 | ✅ 运行（16 容器） | Docker 重启后必须 `docker start wb-proxy`，否则模型调用报 `Failed to resolve 'wb-proxy'` |
+| 桥接 8080 | ❌ **已停止**（2026-12-10 22:32 实测无监听；现有 python 进程仅 blender-mcp） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
+| Dify 8081 | ❌ **已停止**（Docker Desktop 未运行，npipe 不可达） | 启动后必须 `docker start wb-proxy`，否则模型调用报 `Failed to resolve 'wb-proxy'` |
 | Cloudflare | **v37（2026-12-10 16:20 发布）** | `plc-monitor.pages.dev`；发布流程：进程级 Bypass + 清代理变量 + wrangler deploy |
-| PLC 192.168.1.60 | ❌ 离线 | 真机配置已在 devices.json 持久化，上电即恢复监控 |
+| PLC 192.168.0.60 | ❌ 离线（ping False，ARP 无 192.168.0.x） | 见 Blockers ⓪：网线在 `以太网 2`，静态 IP 配在 `以太网` |
 
 ## Stable constraints
 
