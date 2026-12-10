@@ -1,0 +1,36 @@
+{
+  "schema": "hmi-ui-editor-pages/2.0-test",
+  "revision": "plc-monitor-800x480-r1_bae5618abff5",
+  "pages": [
+    {
+      "id": "overview",
+      "name": "运行总览",
+      "model": "models/overview.json"
+    },
+    {
+      "id": "manual",
+      "name": "手动操作",
+      "model": "models/manual.json"
+    },
+    {
+      "id": "params",
+      "name": "参数设置",
+      "model": "models/params.json"
+    },
+    {
+      "id": "alarms",
+      "name": "报警记录",
+      "model": "models/alarms.json"
+    },
+    {
+      "id": "io",
+      "name": "IO监控",
+      "model": "models/io.json"
+    },
+    {
+      "id": "maint",
+      "name": "设备维护",
+      "model": "models/maint.json"
+    }
+  ]
+}

@@ -1,0 +1,4326 @@
+{
+ "schema": "hmi-ui-project/1.0",
+ "revision": "plc-monitor-800x480-r1",
+ "canvas": {
+  "width": 800,
+  "height": 480
+ },
+ "context": {
+  "industry": "通用设备监控（演示）",
+  "equipment": "加热罐+循环泵+主电机机组，数据源按西门子S7风格命名演示",
+  "tasks": [
+   "监视温度/压力/流量等关键量与设备状态",
+   "手动启停设备与急停操作",
+   "修改工艺参数并查看实时/历史报警、IO状态与维护计划"
+  ]
+ },
+ "font": {
+  "family": "微软雅黑",
+  "size_px": 12,
+  "weight": 400,
+  "color": "#24334A"
+ },
+ "variables": [
+  {
+   "name": "sys_run",
+   "kind": 1,
+   "initial": true
+  },
+  {
+   "name": "com_ok",
+   "kind": 1,
+   "initial": true
+  },
+  {
+   "name": "motor_run",
+   "kind": 1,
+   "initial": true
+  },
+  {
+   "name": "heater_run",
+   "kind": 1,
+   "initial": true
+  },
+  {
+   "name": "pump_run",
+   "kind": 1,
+   "initial": true
+  },
+  {
+   "name": "jog_out",
+   "kind": 1,
+   "initial": false
+  },
+  {
+   "name": "estop",
+   "kind": 1,
+   "initial": false
+  },
+  {
+   "name": "ext_start",
+   "kind": 1,
+   "initial": false
+  },
+  {
+   "name": "fault_in",
+   "kind": 1,
+   "initial": false
+  },
+  {
+   "name": "auto_mode",
+   "kind": 1,
+   "initial": true
+  },
+  {
+   "name": "temp_set",
+   "kind": 2,
+   "initial": 60.0,
+   "min": 40.0,
+   "max": 80.0,
+   "digits": 1
+  },
+  {
+   "name": "temp_fb",
+   "kind": 2,
+   "initial": 58.6,
+   "min": 40.0,
+   "max": 80.0,
+   "digits": 1
+  },
+  {
+   "name": "press_fb",
+   "kind": 2,
+   "initial": 0.42,
+   "min": 0.0,
+   "max": 1.0,
+   "digits": 2
+  },
+  {
+   "name": "press_max",
+   "kind": 2,
+   "initial": 0.8,
+   "min": 0.2,
+   "max": 1.0,
+   "digits": 2
+  },
+  {
+   "name": "flow_fb",
+   "kind": 2,
+   "initial": 12.3,
+   "min": 0.0,
+   "max": 20.0,
+   "digits": 1
+  },
+  {
+   "name": "flow_min",
+   "kind": 2,
+   "initial": 5.0,
+   "min": 0.0,
+   "max": 10.0,
+   "digits": 1
+  },
+  {
+   "name": "sample_sec",
+   "kind": 2,
+   "initial": 1,
+   "min": 1,
+   "max": 60,
+   "digits": 0
+  },
+  {
+   "name": "run_hours",
+   "kind": 2,
+   "initial": 128.5,
+   "min": 0.0,
+   "max": 9999.9,
+   "digits": 1
+  },
+  {
+   "name": "start_count",
+   "kind": 2,
+   "initial": 47,
+   "min": 0,
+   "max": 9999,
+   "digits": 0
+  },
+  {
+   "name": "oil_life",
+   "kind": 2,
+   "initial": 74,
+   "min": 0,
+   "max": 100,
+   "digits": 0
+  },
+  {
+   "name": "filter_life",
+   "kind": 2,
+   "initial": 93,
+   "min": 0,
+   "max": 100,
+   "digits": 0
+  },
+  {
+   "name": "belt_life",
+   "kind": 2,
+   "initial": 9,
+   "min": 0,
+   "max": 100,
+   "digits": 0
+  }
+ ],
+ "assets": {
+  "bg": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"480\"><rect width=\"800\" height=\"480\" fill=\"#eef2f6\"/><rect width=\"800\" height=\"40\" fill=\"#ffffff\"/><rect y=\"40\" width=\"88\" height=\"440\" fill=\"#ffffff\"/><rect x=\"88\" y=\"40\" width=\"712\" height=\"28\" fill=\"#f5f8fb\"/><rect y=\"39\" width=\"800\" height=\"1\" fill=\"#d8e1ea\"/><rect x=\"87\" y=\"40\" width=\"1\" height=\"440\" fill=\"#d8e1ea\"/></svg>"
+  },
+  "logo": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 28 28\"><rect width=\"28\" height=\"28\" rx=\"6\" fill=\"#1668c7\"/><circle cx=\"14\" cy=\"13\" r=\"7\" fill=\"#ffffff\"/><circle cx=\"11.5\" cy=\"11\" r=\"1.6\" fill=\"#1668c7\"/><circle cx=\"16.5\" cy=\"11\" r=\"1.6\" fill=\"#1668c7\"/></svg>"
+  },
+  "card": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 44\" preserveAspectRatio=\"none\"><rect width=\"220\" height=\"44\" rx=\"6\" fill=\"#ffffff\" stroke=\"#d8e1ea\"/></svg>"
+  },
+  "card_s": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 160 24\" preserveAspectRatio=\"none\"><rect width=\"160\" height=\"24\" rx=\"4\" fill=\"#ffffff\" stroke=\"#d8e1ea\"/></svg>"
+  },
+  "btn_green": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 34\" preserveAspectRatio=\"none\"><rect width=\"180\" height=\"34\" rx=\"5\" fill=\"#18a058\"/></svg>"
+  },
+  "btn_green_p": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 34\" preserveAspectRatio=\"none\"><rect width=\"180\" height=\"34\" rx=\"5\" fill=\"#0f7a41\"/></svg>"
+  },
+  "btn_red": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 34\" preserveAspectRatio=\"none\"><rect width=\"180\" height=\"34\" rx=\"5\" fill=\"#d03050\"/></svg>"
+  },
+  "btn_red_p": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 34\" preserveAspectRatio=\"none\"><rect width=\"180\" height=\"34\" rx=\"5\" fill=\"#a02038\"/></svg>"
+  },
+  "btn_blue": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 34\" preserveAspectRatio=\"none\"><rect width=\"180\" height=\"34\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+  },
+  "btn_blue_p": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 180 34\" preserveAspectRatio=\"none\"><rect width=\"180\" height=\"34\" rx=\"5\" fill=\"#0e4f96\"/></svg>"
+  },
+  "nav_idle": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>"
+  },
+  "nav_pressed": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+  },
+  "lamp_on": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#18a058\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"#ffffff\" opacity=\"0.35\"/></svg>"
+  },
+  "lamp_off": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#c3cdd6\"/></svg>"
+  },
+  "lamp_err": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#d03050\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"#ffffff\" opacity=\"0.35\"/></svg>"
+  },
+  "proc": {
+   "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 260 312\" width=\"260\" height=\"312\"><rect x=\"80\" y=\"20\" width=\"100\" height=\"90\" rx=\"6\" fill=\"#f5f8fb\" stroke=\"#1668c7\" stroke-width=\"2\"/><rect x=\"115\" y=\"8\" width=\"30\" height=\"10\" rx=\"2\" fill=\"#e6a23c\"/><line x1=\"130\" y1=\"110\" x2=\"130\" y2=\"170\" stroke=\"#1668c7\" stroke-width=\"4\"/><circle cx=\"195\" cy=\"140\" r=\"14\" fill=\"#f5f8fb\" stroke=\"#1668c7\" stroke-width=\"2\"/><line x1=\"209\" y1=\"140\" x2=\"240\" y2=\"140\" stroke=\"#1668c7\" stroke-width=\"3\"/><line x1=\"130\" y1=\"170\" x2=\"130\" y2=\"214\" stroke=\"#1668c7\" stroke-width=\"4\"/><circle cx=\"130\" cy=\"240\" r=\"26\" fill=\"#f5f8fb\" stroke=\"#1668c7\" stroke-width=\"2\"/><line x1=\"118\" y1=\"240\" x2=\"142\" y2=\"240\" stroke=\"#1668c7\" stroke-width=\"3\"/><line x1=\"130\" y1=\"240\" x2=\"138\" y2=\"228\" stroke=\"#1668c7\" stroke-width=\"3\"/><rect x=\"40\" y=\"290\" width=\"180\" height=\"6\" rx=\"3\" fill=\"#d8e1ea\"/></svg>"
+  }
+ },
+ "pages": [
+  {
+   "id": "overview",
+   "name": "运行总览",
+   "components": [
+    {
+     "id": "bg",
+     "kind": "picture",
+     "rect": [
+      0,
+      0,
+      800,
+      480
+     ],
+     "svg": "@bg"
+    },
+    {
+     "id": "logo",
+     "kind": "picture",
+     "rect": [
+      6,
+      6,
+      34,
+      34
+     ],
+     "svg": "@logo"
+    },
+    {
+     "id": "title",
+     "kind": "label",
+     "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+     "rect": [
+      40,
+      4,
+      340,
+      36
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "run_lamp",
+     "kind": "lamp",
+     "rect": [
+      500,
+      12,
+      516,
+      28
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "run_lbl",
+     "kind": "label",
+     "text": "运行",
+     "rect": [
+      520,
+      4,
+      570,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "com_lamp",
+     "kind": "lamp",
+     "rect": [
+      576,
+      12,
+      592,
+      28
+     ],
+     "variable": "com_ok",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "com_lbl",
+     "kind": "label",
+     "text": "S7-1200",
+     "rect": [
+      596,
+      4,
+      666,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "user_lbl",
+     "kind": "label",
+     "text": "未登录",
+     "rect": [
+      672,
+      4,
+      724,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "time_lbl",
+     "kind": "label",
+     "text": "--:--:--",
+     "rect": [
+      728,
+      4,
+      796,
+      36
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "nav_overview",
+     "kind": "navigation",
+     "rect": [
+      4,
+      46,
+      84,
+      94
+     ],
+     "text": "运行总览",
+     "target_name": "运行总览",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_manual",
+     "kind": "navigation",
+     "rect": [
+      4,
+      102,
+      84,
+      150
+     ],
+     "text": "手动操作",
+     "target_name": "手动操作",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_params",
+     "kind": "navigation",
+     "rect": [
+      4,
+      158,
+      84,
+      206
+     ],
+     "text": "参数设置",
+     "target_name": "参数设置",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_alarms",
+     "kind": "navigation",
+     "rect": [
+      4,
+      214,
+      84,
+      262
+     ],
+     "text": "报警记录",
+     "target_name": "报警记录",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_io",
+     "kind": "navigation",
+     "rect": [
+      4,
+      270,
+      84,
+      318
+     ],
+     "text": "IO监控",
+     "target_name": "IO监控",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_maint",
+     "kind": "navigation",
+     "rect": [
+      4,
+      326,
+      84,
+      374
+     ],
+     "text": "设备维护",
+     "target_name": "设备维护",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "alarm_strip",
+     "kind": "alarm_strip",
+     "rect": [
+      88,
+      40,
+      800,
+      68
+     ],
+     "background_color": "#f5f8fb"
+    },
+    {
+     "id": "proc",
+     "kind": "picture",
+     "rect": [
+      96,
+      76,
+      356,
+      388
+     ],
+     "svg": "@proc"
+    },
+    {
+     "id": "heat_lbl",
+     "kind": "label",
+     "text": "加热器 Q0.1",
+     "rect": [
+      196,
+      62,
+      280,
+      82
+     ],
+     "font": {
+      "size_px": 10
+     }
+    },
+    {
+     "id": "heat_lamp",
+     "kind": "lamp",
+     "rect": [
+      284,
+      62,
+      300,
+      78
+     ],
+     "variable": "heater_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "tank_lbl",
+     "kind": "label",
+     "text": "加热罐",
+     "rect": [
+      186,
+      98,
+      266,
+      120
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "temp_fb",
+     "kind": "numeric_output",
+     "rect": [
+      180,
+      124,
+      272,
+      158
+     ],
+     "variable": "temp_fb",
+     "font": {
+      "size_px": 18,
+      "weight": 700
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "set_lbl",
+     "kind": "label",
+     "text": "设定",
+     "rect": [
+      182,
+      162,
+      210,
+      180
+     ],
+     "font": {
+      "size_px": 10
+     }
+    },
+    {
+     "id": "temp_set",
+     "kind": "numeric_output",
+     "rect": [
+      214,
+      162,
+      272,
+      180
+     ],
+     "variable": "temp_set",
+     "font": {
+      "size_px": 11
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "pump_lbl",
+     "kind": "label",
+     "text": "循环泵",
+     "rect": [
+      310,
+      206,
+      358,
+      226
+     ],
+     "font": {
+      "size_px": 10
+     }
+    },
+    {
+     "id": "pump_lamp",
+     "kind": "lamp",
+     "rect": [
+      362,
+      204,
+      380,
+      222
+     ],
+     "variable": "pump_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "motor_lbl",
+     "kind": "label",
+     "text": "主电机",
+     "rect": [
+      180,
+      348,
+      228,
+      368
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "motor_lamp",
+     "kind": "lamp",
+     "rect": [
+      232,
+      346,
+      250,
+      364
+     ],
+     "variable": "motor_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "fault_lamp",
+     "kind": "lamp",
+     "rect": [
+      258,
+      346,
+      276,
+      364
+     ],
+     "variable": "fault_in",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_err"
+     }
+    },
+    {
+     "id": "fault_lbl",
+     "kind": "label",
+     "text": "故障",
+     "rect": [
+      280,
+      348,
+      312,
+      368
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "note",
+     "kind": "label",
+     "text": "本地模拟 · 粘贴后在MCGS设置变量",
+     "rect": [
+      96,
+      394,
+      360,
+      416
+     ],
+     "font": {
+      "size_px": 9
+     }
+    },
+    {
+     "id": "press_lbl",
+     "kind": "label",
+     "text": "压力 MPa",
+     "rect": [
+      376,
+      84,
+      460,
+      106
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "press_fb",
+     "kind": "numeric_output",
+     "rect": [
+      376,
+      108,
+      536,
+      152
+     ],
+     "variable": "press_fb",
+     "font": {
+      "size_px": 24,
+      "weight": 700
+     },
+     "skin": "@card"
+    },
+    {
+     "id": "pmax_lbl",
+     "kind": "label",
+     "text": "上限",
+     "rect": [
+      548,
+      122,
+      580,
+      142
+     ],
+     "font": {
+      "size_px": 10
+     }
+    },
+    {
+     "id": "press_max",
+     "kind": "numeric_output",
+     "rect": [
+      584,
+      122,
+      744,
+      142
+     ],
+     "variable": "press_max",
+     "font": {
+      "size_px": 12
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "flow_lbl",
+     "kind": "label",
+     "text": "流量 m³/h",
+     "rect": [
+      376,
+      160,
+      470,
+      182
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "flow_fb",
+     "kind": "numeric_output",
+     "rect": [
+      376,
+      184,
+      536,
+      228
+     ],
+     "variable": "flow_fb",
+     "font": {
+      "size_px": 24,
+      "weight": 700
+     },
+     "skin": "@card"
+    },
+    {
+     "id": "fmin_lbl",
+     "kind": "label",
+     "text": "下限",
+     "rect": [
+      548,
+      198,
+      580,
+      218
+     ],
+     "font": {
+      "size_px": 10
+     }
+    },
+    {
+     "id": "flow_min",
+     "kind": "numeric_output",
+     "rect": [
+      584,
+      198,
+      744,
+      218
+     ],
+     "variable": "flow_min",
+     "font": {
+      "size_px": 12
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "hours_lbl",
+     "kind": "label",
+     "text": "累计运行 h",
+     "rect": [
+      376,
+      236,
+      456,
+      258
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "run_hours",
+     "kind": "numeric_output",
+     "rect": [
+      460,
+      236,
+      580,
+      258
+     ],
+     "variable": "run_hours",
+     "font": {
+      "size_px": 12
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "cnt_lbl",
+     "kind": "label",
+     "text": "启停次数",
+     "rect": [
+      592,
+      236,
+      652,
+      258
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "start_count",
+     "kind": "numeric_output",
+     "rect": [
+      656,
+      236,
+      776,
+      258
+     ],
+     "variable": "start_count",
+     "font": {
+      "size_px": 12
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "sys_btn",
+     "kind": "bit_switch",
+     "rect": [
+      376,
+      264,
+      560,
+      306
+     ],
+     "variable": "sys_run",
+     "action": "toggle",
+     "states": {
+      "s0": "@btn_green",
+      "s1": "@btn_red"
+     },
+     "captions": {
+      "s0": "启动系统",
+      "s1": "停止系统"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "estop_btn",
+     "kind": "bit_switch",
+     "rect": [
+      572,
+      264,
+      756,
+      306
+     ],
+     "variable": "estop",
+     "action": "momentary",
+     "states": {
+      "s0": "@btn_red",
+      "s1": "@btn_red_p"
+     },
+     "captions": {
+      "s0": "急停",
+      "s1": "急停按下"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "temp_trend",
+     "kind": "realtime_trend",
+     "rect": [
+      376,
+      314,
+      788,
+      468
+     ],
+     "variable": "temp_fb",
+     "x_major": 6,
+     "y_major": 4,
+     "time_minutes": 10,
+     "y_max": 100,
+     "curve_color": "#1668c7"
+    }
+   ]
+  },
+  {
+   "id": "manual",
+   "name": "手动操作",
+   "components": [
+    {
+     "id": "bg",
+     "kind": "picture",
+     "rect": [
+      0,
+      0,
+      800,
+      480
+     ],
+     "svg": "@bg"
+    },
+    {
+     "id": "logo",
+     "kind": "picture",
+     "rect": [
+      6,
+      6,
+      34,
+      34
+     ],
+     "svg": "@logo"
+    },
+    {
+     "id": "title",
+     "kind": "label",
+     "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+     "rect": [
+      40,
+      4,
+      340,
+      36
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "run_lamp",
+     "kind": "lamp",
+     "rect": [
+      500,
+      12,
+      516,
+      28
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "run_lbl",
+     "kind": "label",
+     "text": "运行",
+     "rect": [
+      520,
+      4,
+      570,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "com_lamp",
+     "kind": "lamp",
+     "rect": [
+      576,
+      12,
+      592,
+      28
+     ],
+     "variable": "com_ok",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "com_lbl",
+     "kind": "label",
+     "text": "S7-1200",
+     "rect": [
+      596,
+      4,
+      666,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "user_lbl",
+     "kind": "label",
+     "text": "未登录",
+     "rect": [
+      672,
+      4,
+      724,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "time_lbl",
+     "kind": "label",
+     "text": "--:--:--",
+     "rect": [
+      728,
+      4,
+      796,
+      36
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "nav_overview",
+     "kind": "navigation",
+     "rect": [
+      4,
+      46,
+      84,
+      94
+     ],
+     "text": "运行总览",
+     "target_name": "运行总览",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_manual",
+     "kind": "navigation",
+     "rect": [
+      4,
+      102,
+      84,
+      150
+     ],
+     "text": "手动操作",
+     "target_name": "手动操作",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_params",
+     "kind": "navigation",
+     "rect": [
+      4,
+      158,
+      84,
+      206
+     ],
+     "text": "参数设置",
+     "target_name": "参数设置",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_alarms",
+     "kind": "navigation",
+     "rect": [
+      4,
+      214,
+      84,
+      262
+     ],
+     "text": "报警记录",
+     "target_name": "报警记录",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_io",
+     "kind": "navigation",
+     "rect": [
+      4,
+      270,
+      84,
+      318
+     ],
+     "text": "IO监控",
+     "target_name": "IO监控",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_maint",
+     "kind": "navigation",
+     "rect": [
+      4,
+      326,
+      84,
+      374
+     ],
+     "text": "设备维护",
+     "target_name": "设备维护",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "alarm_strip",
+     "kind": "alarm_strip",
+     "rect": [
+      88,
+      40,
+      800,
+      68
+     ],
+     "background_color": "#f5f8fb"
+    },
+    {
+     "id": "m_lbl",
+     "kind": "label",
+     "text": "主电机 Q0.0",
+     "rect": [
+      104,
+      100,
+      220,
+      124
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "m_lamp",
+     "kind": "lamp",
+     "rect": [
+      226,
+      100,
+      250,
+      124
+     ],
+     "variable": "motor_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "m_btn",
+     "kind": "bit_switch",
+     "rect": [
+      266,
+      96,
+      450,
+      130
+     ],
+     "variable": "motor_run",
+     "action": "toggle",
+     "states": {
+      "s0": "@btn_green",
+      "s1": "@btn_red"
+     },
+     "captions": {
+      "s0": "点击启动",
+      "s1": "点击停止"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "h_lbl",
+     "kind": "label",
+     "text": "加热器 Q0.1",
+     "rect": [
+      104,
+      176,
+      220,
+      200
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "h_lamp",
+     "kind": "lamp",
+     "rect": [
+      226,
+      176,
+      250,
+      200
+     ],
+     "variable": "heater_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "h_btn",
+     "kind": "bit_switch",
+     "rect": [
+      266,
+      172,
+      450,
+      206
+     ],
+     "variable": "heater_run",
+     "action": "toggle",
+     "states": {
+      "s0": "@btn_green",
+      "s1": "@btn_red"
+     },
+     "captions": {
+      "s0": "点击启动",
+      "s1": "点击停止"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "p_lbl",
+     "kind": "label",
+     "text": "循环泵 Q0.2",
+     "rect": [
+      104,
+      252,
+      220,
+      276
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "p_lamp",
+     "kind": "lamp",
+     "rect": [
+      226,
+      252,
+      250,
+      276
+     ],
+     "variable": "pump_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "p_btn",
+     "kind": "bit_switch",
+     "rect": [
+      266,
+      248,
+      450,
+      282
+     ],
+     "variable": "pump_run",
+     "action": "toggle",
+     "states": {
+      "s0": "@btn_green",
+      "s1": "@btn_red"
+     },
+     "captions": {
+      "s0": "点击启动",
+      "s1": "点击停止"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "j_lbl",
+     "kind": "label",
+     "text": "点动输出 Q0.3",
+     "rect": [
+      104,
+      328,
+      230,
+      352
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "j_lamp",
+     "kind": "lamp",
+     "rect": [
+      238,
+      328,
+      262,
+      352
+     ],
+     "variable": "jog_out",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "j_btn",
+     "kind": "bit_switch",
+     "rect": [
+      278,
+      324,
+      440,
+      356
+     ],
+     "variable": "jog_out",
+     "action": "momentary",
+     "states": {
+      "s0": "@btn_blue",
+      "s1": "@btn_blue_p"
+     },
+     "captions": {
+      "s0": "按住点动",
+      "s1": "输出中"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "s_lbl",
+     "kind": "label",
+     "text": "系统运行 M0.0",
+     "rect": [
+      480,
+      100,
+      606,
+      124
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "s_lamp",
+     "kind": "lamp",
+     "rect": [
+      612,
+      100,
+      636,
+      124
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "s_btn",
+     "kind": "bit_switch",
+     "rect": [
+      646,
+      96,
+      780,
+      130
+     ],
+     "variable": "sys_run",
+     "action": "toggle",
+     "states": {
+      "s0": "@btn_green",
+      "s1": "@btn_red"
+     },
+     "captions": {
+      "s0": "系统启动",
+      "s1": "系统停止"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "e_lbl",
+     "kind": "label",
+     "text": "急停输入 I0.1",
+     "rect": [
+      480,
+      176,
+      600,
+      200
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "e_lamp",
+     "kind": "lamp",
+     "rect": [
+      606,
+      176,
+      630,
+      200
+     ],
+     "variable": "estop",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_err"
+     }
+    },
+    {
+     "id": "e_btn",
+     "kind": "bit_switch",
+     "rect": [
+      646,
+      172,
+      780,
+      206
+     ],
+     "variable": "estop",
+     "action": "momentary",
+     "states": {
+      "s0": "@btn_red",
+      "s1": "@btn_red_p"
+     },
+     "captions": {
+      "s0": "急停",
+      "s1": "已急停"
+     },
+     "state_colors": {
+      "s0": "#ffffff",
+      "s1": "#ffffff"
+     },
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "note",
+     "kind": "label",
+     "text": "操作为本地演示；粘贴后在MCGS设置变量与联锁逻辑",
+     "rect": [
+      480,
+      260,
+      788,
+      286
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "note2",
+     "kind": "label",
+     "text": "默认未绑定变量，复制控件不带旧工程编号",
+     "rect": [
+      480,
+      292,
+      788,
+      318
+     ],
+     "font": {
+      "size_px": 11
+     }
+    }
+   ]
+  },
+  {
+   "id": "params",
+   "name": "参数设置",
+   "components": [
+    {
+     "id": "bg",
+     "kind": "picture",
+     "rect": [
+      0,
+      0,
+      800,
+      480
+     ],
+     "svg": "@bg"
+    },
+    {
+     "id": "logo",
+     "kind": "picture",
+     "rect": [
+      6,
+      6,
+      34,
+      34
+     ],
+     "svg": "@logo"
+    },
+    {
+     "id": "title",
+     "kind": "label",
+     "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+     "rect": [
+      40,
+      4,
+      340,
+      36
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "run_lamp",
+     "kind": "lamp",
+     "rect": [
+      500,
+      12,
+      516,
+      28
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "run_lbl",
+     "kind": "label",
+     "text": "运行",
+     "rect": [
+      520,
+      4,
+      570,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "com_lamp",
+     "kind": "lamp",
+     "rect": [
+      576,
+      12,
+      592,
+      28
+     ],
+     "variable": "com_ok",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "com_lbl",
+     "kind": "label",
+     "text": "S7-1200",
+     "rect": [
+      596,
+      4,
+      666,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "user_lbl",
+     "kind": "label",
+     "text": "未登录",
+     "rect": [
+      672,
+      4,
+      724,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "time_lbl",
+     "kind": "label",
+     "text": "--:--:--",
+     "rect": [
+      728,
+      4,
+      796,
+      36
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "nav_overview",
+     "kind": "navigation",
+     "rect": [
+      4,
+      46,
+      84,
+      94
+     ],
+     "text": "运行总览",
+     "target_name": "运行总览",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_manual",
+     "kind": "navigation",
+     "rect": [
+      4,
+      102,
+      84,
+      150
+     ],
+     "text": "手动操作",
+     "target_name": "手动操作",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_params",
+     "kind": "navigation",
+     "rect": [
+      4,
+      158,
+      84,
+      206
+     ],
+     "text": "参数设置",
+     "target_name": "参数设置",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_alarms",
+     "kind": "navigation",
+     "rect": [
+      4,
+      214,
+      84,
+      262
+     ],
+     "text": "报警记录",
+     "target_name": "报警记录",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_io",
+     "kind": "navigation",
+     "rect": [
+      4,
+      270,
+      84,
+      318
+     ],
+     "text": "IO监控",
+     "target_name": "IO监控",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_maint",
+     "kind": "navigation",
+     "rect": [
+      4,
+      326,
+      84,
+      374
+     ],
+     "text": "设备维护",
+     "target_name": "设备维护",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "alarm_strip",
+     "kind": "alarm_strip",
+     "rect": [
+      88,
+      40,
+      800,
+      68
+     ],
+     "background_color": "#f5f8fb"
+    },
+    {
+     "id": "t_lbl",
+     "kind": "label",
+     "text": "温度设定 ℃",
+     "rect": [
+      104,
+      100,
+      240,
+      124
+     ],
+     "font": {
+      "size_px": 13
+     }
+    },
+    {
+     "id": "t_in",
+     "kind": "numeric_input",
+     "rect": [
+      250,
+      96,
+      470,
+      130
+     ],
+     "variable": "temp_set",
+     "font": {
+      "size_px": 16
+     },
+     "skin": "@card"
+    },
+    {
+     "id": "t_rng",
+     "kind": "label",
+     "text": "40.0~80.0 · DB1.DBD0",
+     "rect": [
+      486,
+      100,
+      724,
+      124
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "p_lbl",
+     "kind": "label",
+     "text": "压力上限 MPa",
+     "rect": [
+      104,
+      170,
+      240,
+      194
+     ],
+     "font": {
+      "size_px": 13
+     }
+    },
+    {
+     "id": "p_in",
+     "kind": "numeric_input",
+     "rect": [
+      250,
+      166,
+      470,
+      200
+     ],
+     "variable": "press_max",
+     "font": {
+      "size_px": 16
+     },
+     "skin": "@card"
+    },
+    {
+     "id": "p_rng",
+     "kind": "label",
+     "text": "0.20~1.00 · DB1.DBD20",
+     "rect": [
+      486,
+      170,
+      724,
+      194
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "f_lbl",
+     "kind": "label",
+     "text": "流量下限报警 m³/h",
+     "rect": [
+      104,
+      240,
+      250,
+      264
+     ],
+     "font": {
+      "size_px": 13
+     }
+    },
+    {
+     "id": "f_in",
+     "kind": "numeric_input",
+     "rect": [
+      260,
+      236,
+      470,
+      270
+     ],
+     "variable": "flow_min",
+     "font": {
+      "size_px": 16
+     },
+     "skin": "@card"
+    },
+    {
+     "id": "f_rng",
+     "kind": "label",
+     "text": "0.0~10.0 · DB1.DBW22",
+     "rect": [
+      486,
+      240,
+      724,
+      264
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "s_lbl",
+     "kind": "label",
+     "text": "采样周期 s",
+     "rect": [
+      104,
+      310,
+      240,
+      334
+     ],
+     "font": {
+      "size_px": 13
+     }
+    },
+    {
+     "id": "s_in",
+     "kind": "numeric_input",
+     "rect": [
+      250,
+      306,
+      470,
+      340
+     ],
+     "variable": "sample_sec",
+     "font": {
+      "size_px": 16
+     },
+     "skin": "@card"
+    },
+    {
+     "id": "s_rng",
+     "kind": "label",
+     "text": "1~60 · DB1.DBW24",
+     "rect": [
+      486,
+      310,
+      724,
+      334
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "note",
+     "kind": "label",
+     "text": "按Enter确认修改；默认未绑定变量，粘贴后在MCGS设置实际变量",
+     "rect": [
+      104,
+      400,
+      788,
+      424
+     ],
+     "font": {
+      "size_px": 11
+     }
+    }
+   ]
+  },
+  {
+   "id": "alarms",
+   "name": "报警记录",
+   "components": [
+    {
+     "id": "bg",
+     "kind": "picture",
+     "rect": [
+      0,
+      0,
+      800,
+      480
+     ],
+     "svg": "@bg"
+    },
+    {
+     "id": "logo",
+     "kind": "picture",
+     "rect": [
+      6,
+      6,
+      34,
+      34
+     ],
+     "svg": "@logo"
+    },
+    {
+     "id": "title",
+     "kind": "label",
+     "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+     "rect": [
+      40,
+      4,
+      340,
+      36
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "run_lamp",
+     "kind": "lamp",
+     "rect": [
+      500,
+      12,
+      516,
+      28
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "run_lbl",
+     "kind": "label",
+     "text": "运行",
+     "rect": [
+      520,
+      4,
+      570,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "com_lamp",
+     "kind": "lamp",
+     "rect": [
+      576,
+      12,
+      592,
+      28
+     ],
+     "variable": "com_ok",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "com_lbl",
+     "kind": "label",
+     "text": "S7-1200",
+     "rect": [
+      596,
+      4,
+      666,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "user_lbl",
+     "kind": "label",
+     "text": "未登录",
+     "rect": [
+      672,
+      4,
+      724,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "time_lbl",
+     "kind": "label",
+     "text": "--:--:--",
+     "rect": [
+      728,
+      4,
+      796,
+      36
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "nav_overview",
+     "kind": "navigation",
+     "rect": [
+      4,
+      46,
+      84,
+      94
+     ],
+     "text": "运行总览",
+     "target_name": "运行总览",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_manual",
+     "kind": "navigation",
+     "rect": [
+      4,
+      102,
+      84,
+      150
+     ],
+     "text": "手动操作",
+     "target_name": "手动操作",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_params",
+     "kind": "navigation",
+     "rect": [
+      4,
+      158,
+      84,
+      206
+     ],
+     "text": "参数设置",
+     "target_name": "参数设置",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_alarms",
+     "kind": "navigation",
+     "rect": [
+      4,
+      214,
+      84,
+      262
+     ],
+     "text": "报警记录",
+     "target_name": "报警记录",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_io",
+     "kind": "navigation",
+     "rect": [
+      4,
+      270,
+      84,
+      318
+     ],
+     "text": "IO监控",
+     "target_name": "IO监控",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_maint",
+     "kind": "navigation",
+     "rect": [
+      4,
+      326,
+      84,
+      374
+     ],
+     "text": "设备维护",
+     "target_name": "设备维护",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "alarm_strip",
+     "kind": "alarm_strip",
+     "rect": [
+      88,
+      40,
+      800,
+      68
+     ],
+     "background_color": "#f5f8fb"
+    },
+    {
+     "id": "rt_lbl",
+     "kind": "label",
+     "text": "实时报警",
+     "rect": [
+      104,
+      84,
+      180,
+      108
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "rt_browser",
+     "kind": "alarm_browser",
+     "rect": [
+      104,
+      110,
+      788,
+      262
+     ],
+     "alarm_mode": "realtime"
+    },
+    {
+     "id": "his_lbl",
+     "kind": "label",
+     "text": "历史报警",
+     "rect": [
+      104,
+      274,
+      180,
+      298
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "his_browser",
+     "kind": "alarm_browser",
+     "rect": [
+      104,
+      300,
+      788,
+      462
+     ],
+     "alarm_mode": "history"
+    }
+   ]
+  },
+  {
+   "id": "io",
+   "name": "IO监控",
+   "components": [
+    {
+     "id": "bg",
+     "kind": "picture",
+     "rect": [
+      0,
+      0,
+      800,
+      480
+     ],
+     "svg": "@bg"
+    },
+    {
+     "id": "logo",
+     "kind": "picture",
+     "rect": [
+      6,
+      6,
+      34,
+      34
+     ],
+     "svg": "@logo"
+    },
+    {
+     "id": "title",
+     "kind": "label",
+     "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+     "rect": [
+      40,
+      4,
+      340,
+      36
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "run_lamp",
+     "kind": "lamp",
+     "rect": [
+      500,
+      12,
+      516,
+      28
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "run_lbl",
+     "kind": "label",
+     "text": "运行",
+     "rect": [
+      520,
+      4,
+      570,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "com_lamp",
+     "kind": "lamp",
+     "rect": [
+      576,
+      12,
+      592,
+      28
+     ],
+     "variable": "com_ok",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "com_lbl",
+     "kind": "label",
+     "text": "S7-1200",
+     "rect": [
+      596,
+      4,
+      666,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "user_lbl",
+     "kind": "label",
+     "text": "未登录",
+     "rect": [
+      672,
+      4,
+      724,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "time_lbl",
+     "kind": "label",
+     "text": "--:--:--",
+     "rect": [
+      728,
+      4,
+      796,
+      36
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "nav_overview",
+     "kind": "navigation",
+     "rect": [
+      4,
+      46,
+      84,
+      94
+     ],
+     "text": "运行总览",
+     "target_name": "运行总览",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_manual",
+     "kind": "navigation",
+     "rect": [
+      4,
+      102,
+      84,
+      150
+     ],
+     "text": "手动操作",
+     "target_name": "手动操作",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_params",
+     "kind": "navigation",
+     "rect": [
+      4,
+      158,
+      84,
+      206
+     ],
+     "text": "参数设置",
+     "target_name": "参数设置",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_alarms",
+     "kind": "navigation",
+     "rect": [
+      4,
+      214,
+      84,
+      262
+     ],
+     "text": "报警记录",
+     "target_name": "报警记录",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_io",
+     "kind": "navigation",
+     "rect": [
+      4,
+      270,
+      84,
+      318
+     ],
+     "text": "IO监控",
+     "target_name": "IO监控",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_maint",
+     "kind": "navigation",
+     "rect": [
+      4,
+      326,
+      84,
+      374
+     ],
+     "text": "设备维护",
+     "target_name": "设备维护",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "alarm_strip",
+     "kind": "alarm_strip",
+     "rect": [
+      88,
+      40,
+      800,
+      68
+     ],
+     "background_color": "#f5f8fb"
+    },
+    {
+     "id": "i1_lamp",
+     "kind": "lamp",
+     "rect": [
+      104,
+      100,
+      128,
+      124
+     ],
+     "variable": "ext_start",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i1_lbl",
+     "kind": "label",
+     "text": "外部启动",
+     "rect": [
+      136,
+      100,
+      246,
+      124
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i1_addr",
+     "kind": "label",
+     "text": "I0.0",
+     "rect": [
+      252,
+      100,
+      330,
+      124
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i2_lamp",
+     "kind": "lamp",
+     "rect": [
+      104,
+      150,
+      128,
+      174
+     ],
+     "variable": "estop",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_err"
+     }
+    },
+    {
+     "id": "i2_lbl",
+     "kind": "label",
+     "text": "急停输入",
+     "rect": [
+      136,
+      150,
+      246,
+      174
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i2_addr",
+     "kind": "label",
+     "text": "I0.1",
+     "rect": [
+      252,
+      150,
+      330,
+      174
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i3_lamp",
+     "kind": "lamp",
+     "rect": [
+      104,
+      200,
+      128,
+      224
+     ],
+     "variable": "fault_in",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_err"
+     }
+    },
+    {
+     "id": "i3_lbl",
+     "kind": "label",
+     "text": "故障反馈",
+     "rect": [
+      136,
+      200,
+      246,
+      224
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i3_addr",
+     "kind": "label",
+     "text": "I0.2",
+     "rect": [
+      252,
+      200,
+      330,
+      224
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i4_lamp",
+     "kind": "lamp",
+     "rect": [
+      104,
+      250,
+      128,
+      274
+     ],
+     "variable": "motor_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i4_lbl",
+     "kind": "label",
+     "text": "主电机输出",
+     "rect": [
+      136,
+      250,
+      246,
+      274
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i4_addr",
+     "kind": "label",
+     "text": "Q0.0",
+     "rect": [
+      252,
+      250,
+      330,
+      274
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i5_lamp",
+     "kind": "lamp",
+     "rect": [
+      104,
+      300,
+      128,
+      324
+     ],
+     "variable": "heater_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i5_lbl",
+     "kind": "label",
+     "text": "加热器输出",
+     "rect": [
+      136,
+      300,
+      246,
+      324
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i5_addr",
+     "kind": "label",
+     "text": "Q0.1",
+     "rect": [
+      252,
+      300,
+      330,
+      324
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i6_lamp",
+     "kind": "lamp",
+     "rect": [
+      440,
+      100,
+      464,
+      124
+     ],
+     "variable": "pump_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i6_lbl",
+     "kind": "label",
+     "text": "循环泵输出",
+     "rect": [
+      472,
+      100,
+      582,
+      124
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i6_addr",
+     "kind": "label",
+     "text": "Q0.2",
+     "rect": [
+      588,
+      100,
+      666,
+      124
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i7_lamp",
+     "kind": "lamp",
+     "rect": [
+      440,
+      150,
+      464,
+      174
+     ],
+     "variable": "jog_out",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i7_lbl",
+     "kind": "label",
+     "text": "点动输出",
+     "rect": [
+      472,
+      150,
+      582,
+      174
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i7_addr",
+     "kind": "label",
+     "text": "Q0.3",
+     "rect": [
+      588,
+      150,
+      666,
+      174
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i8_lamp",
+     "kind": "lamp",
+     "rect": [
+      440,
+      200,
+      464,
+      224
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i8_lbl",
+     "kind": "label",
+     "text": "系统运行",
+     "rect": [
+      472,
+      200,
+      582,
+      224
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i8_addr",
+     "kind": "label",
+     "text": "M0.0",
+     "rect": [
+      588,
+      200,
+      666,
+      224
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "i9_lamp",
+     "kind": "lamp",
+     "rect": [
+      440,
+      250,
+      464,
+      274
+     ],
+     "variable": "auto_mode",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "i9_lbl",
+     "kind": "label",
+     "text": "自动模式",
+     "rect": [
+      472,
+      250,
+      582,
+      274
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "i9_addr",
+     "kind": "label",
+     "text": "M0.1",
+     "rect": [
+      588,
+      250,
+      666,
+      274
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "note",
+     "kind": "label",
+     "text": "位信号为本地模拟状态；S7地址为命名演示",
+     "rect": [
+      104,
+      350,
+      430,
+      374
+     ],
+     "font": {
+      "size_px": 10
+     }
+    },
+    {
+     "id": "tv_lbl",
+     "kind": "label",
+     "text": "温度反馈 ℃",
+     "rect": [
+      440,
+      340,
+      560,
+      364
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "tv_val",
+     "kind": "numeric_output",
+     "rect": [
+      570,
+      336,
+      760,
+      368
+     ],
+     "variable": "temp_fb",
+     "font": {
+      "size_px": 14
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "pv_lbl",
+     "kind": "label",
+     "text": "压力反馈 MPa",
+     "rect": [
+      440,
+      376,
+      560,
+      400
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "pv_val",
+     "kind": "numeric_output",
+     "rect": [
+      570,
+      372,
+      760,
+      404
+     ],
+     "variable": "press_fb",
+     "font": {
+      "size_px": 14
+     },
+     "skin": "@card_s"
+    },
+    {
+     "id": "fv_lbl",
+     "kind": "label",
+     "text": "流量反馈 m³/h",
+     "rect": [
+      440,
+      412,
+      570,
+      436
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "fv_val",
+     "kind": "numeric_output",
+     "rect": [
+      580,
+      408,
+      760,
+      440
+     ],
+     "variable": "flow_fb",
+     "font": {
+      "size_px": 14
+     },
+     "skin": "@card_s"
+    }
+   ]
+  },
+  {
+   "id": "maint",
+   "name": "设备维护",
+   "components": [
+    {
+     "id": "bg",
+     "kind": "picture",
+     "rect": [
+      0,
+      0,
+      800,
+      480
+     ],
+     "svg": "@bg"
+    },
+    {
+     "id": "logo",
+     "kind": "picture",
+     "rect": [
+      6,
+      6,
+      34,
+      34
+     ],
+     "svg": "@logo"
+    },
+    {
+     "id": "title",
+     "kind": "label",
+     "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+     "rect": [
+      40,
+      4,
+      340,
+      36
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "run_lamp",
+     "kind": "lamp",
+     "rect": [
+      500,
+      12,
+      516,
+      28
+     ],
+     "variable": "sys_run",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "run_lbl",
+     "kind": "label",
+     "text": "运行",
+     "rect": [
+      520,
+      4,
+      570,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "com_lamp",
+     "kind": "lamp",
+     "rect": [
+      576,
+      12,
+      592,
+      28
+     ],
+     "variable": "com_ok",
+     "states": {
+      "s0": "@lamp_off",
+      "s1": "@lamp_on"
+     }
+    },
+    {
+     "id": "com_lbl",
+     "kind": "label",
+     "text": "S7-1200",
+     "rect": [
+      596,
+      4,
+      666,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "user_lbl",
+     "kind": "label",
+     "text": "未登录",
+     "rect": [
+      672,
+      4,
+      724,
+      36
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "time_lbl",
+     "kind": "label",
+     "text": "--:--:--",
+     "rect": [
+      728,
+      4,
+      796,
+      36
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "nav_overview",
+     "kind": "navigation",
+     "rect": [
+      4,
+      46,
+      84,
+      94
+     ],
+     "text": "运行总览",
+     "target_name": "运行总览",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_manual",
+     "kind": "navigation",
+     "rect": [
+      4,
+      102,
+      84,
+      150
+     ],
+     "text": "手动操作",
+     "target_name": "手动操作",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_params",
+     "kind": "navigation",
+     "rect": [
+      4,
+      158,
+      84,
+      206
+     ],
+     "text": "参数设置",
+     "target_name": "参数设置",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_alarms",
+     "kind": "navigation",
+     "rect": [
+      4,
+      214,
+      84,
+      262
+     ],
+     "text": "报警记录",
+     "target_name": "报警记录",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_io",
+     "kind": "navigation",
+     "rect": [
+      4,
+      270,
+      84,
+      318
+     ],
+     "text": "IO监控",
+     "target_name": "IO监控",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "nav_maint",
+     "kind": "navigation",
+     "rect": [
+      4,
+      326,
+      84,
+      374
+     ],
+     "text": "设备维护",
+     "target_name": "设备维护",
+     "font": {
+      "size_px": 12
+     },
+     "states": {
+      "s0": "@nav_idle",
+      "s1": "@nav_pressed"
+     }
+    },
+    {
+     "id": "alarm_strip",
+     "kind": "alarm_strip",
+     "rect": [
+      88,
+      40,
+      800,
+      68
+     ],
+     "background_color": "#f5f8fb"
+    },
+    {
+     "id": "o_lbl",
+     "kind": "label",
+     "text": "润滑油更换 · 周期500h",
+     "rect": [
+      104,
+      100,
+      340,
+      124
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "o_fill",
+     "kind": "percentage_fill",
+     "rect": [
+      104,
+      128,
+      460,
+      152
+     ],
+     "variable": "oil_life",
+     "min": 0,
+     "max": 100,
+     "fill_color": "#18a058",
+     "text_color": "#ffffff",
+     "background_color": "#f5f8fb",
+     "hide_text": false
+    },
+    {
+     "id": "o_rem",
+     "kind": "label",
+     "text": "剩余 371 h",
+     "rect": [
+      472,
+      128,
+      560,
+      152
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "f_lbl",
+     "kind": "label",
+     "text": "滤芯检查 · 周期2000h",
+     "rect": [
+      104,
+      176,
+      340,
+      200
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "f_fill",
+     "kind": "percentage_fill",
+     "rect": [
+      104,
+      204,
+      460,
+      228
+     ],
+     "variable": "filter_life",
+     "min": 0,
+     "max": 100,
+     "fill_color": "#1668c7",
+     "text_color": "#ffffff",
+     "background_color": "#f5f8fb",
+     "hide_text": false
+    },
+    {
+     "id": "f_rem",
+     "kind": "label",
+     "text": "剩余 1852 h",
+     "rect": [
+      472,
+      204,
+      566,
+      228
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "b_lbl",
+     "kind": "label",
+     "text": "皮带张力 · 周期1000h",
+     "rect": [
+      104,
+      252,
+      340,
+      276
+     ],
+     "font": {
+      "size_px": 12
+     }
+    },
+    {
+     "id": "b_fill",
+     "kind": "percentage_fill",
+     "rect": [
+      104,
+      280,
+      460,
+      304
+     ],
+     "variable": "belt_life",
+     "min": 0,
+     "max": 100,
+     "fill_color": "#e6a23c",
+     "text_color": "#ffffff",
+     "background_color": "#f5f8fb",
+     "hide_text": false
+    },
+    {
+     "id": "b_rem",
+     "kind": "label",
+     "text": "剩余 88 h",
+     "rect": [
+      472,
+      280,
+      560,
+      304
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "rec_lbl",
+     "kind": "label",
+     "text": "维护记录",
+     "rect": [
+      104,
+      330,
+      200,
+      354
+     ],
+     "font": {
+      "size_px": 13,
+      "weight": 700
+     }
+    },
+    {
+     "id": "rec_txt",
+     "kind": "label",
+     "text": "2026-11-15 润滑油更换 · 2026-10-02 皮带张力检查 · 2026-09-20 滤芯检查",
+     "rect": [
+      104,
+      358,
+      788,
+      382
+     ],
+     "font": {
+      "size_px": 11
+     }
+    },
+    {
+     "id": "note",
+     "kind": "label",
+     "text": "维护数据为设计占位，可在MCGS中关联实际台账变量",
+     "rect": [
+      104,
+      400,
+      788,
+      424
+     ],
+     "font": {
+      "size_px": 10
+     }
+    }
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "ov_static",
+   "page_id": "overview",
+   "role": "static",
+   "component_ids": [
+    "bg",
+    "cnt_lbl",
+    "com_lbl",
+    "fault_lbl",
+    "flow_lbl",
+    "fmin_lbl",
+    "heat_lbl",
+    "hours_lbl",
+    "motor_lbl",
+    "note",
+    "pmax_lbl",
+    "press_lbl",
+    "pump_lbl",
+    "run_lbl",
+    "set_lbl",
+    "tank_lbl",
+    "time_lbl",
+    "title",
+    "user_lbl"
+   ]
+  },
+  {
+   "id": "ov_graphic",
+   "page_id": "overview",
+   "role": "graphic",
+   "component_ids": [
+    "logo",
+    "proc"
+   ]
+  },
+  {
+   "id": "ov_nav",
+   "page_id": "overview",
+   "role": "navigation",
+   "component_ids": [
+    "nav_overview",
+    "nav_manual",
+    "nav_params",
+    "nav_alarms",
+    "nav_io",
+    "nav_maint"
+   ]
+  },
+  {
+   "id": "ov_alarmsrc",
+   "page_id": "overview",
+   "role": "alarm_strip",
+   "component_ids": [
+    "alarm_strip"
+   ]
+  },
+  {
+   "id": "ov_tempfb",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "temp_fb"
+   ],
+   "variable": "temp_fb"
+  },
+  {
+   "id": "ov_tempset",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "temp_set"
+   ],
+   "variable": "temp_set"
+  },
+  {
+   "id": "ov_pressfb",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "press_fb"
+   ],
+   "variable": "press_fb"
+  },
+  {
+   "id": "ov_pressmax",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "press_max"
+   ],
+   "variable": "press_max"
+  },
+  {
+   "id": "ov_flowfb",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "flow_fb"
+   ],
+   "variable": "flow_fb"
+  },
+  {
+   "id": "ov_flowmin",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "flow_min"
+   ],
+   "variable": "flow_min"
+  },
+  {
+   "id": "ov_hours",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "run_hours"
+   ],
+   "variable": "run_hours"
+  },
+  {
+   "id": "ov_cnt",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "start_count"
+   ],
+   "variable": "start_count"
+  },
+  {
+   "id": "ov_trend",
+   "page_id": "overview",
+   "role": "reading",
+   "component_ids": [
+    "temp_trend"
+   ],
+   "variable": "temp_fb"
+  },
+  {
+   "id": "ov_lamps_run_lamp",
+   "page_id": "overview",
+   "role": "indicator",
+   "component_ids": [
+    "run_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "ov_lamps_com_lamp",
+   "page_id": "overview",
+   "role": "indicator",
+   "component_ids": [
+    "com_lamp"
+   ],
+   "variable": "com_ok"
+  },
+  {
+   "id": "ov_lamps_heat_lamp",
+   "page_id": "overview",
+   "role": "indicator",
+   "component_ids": [
+    "heat_lamp"
+   ],
+   "variable": "heater_run"
+  },
+  {
+   "id": "ov_lamps_pump_lamp",
+   "page_id": "overview",
+   "role": "indicator",
+   "component_ids": [
+    "pump_lamp"
+   ],
+   "variable": "pump_run"
+  },
+  {
+   "id": "ov_lamps_motor_lamp",
+   "page_id": "overview",
+   "role": "indicator",
+   "component_ids": [
+    "motor_lamp"
+   ],
+   "variable": "motor_run"
+  },
+  {
+   "id": "ov_lamps_fault_lamp",
+   "page_id": "overview",
+   "role": "indicator",
+   "component_ids": [
+    "fault_lamp"
+   ],
+   "variable": "fault_in"
+  },
+  {
+   "id": "ov_cmds_sys_btn",
+   "page_id": "overview",
+   "role": "command",
+   "component_ids": [
+    "sys_btn"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "ov_cmds_estop_btn",
+   "page_id": "overview",
+   "role": "command",
+   "component_ids": [
+    "estop_btn"
+   ],
+   "variable": "estop"
+  },
+  {
+   "id": "mn_static",
+   "page_id": "manual",
+   "role": "static",
+   "component_ids": [
+    "bg",
+    "title",
+    "user_lbl",
+    "time_lbl",
+    "run_lbl",
+    "com_lbl",
+    "m_lbl",
+    "h_lbl",
+    "p_lbl",
+    "j_lbl",
+    "s_lbl",
+    "e_lbl",
+    "note",
+    "note2"
+   ]
+  },
+  {
+   "id": "mn_graphic",
+   "page_id": "manual",
+   "role": "graphic",
+   "component_ids": [
+    "logo"
+   ]
+  },
+  {
+   "id": "mn_nav",
+   "page_id": "manual",
+   "role": "navigation",
+   "component_ids": [
+    "nav_overview",
+    "nav_manual",
+    "nav_params",
+    "nav_alarms",
+    "nav_io",
+    "nav_maint"
+   ]
+  },
+  {
+   "id": "mn_alarmsrc",
+   "page_id": "manual",
+   "role": "alarm_strip",
+   "component_ids": [
+    "alarm_strip"
+   ]
+  },
+  {
+   "id": "mn_lamps_run_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "run_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "mn_lamps_com_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "com_lamp"
+   ],
+   "variable": "com_ok"
+  },
+  {
+   "id": "mn_lamps_m_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "m_lamp"
+   ],
+   "variable": "motor_run"
+  },
+  {
+   "id": "mn_lamps_h_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "h_lamp"
+   ],
+   "variable": "heater_run"
+  },
+  {
+   "id": "mn_lamps_p_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "p_lamp"
+   ],
+   "variable": "pump_run"
+  },
+  {
+   "id": "mn_lamps_j_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "j_lamp"
+   ],
+   "variable": "jog_out"
+  },
+  {
+   "id": "mn_lamps_s_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "s_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "mn_lamps_e_lamp",
+   "page_id": "manual",
+   "role": "indicator",
+   "component_ids": [
+    "e_lamp"
+   ],
+   "variable": "estop"
+  },
+  {
+   "id": "mn_cmds_m_btn",
+   "page_id": "manual",
+   "role": "command",
+   "component_ids": [
+    "m_btn"
+   ],
+   "variable": "motor_run"
+  },
+  {
+   "id": "mn_cmds_h_btn",
+   "page_id": "manual",
+   "role": "command",
+   "component_ids": [
+    "h_btn"
+   ],
+   "variable": "heater_run"
+  },
+  {
+   "id": "mn_cmds_p_btn",
+   "page_id": "manual",
+   "role": "command",
+   "component_ids": [
+    "p_btn"
+   ],
+   "variable": "pump_run"
+  },
+  {
+   "id": "mn_cmds_j_btn",
+   "page_id": "manual",
+   "role": "command",
+   "component_ids": [
+    "j_btn"
+   ],
+   "variable": "jog_out"
+  },
+  {
+   "id": "mn_cmds_s_btn",
+   "page_id": "manual",
+   "role": "command",
+   "component_ids": [
+    "s_btn"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "mn_cmds_e_btn",
+   "page_id": "manual",
+   "role": "command",
+   "component_ids": [
+    "e_btn"
+   ],
+   "variable": "estop"
+  },
+  {
+   "id": "pm_static",
+   "page_id": "params",
+   "role": "static",
+   "component_ids": [
+    "bg",
+    "title",
+    "user_lbl",
+    "time_lbl",
+    "run_lbl",
+    "com_lbl",
+    "t_lbl",
+    "p_lbl",
+    "f_lbl",
+    "s_lbl",
+    "t_rng",
+    "p_rng",
+    "f_rng",
+    "s_rng",
+    "note"
+   ]
+  },
+  {
+   "id": "pm_graphic",
+   "page_id": "params",
+   "role": "graphic",
+   "component_ids": [
+    "logo"
+   ]
+  },
+  {
+   "id": "pm_nav",
+   "page_id": "params",
+   "role": "navigation",
+   "component_ids": [
+    "nav_overview",
+    "nav_manual",
+    "nav_params",
+    "nav_alarms",
+    "nav_io",
+    "nav_maint"
+   ]
+  },
+  {
+   "id": "pm_alarmsrc",
+   "page_id": "params",
+   "role": "alarm_strip",
+   "component_ids": [
+    "alarm_strip"
+   ]
+  },
+  {
+   "id": "pm_tempset",
+   "page_id": "params",
+   "role": "parameter",
+   "component_ids": [
+    "t_in"
+   ],
+   "variable": "temp_set"
+  },
+  {
+   "id": "pm_pressmax",
+   "page_id": "params",
+   "role": "parameter",
+   "component_ids": [
+    "p_in"
+   ],
+   "variable": "press_max"
+  },
+  {
+   "id": "pm_flowmin",
+   "page_id": "params",
+   "role": "parameter",
+   "component_ids": [
+    "f_in"
+   ],
+   "variable": "flow_min"
+  },
+  {
+   "id": "pm_sample",
+   "page_id": "params",
+   "role": "parameter",
+   "component_ids": [
+    "s_in"
+   ],
+   "variable": "sample_sec"
+  },
+  {
+   "id": "pm_lamps_run_lamp",
+   "page_id": "params",
+   "role": "indicator",
+   "component_ids": [
+    "run_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "pm_lamps_com_lamp",
+   "page_id": "params",
+   "role": "indicator",
+   "component_ids": [
+    "com_lamp"
+   ],
+   "variable": "com_ok"
+  },
+  {
+   "id": "al_static",
+   "page_id": "alarms",
+   "role": "static",
+   "component_ids": [
+    "bg",
+    "title",
+    "user_lbl",
+    "time_lbl",
+    "run_lbl",
+    "com_lbl",
+    "rt_lbl",
+    "his_lbl"
+   ]
+  },
+  {
+   "id": "al_graphic",
+   "page_id": "alarms",
+   "role": "graphic",
+   "component_ids": [
+    "logo"
+   ]
+  },
+  {
+   "id": "al_nav",
+   "page_id": "alarms",
+   "role": "navigation",
+   "component_ids": [
+    "nav_overview",
+    "nav_manual",
+    "nav_params",
+    "nav_alarms",
+    "nav_io",
+    "nav_maint"
+   ]
+  },
+  {
+   "id": "al_alarmsrc",
+   "page_id": "alarms",
+   "role": "alarm_strip",
+   "component_ids": [
+    "alarm_strip"
+   ]
+  },
+  {
+   "id": "al_realtime",
+   "page_id": "alarms",
+   "role": "alarm_realtime",
+   "component_ids": [
+    "rt_browser"
+   ]
+  },
+  {
+   "id": "al_history",
+   "page_id": "alarms",
+   "role": "alarm_history",
+   "component_ids": [
+    "his_browser"
+   ]
+  },
+  {
+   "id": "al_lamps_run_lamp",
+   "page_id": "alarms",
+   "role": "indicator",
+   "component_ids": [
+    "run_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "al_lamps_com_lamp",
+   "page_id": "alarms",
+   "role": "indicator",
+   "component_ids": [
+    "com_lamp"
+   ],
+   "variable": "com_ok"
+  },
+  {
+   "id": "io_static",
+   "page_id": "io",
+   "role": "static",
+   "component_ids": [
+    "bg",
+    "title",
+    "user_lbl",
+    "time_lbl",
+    "run_lbl",
+    "com_lbl",
+    "i1_lbl",
+    "i2_lbl",
+    "i3_lbl",
+    "i4_lbl",
+    "i5_lbl",
+    "i6_lbl",
+    "i7_lbl",
+    "i8_lbl",
+    "i9_lbl",
+    "i1_addr",
+    "i2_addr",
+    "i3_addr",
+    "i4_addr",
+    "i5_addr",
+    "i6_addr",
+    "i7_addr",
+    "i8_addr",
+    "i9_addr",
+    "tv_lbl",
+    "pv_lbl",
+    "fv_lbl",
+    "note"
+   ]
+  },
+  {
+   "id": "io_graphic",
+   "page_id": "io",
+   "role": "graphic",
+   "component_ids": [
+    "logo"
+   ]
+  },
+  {
+   "id": "io_nav",
+   "page_id": "io",
+   "role": "navigation",
+   "component_ids": [
+    "nav_overview",
+    "nav_manual",
+    "nav_params",
+    "nav_alarms",
+    "nav_io",
+    "nav_maint"
+   ]
+  },
+  {
+   "id": "io_alarmsrc",
+   "page_id": "io",
+   "role": "alarm_strip",
+   "component_ids": [
+    "alarm_strip"
+   ]
+  },
+  {
+   "id": "io_lamps_run_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "run_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "io_lamps_com_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "com_lamp"
+   ],
+   "variable": "com_ok"
+  },
+  {
+   "id": "io_lamps_i1_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i1_lamp"
+   ],
+   "variable": "ext_start"
+  },
+  {
+   "id": "io_lamps_i2_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i2_lamp"
+   ],
+   "variable": "estop"
+  },
+  {
+   "id": "io_lamps_i3_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i3_lamp"
+   ],
+   "variable": "fault_in"
+  },
+  {
+   "id": "io_lamps_i4_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i4_lamp"
+   ],
+   "variable": "motor_run"
+  },
+  {
+   "id": "io_lamps_i5_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i5_lamp"
+   ],
+   "variable": "heater_run"
+  },
+  {
+   "id": "io_lamps_i6_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i6_lamp"
+   ],
+   "variable": "pump_run"
+  },
+  {
+   "id": "io_lamps_i7_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i7_lamp"
+   ],
+   "variable": "jog_out"
+  },
+  {
+   "id": "io_lamps_i8_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i8_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "io_lamps_i9_lamp",
+   "page_id": "io",
+   "role": "indicator",
+   "component_ids": [
+    "i9_lamp"
+   ],
+   "variable": "auto_mode"
+  },
+  {
+   "id": "io_tempfb",
+   "page_id": "io",
+   "role": "reading",
+   "component_ids": [
+    "tv_val"
+   ],
+   "variable": "temp_fb"
+  },
+  {
+   "id": "io_pressfb",
+   "page_id": "io",
+   "role": "reading",
+   "component_ids": [
+    "pv_val"
+   ],
+   "variable": "press_fb"
+  },
+  {
+   "id": "io_flowfb",
+   "page_id": "io",
+   "role": "reading",
+   "component_ids": [
+    "fv_val"
+   ],
+   "variable": "flow_fb"
+  },
+  {
+   "id": "mt_static",
+   "page_id": "maint",
+   "role": "static",
+   "component_ids": [
+    "bg",
+    "title",
+    "user_lbl",
+    "time_lbl",
+    "run_lbl",
+    "com_lbl",
+    "o_lbl",
+    "f_lbl",
+    "b_lbl",
+    "o_rem",
+    "f_rem",
+    "b_rem",
+    "rec_lbl",
+    "rec_txt",
+    "note"
+   ]
+  },
+  {
+   "id": "mt_graphic",
+   "page_id": "maint",
+   "role": "graphic",
+   "component_ids": [
+    "logo"
+   ]
+  },
+  {
+   "id": "mt_nav",
+   "page_id": "maint",
+   "role": "navigation",
+   "component_ids": [
+    "nav_overview",
+    "nav_manual",
+    "nav_params",
+    "nav_alarms",
+    "nav_io",
+    "nav_maint"
+   ]
+  },
+  {
+   "id": "mt_alarmsrc",
+   "page_id": "maint",
+   "role": "alarm_strip",
+   "component_ids": [
+    "alarm_strip"
+   ]
+  },
+  {
+   "id": "mt_oil",
+   "page_id": "maint",
+   "role": "reading",
+   "component_ids": [
+    "o_fill"
+   ],
+   "variable": "oil_life"
+  },
+  {
+   "id": "mt_filter",
+   "page_id": "maint",
+   "role": "reading",
+   "component_ids": [
+    "f_fill"
+   ],
+   "variable": "filter_life"
+  },
+  {
+   "id": "mt_belt",
+   "page_id": "maint",
+   "role": "reading",
+   "component_ids": [
+    "b_fill"
+   ],
+   "variable": "belt_life"
+  },
+  {
+   "id": "mt_lamps_run_lamp",
+   "page_id": "maint",
+   "role": "indicator",
+   "component_ids": [
+    "run_lamp"
+   ],
+   "variable": "sys_run"
+  },
+  {
+   "id": "mt_lamps_com_lamp",
+   "page_id": "maint",
+   "role": "indicator",
+   "component_ids": [
+    "com_lamp"
+   ],
+   "variable": "com_ok"
+  }
+ ]
+}

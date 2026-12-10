@@ -1,0 +1,1564 @@
+{
+  "schema": "hmi-ui-editor-model/2.0-test",
+  "revision": "plc-monitor-800x480-r1_params_bae5618abff5_text2",
+  "title": "参数设置",
+  "width": 800,
+  "height": 480,
+  "variables": [
+    {
+      "name": "sys_run",
+      "kind": 1,
+      "source_id": 1,
+      "scope": "design_only"
+    },
+    {
+      "name": "com_ok",
+      "kind": 1,
+      "source_id": 2,
+      "scope": "design_only"
+    },
+    {
+      "name": "motor_run",
+      "kind": 1,
+      "source_id": 3,
+      "scope": "design_only"
+    },
+    {
+      "name": "heater_run",
+      "kind": 1,
+      "source_id": 4,
+      "scope": "design_only"
+    },
+    {
+      "name": "pump_run",
+      "kind": 1,
+      "source_id": 5,
+      "scope": "design_only"
+    },
+    {
+      "name": "jog_out",
+      "kind": 1,
+      "source_id": 6,
+      "scope": "design_only"
+    },
+    {
+      "name": "estop",
+      "kind": 1,
+      "source_id": 7,
+      "scope": "design_only"
+    },
+    {
+      "name": "ext_start",
+      "kind": 1,
+      "source_id": 8,
+      "scope": "design_only"
+    },
+    {
+      "name": "fault_in",
+      "kind": 1,
+      "source_id": 9,
+      "scope": "design_only"
+    },
+    {
+      "name": "auto_mode",
+      "kind": 1,
+      "source_id": 10,
+      "scope": "design_only"
+    },
+    {
+      "name": "temp_set",
+      "kind": 2,
+      "source_id": 11,
+      "scope": "design_only"
+    },
+    {
+      "name": "temp_fb",
+      "kind": 2,
+      "source_id": 12,
+      "scope": "design_only"
+    },
+    {
+      "name": "press_fb",
+      "kind": 2,
+      "source_id": 13,
+      "scope": "design_only"
+    },
+    {
+      "name": "press_max",
+      "kind": 2,
+      "source_id": 14,
+      "scope": "design_only"
+    },
+    {
+      "name": "flow_fb",
+      "kind": 2,
+      "source_id": 15,
+      "scope": "design_only"
+    },
+    {
+      "name": "flow_min",
+      "kind": 2,
+      "source_id": 16,
+      "scope": "design_only"
+    },
+    {
+      "name": "sample_sec",
+      "kind": 2,
+      "source_id": 17,
+      "scope": "design_only"
+    },
+    {
+      "name": "run_hours",
+      "kind": 2,
+      "source_id": 18,
+      "scope": "design_only"
+    },
+    {
+      "name": "start_count",
+      "kind": 2,
+      "source_id": 19,
+      "scope": "design_only"
+    },
+    {
+      "name": "oil_life",
+      "kind": 2,
+      "source_id": 20,
+      "scope": "design_only"
+    },
+    {
+      "name": "filter_life",
+      "kind": 2,
+      "source_id": 21,
+      "scope": "design_only"
+    },
+    {
+      "name": "belt_life",
+      "kind": 2,
+      "source_id": 22,
+      "scope": "design_only"
+    }
+  ],
+  "canvas_profile": {
+    "width": 800,
+    "height": 480,
+    "native_status": "native_fixture_runtime_display_verified",
+    "copy_verified": true,
+    "saved_geometry_before_project_resize_verified": true,
+    "evidence_scope": "有限原厂样例的复制和显示；不代表全部控件、字体、业务行为或实体屏幕通过",
+    "note": "该分辨率已有原厂样例显示验证；当前页面仍需核对。更改工程分辨率前请另存副本。"
+  },
+  "text_layout": {},
+  "preview_initial": {
+    "sys_run": true,
+    "com_ok": true,
+    "motor_run": true,
+    "heater_run": true,
+    "pump_run": true,
+    "jog_out": false,
+    "estop": false,
+    "ext_start": false,
+    "fault_in": false,
+    "auto_mode": true,
+    "temp_set": 60.0,
+    "temp_fb": 58.6,
+    "press_fb": 0.42,
+    "press_max": 0.8,
+    "flow_fb": 12.3,
+    "flow_min": 5.0,
+    "sample_sec": 1,
+    "run_hours": 128.5,
+    "start_count": 47,
+    "oil_life": 74,
+    "filter_life": 93,
+    "belt_life": 9
+  },
+  "components": [
+    {
+      "id": "bg",
+      "kind": "picture",
+      "rect": [
+        0,
+        0,
+        800,
+        480
+      ],
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"480\"><rect width=\"800\" height=\"480\" fill=\"#eef2f6\"/><rect width=\"800\" height=\"40\" fill=\"#ffffff\"/><rect y=\"40\" width=\"88\" height=\"440\" fill=\"#ffffff\"/><rect x=\"88\" y=\"40\" width=\"712\" height=\"28\" fill=\"#f5f8fb\"/><rect y=\"39\" width=\"800\" height=\"1\" fill=\"#d8e1ea\"/><rect x=\"87\" y=\"40\" width=\"1\" height=\"440\" fill=\"#d8e1ea\"/></svg>",
+      "z": 0
+    },
+    {
+      "id": "logo",
+      "kind": "picture",
+      "rect": [
+        6,
+        6,
+        34,
+        34
+      ],
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 28 28\"><rect width=\"28\" height=\"28\" rx=\"6\" fill=\"#1668c7\"/><circle cx=\"14\" cy=\"13\" r=\"7\" fill=\"#ffffff\"/><circle cx=\"11.5\" cy=\"11\" r=\"1.6\" fill=\"#1668c7\"/><circle cx=\"16.5\" cy=\"11\" r=\"1.6\" fill=\"#1668c7\"/></svg>",
+      "z": 1
+    },
+    {
+      "id": "title",
+      "kind": "label",
+      "text": "PLC设备监控系统 · 工控北极熊（抖音）",
+      "rect": [
+        40,
+        4,
+        340,
+        36
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 13,
+        "weight": 700,
+        "color": "#24334A"
+      },
+      "z": 2
+    },
+    {
+      "id": "run_lamp",
+      "kind": "lamp",
+      "rect": [
+        500,
+        12,
+        516,
+        28
+      ],
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#c3cdd6\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#18a058\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"#ffffff\" opacity=\"0.35\"/></svg>"
+      },
+      "z": 3,
+      "binding": {
+        "name": "sys_run",
+        "kind": 1,
+        "id": 1
+      }
+    },
+    {
+      "id": "run_lbl",
+      "kind": "label",
+      "text": "运行",
+      "rect": [
+        520,
+        4,
+        570,
+        36
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 4
+    },
+    {
+      "id": "com_lamp",
+      "kind": "lamp",
+      "rect": [
+        576,
+        12,
+        592,
+        28
+      ],
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#c3cdd6\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"11\" fill=\"#18a058\"/><circle cx=\"12\" cy=\"12\" r=\"5\" fill=\"#ffffff\" opacity=\"0.35\"/></svg>"
+      },
+      "z": 5,
+      "binding": {
+        "name": "com_ok",
+        "kind": 1,
+        "id": 2
+      }
+    },
+    {
+      "id": "com_lbl",
+      "kind": "label",
+      "text": "S7-1200",
+      "rect": [
+        596,
+        4,
+        666,
+        36
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 6
+    },
+    {
+      "id": "user_lbl",
+      "kind": "label",
+      "text": "未登录",
+      "rect": [
+        672,
+        4,
+        724,
+        36
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 7
+    },
+    {
+      "id": "time_lbl",
+      "kind": "label",
+      "text": "--:--:--",
+      "rect": [
+        728,
+        4,
+        796,
+        36
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 8
+    },
+    {
+      "id": "nav_overview",
+      "kind": "navigation",
+      "rect": [
+        4,
+        46,
+        84,
+        94
+      ],
+      "text": "运行总览",
+      "target_name": "运行总览",
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+      },
+      "z": 9
+    },
+    {
+      "id": "nav_manual",
+      "kind": "navigation",
+      "rect": [
+        4,
+        102,
+        84,
+        150
+      ],
+      "text": "手动操作",
+      "target_name": "手动操作",
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+      },
+      "z": 10
+    },
+    {
+      "id": "nav_params",
+      "kind": "navigation",
+      "rect": [
+        4,
+        158,
+        84,
+        206
+      ],
+      "text": "参数设置",
+      "target_name": "参数设置",
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+      },
+      "z": 11
+    },
+    {
+      "id": "nav_alarms",
+      "kind": "navigation",
+      "rect": [
+        4,
+        214,
+        84,
+        262
+      ],
+      "text": "报警记录",
+      "target_name": "报警记录",
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+      },
+      "z": 12
+    },
+    {
+      "id": "nav_io",
+      "kind": "navigation",
+      "rect": [
+        4,
+        270,
+        84,
+        318
+      ],
+      "text": "IO监控",
+      "target_name": "IO监控",
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+      },
+      "z": 13
+    },
+    {
+      "id": "nav_maint",
+      "kind": "navigation",
+      "rect": [
+        4,
+        326,
+        84,
+        374
+      ],
+      "text": "设备维护",
+      "target_name": "设备维护",
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 12,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "states": {
+        "s0": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#f5f8fb\" stroke=\"#d8e1ea\"/></svg>",
+        "s1": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 48\" preserveAspectRatio=\"none\"><rect width=\"80\" height=\"48\" rx=\"5\" fill=\"#1668c7\"/></svg>"
+      },
+      "z": 14
+    },
+    {
+      "id": "alarm_strip",
+      "kind": "alarm_strip",
+      "rect": [
+        88,
+        40,
+        800,
+        68
+      ],
+      "background_color": "#f5f8fb",
+      "z": 15
+    },
+    {
+      "id": "t_lbl",
+      "kind": "label",
+      "text": "温度设定 ℃",
+      "rect": [
+        104,
+        98,
+        240,
+        125
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 13,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 16
+    },
+    {
+      "id": "t_in",
+      "kind": "numeric_input",
+      "rect": [
+        250,
+        96,
+        470,
+        130
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 16,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 17,
+      "binding": {
+        "name": "temp_set",
+        "kind": 2,
+        "id": 11
+      },
+      "digits": 1,
+      "min": 40.0,
+      "max": 80.0,
+      "background": {
+        "native_owner": "t_in",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 44\" preserveAspectRatio=\"none\"><rect width=\"220\" height=\"44\" rx=\"6\" fill=\"#ffffff\" stroke=\"#d8e1ea\"/></svg>"
+      }
+    },
+    {
+      "id": "t_rng",
+      "kind": "label",
+      "text": "40.0~80.0 · DB1.DBD0",
+      "rect": [
+        486,
+        100,
+        724,
+        124
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 18
+    },
+    {
+      "id": "p_lbl",
+      "kind": "label",
+      "text": "压力上限 MPa",
+      "rect": [
+        104,
+        168,
+        240,
+        195
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 13,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 19
+    },
+    {
+      "id": "p_in",
+      "kind": "numeric_input",
+      "rect": [
+        250,
+        166,
+        470,
+        200
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 16,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 20,
+      "binding": {
+        "name": "press_max",
+        "kind": 2,
+        "id": 14
+      },
+      "digits": 2,
+      "min": 0.2,
+      "max": 1.0,
+      "background": {
+        "native_owner": "p_in",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 44\" preserveAspectRatio=\"none\"><rect width=\"220\" height=\"44\" rx=\"6\" fill=\"#ffffff\" stroke=\"#d8e1ea\"/></svg>"
+      }
+    },
+    {
+      "id": "p_rng",
+      "kind": "label",
+      "text": "0.20~1.00 · DB1.DBD20",
+      "rect": [
+        486,
+        170,
+        724,
+        194
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 21
+    },
+    {
+      "id": "f_lbl",
+      "kind": "label",
+      "text": "流量下限报警 m³/h",
+      "rect": [
+        104,
+        238,
+        250,
+        265
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 13,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 22
+    },
+    {
+      "id": "f_in",
+      "kind": "numeric_input",
+      "rect": [
+        260,
+        236,
+        470,
+        270
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 16,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 23,
+      "binding": {
+        "name": "flow_min",
+        "kind": 2,
+        "id": 16
+      },
+      "digits": 1,
+      "min": 0.0,
+      "max": 10.0,
+      "background": {
+        "native_owner": "f_in",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 44\" preserveAspectRatio=\"none\"><rect width=\"220\" height=\"44\" rx=\"6\" fill=\"#ffffff\" stroke=\"#d8e1ea\"/></svg>"
+      }
+    },
+    {
+      "id": "f_rng",
+      "kind": "label",
+      "text": "0.0~10.0 · DB1.DBW22",
+      "rect": [
+        486,
+        240,
+        724,
+        264
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 24
+    },
+    {
+      "id": "s_lbl",
+      "kind": "label",
+      "text": "采样周期 s",
+      "rect": [
+        104,
+        308,
+        240,
+        335
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 13,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 25
+    },
+    {
+      "id": "s_in",
+      "kind": "numeric_input",
+      "rect": [
+        250,
+        306,
+        470,
+        340
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 16,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 26,
+      "binding": {
+        "name": "sample_sec",
+        "kind": 2,
+        "id": 17
+      },
+      "digits": 0,
+      "min": 1,
+      "max": 60,
+      "background": {
+        "native_owner": "s_in",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 44\" preserveAspectRatio=\"none\"><rect width=\"220\" height=\"44\" rx=\"6\" fill=\"#ffffff\" stroke=\"#d8e1ea\"/></svg>"
+      }
+    },
+    {
+      "id": "s_rng",
+      "kind": "label",
+      "text": "1~60 · DB1.DBW24",
+      "rect": [
+        486,
+        310,
+        724,
+        334
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 27
+    },
+    {
+      "id": "note",
+      "kind": "label",
+      "text": "按Enter确认修改；默认未绑定变量，粘贴后在MCGS设置实际变量",
+      "rect": [
+        104,
+        400,
+        788,
+        424
+      ],
+      "font": {
+        "family": "微软雅黑",
+        "size_px": 11,
+        "weight": 400,
+        "color": "#24334A"
+      },
+      "z": 28
+    }
+  ],
+  "source_project": {
+    "schema": "hmi-ui-project/1.0",
+    "revision": "plc-monitor-800x480-r1",
+    "sha256": "bae5618abff5452eb0b3c9fbaf9e1852d08a7eceb97d8abad7bf858b9d1ffe8f",
+    "page_id": "params"
+  },
+  "text_layout_report": {
+    "schema": "gdi-text-layout/1.0",
+    "policy": "grow",
+    "status": "pass",
+    "profile_default": "mcgs351-c",
+    "checked": 18,
+    "changed": [
+      {
+        "id": "t_lbl",
+        "before": [
+          104,
+          100,
+          240,
+          124
+        ],
+        "after": [
+          104,
+          98,
+          240,
+          125
+        ]
+      },
+      {
+        "id": "p_lbl",
+        "before": [
+          104,
+          170,
+          240,
+          194
+        ],
+        "after": [
+          104,
+          168,
+          240,
+          195
+        ]
+      },
+      {
+        "id": "f_lbl",
+        "before": [
+          104,
+          240,
+          250,
+          264
+        ],
+        "after": [
+          104,
+          238,
+          250,
+          265
+        ]
+      },
+      {
+        "id": "s_lbl",
+        "before": [
+          104,
+          310,
+          240,
+          334
+        ],
+        "after": [
+          104,
+          308,
+          240,
+          335
+        ]
+      }
+    ],
+    "errors": [],
+    "items": [
+      {
+        "id": "title",
+        "kind": "label",
+        "rect_before": [
+          40,
+          4,
+          340,
+          36
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          250,
+          27
+        ],
+        "gdi_extent": [
+          234,
+          19
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "PLC设备监控系统 · 工控北极熊（抖音）"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          40,
+          4,
+          340,
+          36
+        ]
+      },
+      {
+        "id": "run_lbl",
+        "kind": "label",
+        "rect_before": [
+          520,
+          4,
+          570,
+          36
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          38,
+          24
+        ],
+        "gdi_extent": [
+          22,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "运行"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          520,
+          4,
+          570,
+          36
+        ]
+      },
+      {
+        "id": "com_lbl",
+        "kind": "label",
+        "rect_before": [
+          596,
+          4,
+          666,
+          36
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          57,
+          24
+        ],
+        "gdi_extent": [
+          41,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "S7-1200"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          596,
+          4,
+          666,
+          36
+        ]
+      },
+      {
+        "id": "user_lbl",
+        "kind": "label",
+        "rect_before": [
+          672,
+          4,
+          724,
+          36
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          49,
+          24
+        ],
+        "gdi_extent": [
+          33,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "未登录"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          672,
+          4,
+          724,
+          36
+        ]
+      },
+      {
+        "id": "time_lbl",
+        "kind": "label",
+        "rect_before": [
+          728,
+          4,
+          796,
+          36
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          52,
+          25
+        ],
+        "gdi_extent": [
+          36,
+          17
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "--:--:--"
+        ],
+        "width_envelopes": [],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          728,
+          4,
+          796,
+          36
+        ]
+      },
+      {
+        "id": "t_lbl",
+        "kind": "label",
+        "rect_before": [
+          104,
+          100,
+          240,
+          124
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          85,
+          27
+        ],
+        "gdi_extent": [
+          69,
+          19
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "温度设定 ℃"
+        ],
+        "width_envelopes": [],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          104,
+          98,
+          240,
+          125
+        ]
+      },
+      {
+        "id": "t_in",
+        "kind": "numeric_input",
+        "rect_before": [
+          250,
+          96,
+          470,
+          130
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          47,
+          29
+        ],
+        "gdi_extent": [
+          31,
+          21
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "60.0",
+          "40.0",
+          "80.0"
+        ],
+        "width_envelopes": [
+          "00.0",
+          "11.1",
+          "22.2",
+          "33.3",
+          "44.4",
+          "55.5",
+          "66.6",
+          "77.7",
+          "88.8",
+          "99.9"
+        ],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          250,
+          96,
+          470,
+          130
+        ]
+      },
+      {
+        "id": "t_rng",
+        "kind": "label",
+        "rect_before": [
+          486,
+          100,
+          724,
+          124
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          128,
+          24
+        ],
+        "gdi_extent": [
+          112,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "40.0~80.0 · DB1.DBD0"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          486,
+          100,
+          724,
+          124
+        ]
+      },
+      {
+        "id": "p_lbl",
+        "kind": "label",
+        "rect_before": [
+          104,
+          170,
+          240,
+          194
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          100,
+          27
+        ],
+        "gdi_extent": [
+          84,
+          19
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "压力上限 MPa"
+        ],
+        "width_envelopes": [],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          104,
+          168,
+          240,
+          195
+        ]
+      },
+      {
+        "id": "p_in",
+        "kind": "numeric_input",
+        "rect_before": [
+          250,
+          166,
+          470,
+          200
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          47,
+          29
+        ],
+        "gdi_extent": [
+          31,
+          21
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "0.80",
+          "0.20",
+          "1.00"
+        ],
+        "width_envelopes": [
+          "0.00",
+          "1.11",
+          "2.22",
+          "3.33",
+          "4.44",
+          "5.55",
+          "6.66",
+          "7.77",
+          "8.88",
+          "9.99"
+        ],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          250,
+          166,
+          470,
+          200
+        ]
+      },
+      {
+        "id": "p_rng",
+        "kind": "label",
+        "rect_before": [
+          486,
+          170,
+          724,
+          194
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          134,
+          24
+        ],
+        "gdi_extent": [
+          118,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "0.20~1.00 · DB1.DBD20"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          486,
+          170,
+          724,
+          194
+        ]
+      },
+      {
+        "id": "f_lbl",
+        "kind": "label",
+        "rect_before": [
+          104,
+          240,
+          250,
+          264
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          129,
+          27
+        ],
+        "gdi_extent": [
+          113,
+          19
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "流量下限报警 m³/h"
+        ],
+        "width_envelopes": [],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          104,
+          238,
+          250,
+          265
+        ]
+      },
+      {
+        "id": "f_in",
+        "kind": "numeric_input",
+        "rect_before": [
+          260,
+          236,
+          470,
+          270
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          47,
+          29
+        ],
+        "gdi_extent": [
+          31,
+          21
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "5.0",
+          "0.0",
+          "10.0"
+        ],
+        "width_envelopes": [
+          "00.0",
+          "11.1",
+          "22.2",
+          "33.3",
+          "44.4",
+          "55.5",
+          "66.6",
+          "77.7",
+          "88.8",
+          "99.9"
+        ],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          260,
+          236,
+          470,
+          270
+        ]
+      },
+      {
+        "id": "f_rng",
+        "kind": "label",
+        "rect_before": [
+          486,
+          240,
+          724,
+          264
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          131,
+          24
+        ],
+        "gdi_extent": [
+          115,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "0.0~10.0 · DB1.DBW22"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          486,
+          240,
+          724,
+          264
+        ]
+      },
+      {
+        "id": "s_lbl",
+        "kind": "label",
+        "rect_before": [
+          104,
+          310,
+          240,
+          334
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          78,
+          27
+        ],
+        "gdi_extent": [
+          62,
+          19
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "采样周期 s"
+        ],
+        "width_envelopes": [],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          104,
+          308,
+          240,
+          335
+        ]
+      },
+      {
+        "id": "s_in",
+        "kind": "numeric_input",
+        "rect_before": [
+          250,
+          306,
+          470,
+          340
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          34,
+          29
+        ],
+        "gdi_extent": [
+          18,
+          21
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "1",
+          "60"
+        ],
+        "width_envelopes": [
+          "00",
+          "11",
+          "22",
+          "33",
+          "44",
+          "55",
+          "66",
+          "77",
+          "88",
+          "99"
+        ],
+        "warnings": [],
+        "native_evidence_scope": "tested_sample_profile",
+        "rect_after": [
+          250,
+          306,
+          470,
+          340
+        ]
+      },
+      {
+        "id": "s_rng",
+        "kind": "label",
+        "rect_before": [
+          486,
+          310,
+          724,
+          334
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          113,
+          24
+        ],
+        "gdi_extent": [
+          97,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "1~60 · DB1.DBW24"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          486,
+          310,
+          724,
+          334
+        ]
+      },
+      {
+        "id": "note",
+        "kind": "label",
+        "rect_before": [
+          104,
+          400,
+          788,
+          424
+        ],
+        "profile": "mcgs351-c",
+        "required_size": [
+          339,
+          24
+        ],
+        "gdi_extent": [
+          323,
+          16
+        ],
+        "actual_face": "微软雅黑",
+        "samples": [
+          "按Enter确认修改；默认未绑定变量，粘贴后在MCGS设置实际变量"
+        ],
+        "width_envelopes": [],
+        "warnings": [
+          "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+        ],
+        "native_evidence_scope": "unverified_font_or_size",
+        "rect_after": [
+          104,
+          400,
+          788,
+          424
+        ]
+      }
+    ],
+    "existing_overlap_warnings": [],
+    "evidence": {
+      "mcgs_version": "3.5.1.6963",
+      "family": "微软雅黑",
+      "weights": [
+        400,
+        700
+      ],
+      "tested_sizes_px": [
+        12,
+        13,
+        14,
+        16,
+        18,
+        24,
+        28
+      ],
+      "tested_size_weight_pairs": [
+        [
+          12,
+          400
+        ],
+        [
+          12,
+          700
+        ],
+        [
+          14,
+          400
+        ],
+        [
+          14,
+          700
+        ],
+        [
+          16,
+          400
+        ],
+        [
+          16,
+          700
+        ],
+        [
+          18,
+          400
+        ],
+        [
+          18,
+          700
+        ],
+        [
+          24,
+          400
+        ],
+        [
+          24,
+          700
+        ],
+        [
+          28,
+          400
+        ],
+        [
+          28,
+          700
+        ],
+        [
+          13,
+          400
+        ]
+      ],
+      "windows_scaling": "200%",
+      "screen_resolution": [
+        2560,
+        1600
+      ],
+      "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+    },
+    "not_covered_kinds": [
+      "navigation"
+    ],
+    "native_application_for_this_model": "not_run"
+  }
+}

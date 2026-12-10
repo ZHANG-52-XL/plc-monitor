@@ -1,0 +1,40 @@
+{
+  "source_sha256": "bae5618abff5452eb0b3c9fbaf9e1852d08a7eceb97d8abad7bf858b9d1ffe8f",
+  "coverage": "complete",
+  "pages": [
+    {
+      "id": "overview",
+      "name": "运行总览",
+      "components": 45
+    },
+    {
+      "id": "manual",
+      "name": "手动操作",
+      "components": 36
+    },
+    {
+      "id": "params",
+      "name": "参数设置",
+      "components": 29
+    },
+    {
+      "id": "alarms",
+      "name": "报警记录",
+      "components": 20
+    },
+    {
+      "id": "io",
+      "name": "IO监控",
+      "components": 50
+    },
+    {
+      "id": "maint",
+      "name": "设备维护",
+      "components": 28
+    }
+  ],
+  "session": "session/session.json",
+  "launcher": "open-editor.cmd",
+  "native_application": "not_run",
+  "preview_only_behaviors": []
+}

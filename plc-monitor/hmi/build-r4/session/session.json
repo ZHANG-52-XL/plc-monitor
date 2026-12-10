@@ -1,0 +1,8 @@
+{
+  "schema": "hmi-ui-editor-session/2.0-test",
+  "model": "model.json",
+  "port": 18780,
+  "copy_authorized": true,
+  "binding_mode": "unbound",
+  "pages": "pages.json"
+}

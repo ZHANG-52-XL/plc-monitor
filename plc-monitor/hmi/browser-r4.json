@@ -1,0 +1,9 @@
+{
+  "status": "blocked",
+  "checks": [],
+  "errors": [],
+  "error": "Playwright is unavailable. Use an existing installation via NODE_PATH or --playwright-module; no package was installed.",
+  "clipboard_published": false,
+  "native_application": "not_run",
+  "scope": "current project editor: actual text fit, page values, momentary release, optional native structure checks; not arbitrary business logic or field usability"
+}

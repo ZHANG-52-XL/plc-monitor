@@ -1,0 +1,484 @@
+{
+  "schema": "hmi-project-coverage/1.0",
+  "status": "fail",
+  "requirements_total": 53,
+  "mapped": 45,
+  "deferred": 0,
+  "requirements": [
+    {
+      "id": "ov_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_tempfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_tempset",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_pressfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_pressmax",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_flowfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_flowmin",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_hours",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_cnt",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_trend",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps",
+      "role": "indicator",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for run_lamp",
+        "Wrong/missing semantic variable for com_lamp",
+        "Wrong/missing semantic variable for heat_lamp",
+        "Wrong/missing semantic variable for pump_lamp",
+        "Wrong/missing semantic variable for motor_lamp",
+        "Wrong/missing semantic variable for fault_lamp"
+      ]
+    },
+    {
+      "id": "ov_cmds",
+      "role": "command",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for sys_btn",
+        "Wrong/missing semantic variable for estop_btn"
+      ]
+    },
+    {
+      "id": "mn_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps",
+      "role": "indicator",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for run_lamp",
+        "Wrong/missing semantic variable for com_lamp",
+        "Wrong/missing semantic variable for m_lamp",
+        "Wrong/missing semantic variable for h_lamp",
+        "Wrong/missing semantic variable for p_lamp",
+        "Wrong/missing semantic variable for j_lamp",
+        "Wrong/missing semantic variable for s_lamp",
+        "Wrong/missing semantic variable for e_lamp"
+      ]
+    },
+    {
+      "id": "mn_cmds",
+      "role": "command",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for m_btn",
+        "Wrong/missing semantic variable for h_btn",
+        "Wrong/missing semantic variable for p_btn",
+        "Wrong/missing semantic variable for j_btn",
+        "Wrong/missing semantic variable for s_btn",
+        "Wrong/missing semantic variable for e_btn"
+      ]
+    },
+    {
+      "id": "pm_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_tempset",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_pressmax",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_flowmin",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_sample",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_lamps",
+      "role": "indicator",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for run_lamp",
+        "Wrong/missing semantic variable for com_lamp"
+      ]
+    },
+    {
+      "id": "al_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_realtime",
+      "role": "alarm_realtime",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_history",
+      "role": "alarm_history",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_lamps",
+      "role": "indicator",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for run_lamp",
+        "Wrong/missing semantic variable for com_lamp"
+      ]
+    },
+    {
+      "id": "io_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps",
+      "role": "indicator",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for run_lamp",
+        "Wrong/missing semantic variable for com_lamp",
+        "Wrong/missing semantic variable for i1_lamp",
+        "Wrong/missing semantic variable for i2_lamp",
+        "Wrong/missing semantic variable for i3_lamp",
+        "Wrong/missing semantic variable for i4_lamp",
+        "Wrong/missing semantic variable for i5_lamp",
+        "Wrong/missing semantic variable for i6_lamp",
+        "Wrong/missing semantic variable for i7_lamp",
+        "Wrong/missing semantic variable for i8_lamp",
+        "Wrong/missing semantic variable for i9_lamp"
+      ]
+    },
+    {
+      "id": "io_tempfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_pressfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_flowfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_oil",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_filter",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_belt",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_lamps",
+      "role": "indicator",
+      "status": "missing",
+      "problems": [
+        "Wrong/missing semantic variable for run_lamp",
+        "Wrong/missing semantic variable for com_lamp"
+      ]
+    }
+  ],
+  "errors": [
+    "ov_lamps: Wrong/missing semantic variable for run_lamp",
+    "ov_lamps: Wrong/missing semantic variable for com_lamp",
+    "ov_lamps: Wrong/missing semantic variable for heat_lamp",
+    "ov_lamps: Wrong/missing semantic variable for pump_lamp",
+    "ov_lamps: Wrong/missing semantic variable for motor_lamp",
+    "ov_lamps: Wrong/missing semantic variable for fault_lamp",
+    "ov_cmds: Wrong/missing semantic variable for sys_btn",
+    "ov_cmds: Wrong/missing semantic variable for estop_btn",
+    "mn_lamps: Wrong/missing semantic variable for run_lamp",
+    "mn_lamps: Wrong/missing semantic variable for com_lamp",
+    "mn_lamps: Wrong/missing semantic variable for m_lamp",
+    "mn_lamps: Wrong/missing semantic variable for h_lamp",
+    "mn_lamps: Wrong/missing semantic variable for p_lamp",
+    "mn_lamps: Wrong/missing semantic variable for j_lamp",
+    "mn_lamps: Wrong/missing semantic variable for s_lamp",
+    "mn_lamps: Wrong/missing semantic variable for e_lamp",
+    "mn_cmds: Wrong/missing semantic variable for m_btn",
+    "mn_cmds: Wrong/missing semantic variable for h_btn",
+    "mn_cmds: Wrong/missing semantic variable for p_btn",
+    "mn_cmds: Wrong/missing semantic variable for j_btn",
+    "mn_cmds: Wrong/missing semantic variable for s_btn",
+    "mn_cmds: Wrong/missing semantic variable for e_btn",
+    "pm_lamps: Wrong/missing semantic variable for run_lamp",
+    "pm_lamps: Wrong/missing semantic variable for com_lamp",
+    "al_lamps: Wrong/missing semantic variable for run_lamp",
+    "al_lamps: Wrong/missing semantic variable for com_lamp",
+    "io_lamps: Wrong/missing semantic variable for run_lamp",
+    "io_lamps: Wrong/missing semantic variable for com_lamp",
+    "io_lamps: Wrong/missing semantic variable for i1_lamp",
+    "io_lamps: Wrong/missing semantic variable for i2_lamp",
+    "io_lamps: Wrong/missing semantic variable for i3_lamp",
+    "io_lamps: Wrong/missing semantic variable for i4_lamp",
+    "io_lamps: Wrong/missing semantic variable for i5_lamp",
+    "io_lamps: Wrong/missing semantic variable for i6_lamp",
+    "io_lamps: Wrong/missing semantic variable for i7_lamp",
+    "io_lamps: Wrong/missing semantic variable for i8_lamp",
+    "io_lamps: Wrong/missing semantic variable for i9_lamp",
+    "mt_lamps: Wrong/missing semantic variable for run_lamp",
+    "mt_lamps: Wrong/missing semantic variable for com_lamp",
+    "Unmapped component: overview/cnt_lbl",
+    "Unmapped component: overview/fault_lbl",
+    "Unmapped component: overview/flow_lbl",
+    "Unmapped component: overview/fmin_lbl",
+    "Unmapped component: overview/heat_lbl",
+    "Unmapped component: overview/hours_lbl",
+    "Unmapped component: overview/motor_lbl",
+    "Unmapped component: overview/pmax_lbl",
+    "Unmapped component: overview/press_lbl",
+    "Unmapped component: overview/pump_lbl",
+    "Unmapped component: overview/set_lbl",
+    "Unmapped component: overview/tank_lbl"
+  ],
+  "unmapped_components": [
+    {
+      "page_id": "overview",
+      "component_id": "cnt_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "fault_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "flow_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "fmin_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "heat_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "hours_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "motor_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "pmax_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "press_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "pump_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "set_lbl"
+    },
+    {
+      "page_id": "overview",
+      "component_id": "tank_lbl"
+    }
+  ],
+  "limitation": "Checks declared requirements only; compare the declaration with the actual customer brief.",
+  "source_sha256": "4e2586aabafdc6a9f4083aa290ab1f7fb18744c840e398ad463fb7b4eafe09a4",
+  "preview_only_behaviors": [],
+  "text_layout_revision": "gdi-text-layout/1.0",
+  "native_logic_status": "not_claimed",
+  "native_application_validation": "not_run",
+  "binding_default": "unbound"
+}

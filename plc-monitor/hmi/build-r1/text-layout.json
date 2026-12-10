@@ -1,0 +1,5954 @@
+{
+  "pages": [
+    {
+      "page_id": "overview",
+      "page_name": "运行总览",
+      "schema": "gdi-text-layout/1.0",
+      "policy": "grow",
+      "status": "fail",
+      "profile_default": "mcgs351-c",
+      "checked": 27,
+      "changed": [
+        {
+          "id": "title",
+          "before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "heat_lbl",
+          "before": [
+            196,
+            62,
+            280,
+            82
+          ],
+          "after": [
+            196,
+            60,
+            280,
+            84
+          ]
+        },
+        {
+          "id": "tank_lbl",
+          "before": [
+            186,
+            98,
+            266,
+            120
+          ],
+          "after": [
+            186,
+            95,
+            266,
+            122
+          ]
+        },
+        {
+          "id": "set_lbl",
+          "before": [
+            182,
+            162,
+            210,
+            180
+          ],
+          "after": [
+            178,
+            159,
+            214,
+            183
+          ]
+        },
+        {
+          "id": "temp_set",
+          "before": [
+            214,
+            162,
+            272,
+            180
+          ],
+          "after": [
+            214,
+            159,
+            272,
+            183
+          ]
+        },
+        {
+          "id": "pump_lbl",
+          "before": [
+            310,
+            206,
+            358,
+            226
+          ],
+          "after": [
+            310,
+            204,
+            358,
+            228
+          ]
+        },
+        {
+          "id": "motor_lbl",
+          "before": [
+            180,
+            348,
+            228,
+            368
+          ],
+          "after": [
+            179,
+            346,
+            228,
+            370
+          ]
+        },
+        {
+          "id": "fault_lbl",
+          "before": [
+            280,
+            348,
+            312,
+            368
+          ],
+          "after": [
+            277,
+            346,
+            315,
+            370
+          ]
+        },
+        {
+          "id": "press_lbl",
+          "before": [
+            376,
+            84,
+            460,
+            106
+          ],
+          "after": [
+            376,
+            82,
+            460,
+            107
+          ]
+        },
+        {
+          "id": "pmax_lbl",
+          "before": [
+            548,
+            122,
+            580,
+            142
+          ],
+          "after": [
+            546,
+            120,
+            582,
+            144
+          ]
+        },
+        {
+          "id": "press_max",
+          "before": [
+            584,
+            122,
+            744,
+            142
+          ],
+          "after": [
+            584,
+            119,
+            744,
+            144
+          ]
+        },
+        {
+          "id": "flow_lbl",
+          "before": [
+            376,
+            160,
+            470,
+            182
+          ],
+          "after": [
+            376,
+            158,
+            470,
+            183
+          ]
+        },
+        {
+          "id": "fmin_lbl",
+          "before": [
+            548,
+            198,
+            580,
+            218
+          ],
+          "after": [
+            546,
+            196,
+            582,
+            220
+          ]
+        },
+        {
+          "id": "flow_min",
+          "before": [
+            584,
+            198,
+            744,
+            218
+          ],
+          "after": [
+            584,
+            195,
+            744,
+            220
+          ]
+        },
+        {
+          "id": "hours_lbl",
+          "before": [
+            376,
+            236,
+            456,
+            258
+          ],
+          "after": [
+            376,
+            235,
+            456,
+            259
+          ]
+        },
+        {
+          "id": "run_hours",
+          "before": [
+            460,
+            236,
+            580,
+            258
+          ],
+          "after": [
+            460,
+            234,
+            580,
+            259
+          ]
+        },
+        {
+          "id": "cnt_lbl",
+          "before": [
+            592,
+            236,
+            652,
+            258
+          ],
+          "after": [
+            592,
+            235,
+            652,
+            259
+          ]
+        },
+        {
+          "id": "start_count",
+          "before": [
+            656,
+            236,
+            776,
+            258
+          ],
+          "after": [
+            656,
+            234,
+            776,
+            259
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "id": "title",
+          "code": "canvas_overflow",
+          "message": "文字扩框超出画布；需移动控件或调整布局",
+          "rect": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "title",
+          "code": "container_escape",
+          "message": "扩框超出原来承载文字的底图",
+          "other_id": "bg"
+        },
+        {
+          "id": "title",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "brand"
+        },
+        {
+          "id": "brand",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "alarm_strip"
+        }
+      ],
+      "items": [
+        {
+          "id": "title",
+          "kind": "label",
+          "rect_before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            119,
+            27
+          ],
+          "gdi_extent": [
+            103,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "PLC设备监控系统"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "kind": "label",
+          "rect_before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            22
+          ],
+          "gdi_extent": [
+            81,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "工控北极熊（抖音）"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "kind": "label",
+          "rect_before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "kind": "label",
+          "rect_before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            57,
+            24
+          ],
+          "gdi_extent": [
+            41,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "S7-1200"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "kind": "label",
+          "rect_before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "未登录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "kind": "label",
+          "rect_before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            52,
+            25
+          ],
+          "gdi_extent": [
+            36,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "--:--:--"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "heat_lbl",
+          "kind": "label",
+          "rect_before": [
+            196,
+            62,
+            280,
+            82
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            71,
+            24
+          ],
+          "gdi_extent": [
+            55,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "加热器 Q0.1"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            196,
+            60,
+            280,
+            84
+          ]
+        },
+        {
+          "id": "tank_lbl",
+          "kind": "label",
+          "rect_before": [
+            186,
+            98,
+            266,
+            120
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            55,
+            27
+          ],
+          "gdi_extent": [
+            39,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "加热罐"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            186,
+            95,
+            266,
+            122
+          ]
+        },
+        {
+          "id": "temp_fb",
+          "kind": "numeric_output",
+          "rect_before": [
+            180,
+            124,
+            272,
+            158
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            54,
+            33
+          ],
+          "gdi_extent": [
+            38,
+            25
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "58.6",
+            "40.0",
+            "80.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            180,
+            124,
+            272,
+            158
+          ]
+        },
+        {
+          "id": "set_lbl",
+          "kind": "label",
+          "rect_before": [
+            182,
+            162,
+            210,
+            180
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            36,
+            24
+          ],
+          "gdi_extent": [
+            20,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "设定"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            178,
+            159,
+            214,
+            183
+          ]
+        },
+        {
+          "id": "temp_set",
+          "kind": "numeric_output",
+          "rect_before": [
+            214,
+            162,
+            272,
+            180
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            37,
+            24
+          ],
+          "gdi_extent": [
+            21,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "60.0",
+            "40.0",
+            "80.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            214,
+            159,
+            272,
+            183
+          ]
+        },
+        {
+          "id": "pump_lbl",
+          "kind": "label",
+          "rect_before": [
+            310,
+            206,
+            358,
+            226
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            46,
+            24
+          ],
+          "gdi_extent": [
+            30,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "循环泵"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            310,
+            204,
+            358,
+            228
+          ]
+        },
+        {
+          "id": "motor_lbl",
+          "kind": "label",
+          "rect_before": [
+            180,
+            348,
+            228,
+            368
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "主电机"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            179,
+            346,
+            228,
+            370
+          ]
+        },
+        {
+          "id": "fault_lbl",
+          "kind": "label",
+          "rect_before": [
+            280,
+            348,
+            312,
+            368
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "故障"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            277,
+            346,
+            315,
+            370
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "label",
+          "rect_before": [
+            96,
+            394,
+            360,
+            416
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            159,
+            22
+          ],
+          "gdi_extent": [
+            143,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "本地模拟 · 粘贴后在MCGS设置变量"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            96,
+            394,
+            360,
+            416
+          ]
+        },
+        {
+          "id": "press_lbl",
+          "kind": "label",
+          "rect_before": [
+            376,
+            84,
+            460,
+            106
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            70,
+            25
+          ],
+          "gdi_extent": [
+            54,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "压力 MPa"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            376,
+            82,
+            460,
+            107
+          ]
+        },
+        {
+          "id": "press_fb",
+          "kind": "numeric_output",
+          "rect_before": [
+            376,
+            108,
+            536,
+            152
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            68,
+            39
+          ],
+          "gdi_extent": [
+            52,
+            31
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "0.42",
+            "0.00",
+            "1.00"
+          ],
+          "width_envelopes": [
+            "0.00",
+            "1.11",
+            "2.22",
+            "3.33",
+            "4.44",
+            "5.55",
+            "6.66",
+            "7.77",
+            "8.88",
+            "9.99"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            376,
+            108,
+            536,
+            152
+          ]
+        },
+        {
+          "id": "pmax_lbl",
+          "kind": "label",
+          "rect_before": [
+            548,
+            122,
+            580,
+            142
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            36,
+            24
+          ],
+          "gdi_extent": [
+            20,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "上限"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            546,
+            120,
+            582,
+            144
+          ]
+        },
+        {
+          "id": "press_max",
+          "kind": "numeric_output",
+          "rect_before": [
+            584,
+            122,
+            744,
+            142
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            40,
+            25
+          ],
+          "gdi_extent": [
+            24,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "0.80",
+            "0.20",
+            "1.00"
+          ],
+          "width_envelopes": [
+            "0.00",
+            "1.11",
+            "2.22",
+            "3.33",
+            "4.44",
+            "5.55",
+            "6.66",
+            "7.77",
+            "8.88",
+            "9.99"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            584,
+            119,
+            744,
+            144
+          ]
+        },
+        {
+          "id": "flow_lbl",
+          "kind": "label",
+          "rect_before": [
+            376,
+            160,
+            470,
+            182
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            72,
+            25
+          ],
+          "gdi_extent": [
+            56,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "流量 m³/h"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            376,
+            158,
+            470,
+            183
+          ]
+        },
+        {
+          "id": "flow_fb",
+          "kind": "numeric_output",
+          "rect_before": [
+            376,
+            184,
+            536,
+            228
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            68,
+            39
+          ],
+          "gdi_extent": [
+            52,
+            31
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "12.3",
+            "0.0",
+            "20.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            376,
+            184,
+            536,
+            228
+          ]
+        },
+        {
+          "id": "fmin_lbl",
+          "kind": "label",
+          "rect_before": [
+            548,
+            198,
+            580,
+            218
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            36,
+            24
+          ],
+          "gdi_extent": [
+            20,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "下限"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            546,
+            196,
+            582,
+            220
+          ]
+        },
+        {
+          "id": "flow_min",
+          "kind": "numeric_output",
+          "rect_before": [
+            584,
+            198,
+            744,
+            218
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            40,
+            25
+          ],
+          "gdi_extent": [
+            24,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "5.0",
+            "0.0",
+            "10.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            584,
+            195,
+            744,
+            220
+          ]
+        },
+        {
+          "id": "hours_lbl",
+          "kind": "label",
+          "rect_before": [
+            376,
+            236,
+            456,
+            258
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            70,
+            24
+          ],
+          "gdi_extent": [
+            54,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "累计运行 h"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            376,
+            235,
+            456,
+            259
+          ]
+        },
+        {
+          "id": "run_hours",
+          "kind": "numeric_output",
+          "rect_before": [
+            460,
+            236,
+            580,
+            258
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            54,
+            25
+          ],
+          "gdi_extent": [
+            38,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "128.5",
+            "0.0",
+            "9999.9"
+          ],
+          "width_envelopes": [
+            "0000.0",
+            "1111.1",
+            "2222.2",
+            "3333.3",
+            "4444.4",
+            "5555.5",
+            "6666.6",
+            "7777.7",
+            "8888.8",
+            "9999.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            460,
+            234,
+            580,
+            259
+          ]
+        },
+        {
+          "id": "cnt_lbl",
+          "kind": "label",
+          "rect_before": [
+            592,
+            236,
+            652,
+            258
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            60,
+            24
+          ],
+          "gdi_extent": [
+            44,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "启停次数"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            592,
+            235,
+            652,
+            259
+          ]
+        },
+        {
+          "id": "start_count",
+          "kind": "numeric_output",
+          "rect_before": [
+            656,
+            236,
+            776,
+            258
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            44,
+            25
+          ],
+          "gdi_extent": [
+            28,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "47",
+            "0",
+            "9999"
+          ],
+          "width_envelopes": [
+            "0000",
+            "1111",
+            "2222",
+            "3333",
+            "4444",
+            "5555",
+            "6666",
+            "7777",
+            "8888",
+            "9999"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            656,
+            234,
+            776,
+            259
+          ]
+        }
+      ],
+      "existing_overlap_warnings": [],
+      "evidence": {
+        "mcgs_version": "3.5.1.6963",
+        "family": "微软雅黑",
+        "weights": [
+          400,
+          700
+        ],
+        "tested_sizes_px": [
+          12,
+          13,
+          14,
+          16,
+          18,
+          24,
+          28
+        ],
+        "tested_size_weight_pairs": [
+          [
+            12,
+            400
+          ],
+          [
+            12,
+            700
+          ],
+          [
+            14,
+            400
+          ],
+          [
+            14,
+            700
+          ],
+          [
+            16,
+            400
+          ],
+          [
+            16,
+            700
+          ],
+          [
+            18,
+            400
+          ],
+          [
+            18,
+            700
+          ],
+          [
+            24,
+            400
+          ],
+          [
+            24,
+            700
+          ],
+          [
+            28,
+            400
+          ],
+          [
+            28,
+            700
+          ],
+          [
+            13,
+            400
+          ]
+        ],
+        "windows_scaling": "200%",
+        "screen_resolution": [
+          2560,
+          1600
+        ],
+        "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+      },
+      "not_covered_kinds": [
+        "bit_switch",
+        "navigation"
+      ],
+      "native_application_for_this_model": "not_run"
+    },
+    {
+      "page_id": "manual",
+      "page_name": "手动操作",
+      "schema": "gdi-text-layout/1.0",
+      "policy": "grow",
+      "status": "fail",
+      "profile_default": "mcgs351-c",
+      "checked": 14,
+      "changed": [
+        {
+          "id": "title",
+          "before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "m_lbl",
+          "before": [
+            104,
+            100,
+            220,
+            124
+          ],
+          "after": [
+            104,
+            99,
+            220,
+            124
+          ]
+        },
+        {
+          "id": "h_lbl",
+          "before": [
+            104,
+            176,
+            220,
+            200
+          ],
+          "after": [
+            104,
+            175,
+            220,
+            200
+          ]
+        },
+        {
+          "id": "p_lbl",
+          "before": [
+            104,
+            252,
+            220,
+            276
+          ],
+          "after": [
+            104,
+            251,
+            220,
+            276
+          ]
+        },
+        {
+          "id": "j_lbl",
+          "before": [
+            104,
+            328,
+            230,
+            352
+          ],
+          "after": [
+            104,
+            327,
+            230,
+            352
+          ]
+        },
+        {
+          "id": "s_lbl",
+          "before": [
+            480,
+            100,
+            606,
+            124
+          ],
+          "after": [
+            480,
+            99,
+            606,
+            124
+          ]
+        },
+        {
+          "id": "e_lbl",
+          "before": [
+            480,
+            176,
+            600,
+            200
+          ],
+          "after": [
+            480,
+            175,
+            600,
+            200
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "id": "title",
+          "code": "canvas_overflow",
+          "message": "文字扩框超出画布；需移动控件或调整布局",
+          "rect": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "title",
+          "code": "container_escape",
+          "message": "扩框超出原来承载文字的底图",
+          "other_id": "bg"
+        },
+        {
+          "id": "title",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "brand"
+        },
+        {
+          "id": "brand",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "alarm_strip"
+        }
+      ],
+      "items": [
+        {
+          "id": "title",
+          "kind": "label",
+          "rect_before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            119,
+            27
+          ],
+          "gdi_extent": [
+            103,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "PLC设备监控系统"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "kind": "label",
+          "rect_before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            22
+          ],
+          "gdi_extent": [
+            81,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "工控北极熊（抖音）"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "kind": "label",
+          "rect_before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "kind": "label",
+          "rect_before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            57,
+            24
+          ],
+          "gdi_extent": [
+            41,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "S7-1200"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "kind": "label",
+          "rect_before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "未登录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "kind": "label",
+          "rect_before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            52,
+            25
+          ],
+          "gdi_extent": [
+            36,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "--:--:--"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "m_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            100,
+            220,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            83,
+            25
+          ],
+          "gdi_extent": [
+            67,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "主电机 Q0.0"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            99,
+            220,
+            124
+          ]
+        },
+        {
+          "id": "h_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            176,
+            220,
+            200
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            83,
+            25
+          ],
+          "gdi_extent": [
+            67,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "加热器 Q0.1"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            175,
+            220,
+            200
+          ]
+        },
+        {
+          "id": "p_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            252,
+            220,
+            276
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            83,
+            25
+          ],
+          "gdi_extent": [
+            67,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "循环泵 Q0.2"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            251,
+            220,
+            276
+          ]
+        },
+        {
+          "id": "j_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            328,
+            230,
+            352
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            95,
+            25
+          ],
+          "gdi_extent": [
+            79,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "点动输出 Q0.3"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            327,
+            230,
+            352
+          ]
+        },
+        {
+          "id": "s_lbl",
+          "kind": "label",
+          "rect_before": [
+            480,
+            100,
+            606,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            25
+          ],
+          "gdi_extent": [
+            81,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "系统运行 M0.0"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            480,
+            99,
+            606,
+            124
+          ]
+        },
+        {
+          "id": "e_lbl",
+          "kind": "label",
+          "rect_before": [
+            480,
+            176,
+            600,
+            200
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            89,
+            25
+          ],
+          "gdi_extent": [
+            73,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "急停输入 I0.1"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            480,
+            175,
+            600,
+            200
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "label",
+          "rect_before": [
+            480,
+            260,
+            788,
+            286
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            279,
+            24
+          ],
+          "gdi_extent": [
+            263,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "操作为本地演示；粘贴后在MCGS设置变量与联锁逻辑"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            480,
+            260,
+            788,
+            286
+          ]
+        },
+        {
+          "id": "note2",
+          "kind": "label",
+          "rect_before": [
+            480,
+            292,
+            788,
+            318
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            225,
+            24
+          ],
+          "gdi_extent": [
+            209,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "默认未绑定变量，复制控件不带旧工程编号"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            480,
+            292,
+            788,
+            318
+          ]
+        }
+      ],
+      "existing_overlap_warnings": [],
+      "evidence": {
+        "mcgs_version": "3.5.1.6963",
+        "family": "微软雅黑",
+        "weights": [
+          400,
+          700
+        ],
+        "tested_sizes_px": [
+          12,
+          13,
+          14,
+          16,
+          18,
+          24,
+          28
+        ],
+        "tested_size_weight_pairs": [
+          [
+            12,
+            400
+          ],
+          [
+            12,
+            700
+          ],
+          [
+            14,
+            400
+          ],
+          [
+            14,
+            700
+          ],
+          [
+            16,
+            400
+          ],
+          [
+            16,
+            700
+          ],
+          [
+            18,
+            400
+          ],
+          [
+            18,
+            700
+          ],
+          [
+            24,
+            400
+          ],
+          [
+            24,
+            700
+          ],
+          [
+            28,
+            400
+          ],
+          [
+            28,
+            700
+          ],
+          [
+            13,
+            400
+          ]
+        ],
+        "windows_scaling": "200%",
+        "screen_resolution": [
+          2560,
+          1600
+        ],
+        "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+      },
+      "not_covered_kinds": [
+        "bit_switch",
+        "navigation"
+      ],
+      "native_application_for_this_model": "not_run"
+    },
+    {
+      "page_id": "params",
+      "page_name": "参数设置",
+      "schema": "gdi-text-layout/1.0",
+      "policy": "grow",
+      "status": "fail",
+      "profile_default": "mcgs351-c",
+      "checked": 19,
+      "changed": [
+        {
+          "id": "title",
+          "before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "t_lbl",
+          "before": [
+            104,
+            100,
+            240,
+            124
+          ],
+          "after": [
+            104,
+            98,
+            240,
+            125
+          ]
+        },
+        {
+          "id": "p_lbl",
+          "before": [
+            104,
+            170,
+            240,
+            194
+          ],
+          "after": [
+            104,
+            168,
+            240,
+            195
+          ]
+        },
+        {
+          "id": "f_lbl",
+          "before": [
+            104,
+            240,
+            250,
+            264
+          ],
+          "after": [
+            104,
+            238,
+            250,
+            265
+          ]
+        },
+        {
+          "id": "s_lbl",
+          "before": [
+            104,
+            310,
+            240,
+            334
+          ],
+          "after": [
+            104,
+            308,
+            240,
+            335
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "id": "title",
+          "code": "canvas_overflow",
+          "message": "文字扩框超出画布；需移动控件或调整布局",
+          "rect": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "title",
+          "code": "container_escape",
+          "message": "扩框超出原来承载文字的底图",
+          "other_id": "bg"
+        },
+        {
+          "id": "title",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "brand"
+        },
+        {
+          "id": "brand",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "alarm_strip"
+        }
+      ],
+      "items": [
+        {
+          "id": "title",
+          "kind": "label",
+          "rect_before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            119,
+            27
+          ],
+          "gdi_extent": [
+            103,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "PLC设备监控系统"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "kind": "label",
+          "rect_before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            22
+          ],
+          "gdi_extent": [
+            81,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "工控北极熊（抖音）"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "kind": "label",
+          "rect_before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "kind": "label",
+          "rect_before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            57,
+            24
+          ],
+          "gdi_extent": [
+            41,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "S7-1200"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "kind": "label",
+          "rect_before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "未登录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "kind": "label",
+          "rect_before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            52,
+            25
+          ],
+          "gdi_extent": [
+            36,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "--:--:--"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "t_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            100,
+            240,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            85,
+            27
+          ],
+          "gdi_extent": [
+            69,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "温度设定 ℃"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            98,
+            240,
+            125
+          ]
+        },
+        {
+          "id": "t_in",
+          "kind": "numeric_input",
+          "rect_before": [
+            250,
+            96,
+            470,
+            130
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            47,
+            29
+          ],
+          "gdi_extent": [
+            31,
+            21
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "60.0",
+            "40.0",
+            "80.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            250,
+            96,
+            470,
+            130
+          ]
+        },
+        {
+          "id": "t_rng",
+          "kind": "label",
+          "rect_before": [
+            486,
+            100,
+            724,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            128,
+            24
+          ],
+          "gdi_extent": [
+            112,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "40.0~80.0 · DB1.DBD0"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            486,
+            100,
+            724,
+            124
+          ]
+        },
+        {
+          "id": "p_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            170,
+            240,
+            194
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            100,
+            27
+          ],
+          "gdi_extent": [
+            84,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "压力上限 MPa"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            168,
+            240,
+            195
+          ]
+        },
+        {
+          "id": "p_in",
+          "kind": "numeric_input",
+          "rect_before": [
+            250,
+            166,
+            470,
+            200
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            47,
+            29
+          ],
+          "gdi_extent": [
+            31,
+            21
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "0.80",
+            "0.20",
+            "1.00"
+          ],
+          "width_envelopes": [
+            "0.00",
+            "1.11",
+            "2.22",
+            "3.33",
+            "4.44",
+            "5.55",
+            "6.66",
+            "7.77",
+            "8.88",
+            "9.99"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            250,
+            166,
+            470,
+            200
+          ]
+        },
+        {
+          "id": "p_rng",
+          "kind": "label",
+          "rect_before": [
+            486,
+            170,
+            724,
+            194
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            134,
+            24
+          ],
+          "gdi_extent": [
+            118,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "0.20~1.00 · DB1.DBD20"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            486,
+            170,
+            724,
+            194
+          ]
+        },
+        {
+          "id": "f_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            240,
+            250,
+            264
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            129,
+            27
+          ],
+          "gdi_extent": [
+            113,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "流量下限报警 m³/h"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            238,
+            250,
+            265
+          ]
+        },
+        {
+          "id": "f_in",
+          "kind": "numeric_input",
+          "rect_before": [
+            260,
+            236,
+            470,
+            270
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            47,
+            29
+          ],
+          "gdi_extent": [
+            31,
+            21
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "5.0",
+            "0.0",
+            "10.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            260,
+            236,
+            470,
+            270
+          ]
+        },
+        {
+          "id": "f_rng",
+          "kind": "label",
+          "rect_before": [
+            486,
+            240,
+            724,
+            264
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            131,
+            24
+          ],
+          "gdi_extent": [
+            115,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "0.0~10.0 · DB1.DBW22"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            486,
+            240,
+            724,
+            264
+          ]
+        },
+        {
+          "id": "s_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            310,
+            240,
+            334
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            78,
+            27
+          ],
+          "gdi_extent": [
+            62,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "采样周期 s"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            308,
+            240,
+            335
+          ]
+        },
+        {
+          "id": "s_in",
+          "kind": "numeric_input",
+          "rect_before": [
+            250,
+            306,
+            470,
+            340
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            34,
+            29
+          ],
+          "gdi_extent": [
+            18,
+            21
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "1",
+            "60"
+          ],
+          "width_envelopes": [
+            "00",
+            "11",
+            "22",
+            "33",
+            "44",
+            "55",
+            "66",
+            "77",
+            "88",
+            "99"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            250,
+            306,
+            470,
+            340
+          ]
+        },
+        {
+          "id": "s_rng",
+          "kind": "label",
+          "rect_before": [
+            486,
+            310,
+            724,
+            334
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            113,
+            24
+          ],
+          "gdi_extent": [
+            97,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "1~60 · DB1.DBW24"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            486,
+            310,
+            724,
+            334
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "label",
+          "rect_before": [
+            104,
+            400,
+            788,
+            424
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            339,
+            24
+          ],
+          "gdi_extent": [
+            323,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "按Enter确认修改；默认未绑定变量，粘贴后在MCGS设置实际变量"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            400,
+            788,
+            424
+          ]
+        }
+      ],
+      "existing_overlap_warnings": [],
+      "evidence": {
+        "mcgs_version": "3.5.1.6963",
+        "family": "微软雅黑",
+        "weights": [
+          400,
+          700
+        ],
+        "tested_sizes_px": [
+          12,
+          13,
+          14,
+          16,
+          18,
+          24,
+          28
+        ],
+        "tested_size_weight_pairs": [
+          [
+            12,
+            400
+          ],
+          [
+            12,
+            700
+          ],
+          [
+            14,
+            400
+          ],
+          [
+            14,
+            700
+          ],
+          [
+            16,
+            400
+          ],
+          [
+            16,
+            700
+          ],
+          [
+            18,
+            400
+          ],
+          [
+            18,
+            700
+          ],
+          [
+            24,
+            400
+          ],
+          [
+            24,
+            700
+          ],
+          [
+            28,
+            400
+          ],
+          [
+            28,
+            700
+          ],
+          [
+            13,
+            400
+          ]
+        ],
+        "windows_scaling": "200%",
+        "screen_resolution": [
+          2560,
+          1600
+        ],
+        "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+      },
+      "not_covered_kinds": [
+        "navigation"
+      ],
+      "native_application_for_this_model": "not_run"
+    },
+    {
+      "page_id": "alarms",
+      "page_name": "报警记录",
+      "schema": "gdi-text-layout/1.0",
+      "policy": "grow",
+      "status": "fail",
+      "profile_default": "mcgs351-c",
+      "checked": 8,
+      "changed": [
+        {
+          "id": "title",
+          "before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "rt_lbl",
+          "before": [
+            104,
+            84,
+            180,
+            108
+          ],
+          "after": [
+            104,
+            82,
+            180,
+            109
+          ]
+        },
+        {
+          "id": "his_lbl",
+          "before": [
+            104,
+            274,
+            180,
+            298
+          ],
+          "after": [
+            104,
+            272,
+            180,
+            299
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "id": "title",
+          "code": "canvas_overflow",
+          "message": "文字扩框超出画布；需移动控件或调整布局",
+          "rect": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "title",
+          "code": "container_escape",
+          "message": "扩框超出原来承载文字的底图",
+          "other_id": "bg"
+        },
+        {
+          "id": "title",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "brand"
+        },
+        {
+          "id": "brand",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "alarm_strip"
+        }
+      ],
+      "items": [
+        {
+          "id": "title",
+          "kind": "label",
+          "rect_before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            119,
+            27
+          ],
+          "gdi_extent": [
+            103,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "PLC设备监控系统"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "kind": "label",
+          "rect_before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            22
+          ],
+          "gdi_extent": [
+            81,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "工控北极熊（抖音）"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "kind": "label",
+          "rect_before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "kind": "label",
+          "rect_before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            57,
+            24
+          ],
+          "gdi_extent": [
+            41,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "S7-1200"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "kind": "label",
+          "rect_before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "未登录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "kind": "label",
+          "rect_before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            52,
+            25
+          ],
+          "gdi_extent": [
+            36,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "--:--:--"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "rt_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            84,
+            180,
+            108
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            68,
+            27
+          ],
+          "gdi_extent": [
+            52,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "实时报警"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            82,
+            180,
+            109
+          ]
+        },
+        {
+          "id": "his_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            274,
+            180,
+            298
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            68,
+            27
+          ],
+          "gdi_extent": [
+            52,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "历史报警"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            272,
+            180,
+            299
+          ]
+        }
+      ],
+      "existing_overlap_warnings": [],
+      "evidence": {
+        "mcgs_version": "3.5.1.6963",
+        "family": "微软雅黑",
+        "weights": [
+          400,
+          700
+        ],
+        "tested_sizes_px": [
+          12,
+          13,
+          14,
+          16,
+          18,
+          24,
+          28
+        ],
+        "tested_size_weight_pairs": [
+          [
+            12,
+            400
+          ],
+          [
+            12,
+            700
+          ],
+          [
+            14,
+            400
+          ],
+          [
+            14,
+            700
+          ],
+          [
+            16,
+            400
+          ],
+          [
+            16,
+            700
+          ],
+          [
+            18,
+            400
+          ],
+          [
+            18,
+            700
+          ],
+          [
+            24,
+            400
+          ],
+          [
+            24,
+            700
+          ],
+          [
+            28,
+            400
+          ],
+          [
+            28,
+            700
+          ],
+          [
+            13,
+            400
+          ]
+        ],
+        "windows_scaling": "200%",
+        "screen_resolution": [
+          2560,
+          1600
+        ],
+        "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+      },
+      "not_covered_kinds": [
+        "navigation"
+      ],
+      "native_application_for_this_model": "not_run"
+    },
+    {
+      "page_id": "io",
+      "page_name": "IO监控",
+      "schema": "gdi-text-layout/1.0",
+      "policy": "grow",
+      "status": "fail",
+      "profile_default": "mcgs351-c",
+      "checked": 31,
+      "changed": [
+        {
+          "id": "title",
+          "before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "i1_lbl",
+          "before": [
+            136,
+            100,
+            246,
+            124
+          ],
+          "after": [
+            136,
+            99,
+            246,
+            124
+          ]
+        },
+        {
+          "id": "i2_lbl",
+          "before": [
+            136,
+            150,
+            246,
+            174
+          ],
+          "after": [
+            136,
+            149,
+            246,
+            174
+          ]
+        },
+        {
+          "id": "i3_lbl",
+          "before": [
+            136,
+            200,
+            246,
+            224
+          ],
+          "after": [
+            136,
+            199,
+            246,
+            224
+          ]
+        },
+        {
+          "id": "i4_lbl",
+          "before": [
+            136,
+            250,
+            246,
+            274
+          ],
+          "after": [
+            136,
+            249,
+            246,
+            274
+          ]
+        },
+        {
+          "id": "i5_lbl",
+          "before": [
+            136,
+            300,
+            246,
+            324
+          ],
+          "after": [
+            136,
+            299,
+            246,
+            324
+          ]
+        },
+        {
+          "id": "i6_lbl",
+          "before": [
+            472,
+            100,
+            582,
+            124
+          ],
+          "after": [
+            472,
+            99,
+            582,
+            124
+          ]
+        },
+        {
+          "id": "i7_lbl",
+          "before": [
+            472,
+            150,
+            582,
+            174
+          ],
+          "after": [
+            472,
+            149,
+            582,
+            174
+          ]
+        },
+        {
+          "id": "i8_lbl",
+          "before": [
+            472,
+            200,
+            582,
+            224
+          ],
+          "after": [
+            472,
+            199,
+            582,
+            224
+          ]
+        },
+        {
+          "id": "i9_lbl",
+          "before": [
+            472,
+            250,
+            582,
+            274
+          ],
+          "after": [
+            472,
+            249,
+            582,
+            274
+          ]
+        },
+        {
+          "id": "tv_lbl",
+          "before": [
+            440,
+            340,
+            560,
+            364
+          ],
+          "after": [
+            440,
+            339,
+            560,
+            364
+          ]
+        },
+        {
+          "id": "pv_lbl",
+          "before": [
+            440,
+            376,
+            560,
+            400
+          ],
+          "after": [
+            440,
+            375,
+            560,
+            400
+          ]
+        },
+        {
+          "id": "fv_lbl",
+          "before": [
+            440,
+            412,
+            570,
+            436
+          ],
+          "after": [
+            440,
+            411,
+            570,
+            436
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "id": "title",
+          "code": "canvas_overflow",
+          "message": "文字扩框超出画布；需移动控件或调整布局",
+          "rect": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "title",
+          "code": "container_escape",
+          "message": "扩框超出原来承载文字的底图",
+          "other_id": "bg"
+        },
+        {
+          "id": "title",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "brand"
+        },
+        {
+          "id": "brand",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "alarm_strip"
+        }
+      ],
+      "items": [
+        {
+          "id": "title",
+          "kind": "label",
+          "rect_before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            119,
+            27
+          ],
+          "gdi_extent": [
+            103,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "PLC设备监控系统"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "kind": "label",
+          "rect_before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            22
+          ],
+          "gdi_extent": [
+            81,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "工控北极熊（抖音）"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "kind": "label",
+          "rect_before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "kind": "label",
+          "rect_before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            57,
+            24
+          ],
+          "gdi_extent": [
+            41,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "S7-1200"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "kind": "label",
+          "rect_before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "未登录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "kind": "label",
+          "rect_before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            52,
+            25
+          ],
+          "gdi_extent": [
+            36,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "--:--:--"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "i1_lbl",
+          "kind": "label",
+          "rect_before": [
+            136,
+            100,
+            246,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            64,
+            25
+          ],
+          "gdi_extent": [
+            48,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "外部启动"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            136,
+            99,
+            246,
+            124
+          ]
+        },
+        {
+          "id": "i1_addr",
+          "kind": "label",
+          "rect_before": [
+            252,
+            100,
+            330,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            34,
+            24
+          ],
+          "gdi_extent": [
+            18,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "I0.0"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            252,
+            100,
+            330,
+            124
+          ]
+        },
+        {
+          "id": "i2_lbl",
+          "kind": "label",
+          "rect_before": [
+            136,
+            150,
+            246,
+            174
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            64,
+            25
+          ],
+          "gdi_extent": [
+            48,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "急停输入"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            136,
+            149,
+            246,
+            174
+          ]
+        },
+        {
+          "id": "i2_addr",
+          "kind": "label",
+          "rect_before": [
+            252,
+            150,
+            330,
+            174
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            34,
+            24
+          ],
+          "gdi_extent": [
+            18,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "I0.1"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            252,
+            150,
+            330,
+            174
+          ]
+        },
+        {
+          "id": "i3_lbl",
+          "kind": "label",
+          "rect_before": [
+            136,
+            200,
+            246,
+            224
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            64,
+            25
+          ],
+          "gdi_extent": [
+            48,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "故障反馈"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            136,
+            199,
+            246,
+            224
+          ]
+        },
+        {
+          "id": "i3_addr",
+          "kind": "label",
+          "rect_before": [
+            252,
+            200,
+            330,
+            224
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            34,
+            24
+          ],
+          "gdi_extent": [
+            18,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "I0.2"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            252,
+            200,
+            330,
+            224
+          ]
+        },
+        {
+          "id": "i4_lbl",
+          "kind": "label",
+          "rect_before": [
+            136,
+            250,
+            246,
+            274
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            76,
+            25
+          ],
+          "gdi_extent": [
+            60,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "主电机输出"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            136,
+            249,
+            246,
+            274
+          ]
+        },
+        {
+          "id": "i4_addr",
+          "kind": "label",
+          "rect_before": [
+            252,
+            250,
+            330,
+            274
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            40,
+            24
+          ],
+          "gdi_extent": [
+            24,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "Q0.0"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            252,
+            250,
+            330,
+            274
+          ]
+        },
+        {
+          "id": "i5_lbl",
+          "kind": "label",
+          "rect_before": [
+            136,
+            300,
+            246,
+            324
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            76,
+            25
+          ],
+          "gdi_extent": [
+            60,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "加热器输出"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            136,
+            299,
+            246,
+            324
+          ]
+        },
+        {
+          "id": "i5_addr",
+          "kind": "label",
+          "rect_before": [
+            252,
+            300,
+            330,
+            324
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            40,
+            24
+          ],
+          "gdi_extent": [
+            24,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "Q0.1"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            252,
+            300,
+            330,
+            324
+          ]
+        },
+        {
+          "id": "i6_lbl",
+          "kind": "label",
+          "rect_before": [
+            472,
+            100,
+            582,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            76,
+            25
+          ],
+          "gdi_extent": [
+            60,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "循环泵输出"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            472,
+            99,
+            582,
+            124
+          ]
+        },
+        {
+          "id": "i6_addr",
+          "kind": "label",
+          "rect_before": [
+            588,
+            100,
+            666,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            40,
+            24
+          ],
+          "gdi_extent": [
+            24,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "Q0.2"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            588,
+            100,
+            666,
+            124
+          ]
+        },
+        {
+          "id": "i7_lbl",
+          "kind": "label",
+          "rect_before": [
+            472,
+            150,
+            582,
+            174
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            64,
+            25
+          ],
+          "gdi_extent": [
+            48,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "点动输出"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            472,
+            149,
+            582,
+            174
+          ]
+        },
+        {
+          "id": "i7_addr",
+          "kind": "label",
+          "rect_before": [
+            588,
+            150,
+            666,
+            174
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            40,
+            24
+          ],
+          "gdi_extent": [
+            24,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "Q0.3"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            588,
+            150,
+            666,
+            174
+          ]
+        },
+        {
+          "id": "i8_lbl",
+          "kind": "label",
+          "rect_before": [
+            472,
+            200,
+            582,
+            224
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            64,
+            25
+          ],
+          "gdi_extent": [
+            48,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "系统运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            472,
+            199,
+            582,
+            224
+          ]
+        },
+        {
+          "id": "i8_addr",
+          "kind": "label",
+          "rect_before": [
+            588,
+            200,
+            666,
+            224
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            42,
+            24
+          ],
+          "gdi_extent": [
+            26,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "M0.0"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            588,
+            200,
+            666,
+            224
+          ]
+        },
+        {
+          "id": "i9_lbl",
+          "kind": "label",
+          "rect_before": [
+            472,
+            250,
+            582,
+            274
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            64,
+            25
+          ],
+          "gdi_extent": [
+            48,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "自动模式"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            472,
+            249,
+            582,
+            274
+          ]
+        },
+        {
+          "id": "i9_addr",
+          "kind": "label",
+          "rect_before": [
+            588,
+            250,
+            666,
+            274
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            42,
+            24
+          ],
+          "gdi_extent": [
+            26,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "M0.1"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            588,
+            250,
+            666,
+            274
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "label",
+          "rect_before": [
+            104,
+            350,
+            430,
+            374
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            208,
+            24
+          ],
+          "gdi_extent": [
+            192,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "位信号为本地模拟状态；S7地址为命名演示"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            350,
+            430,
+            374
+          ]
+        },
+        {
+          "id": "tv_lbl",
+          "kind": "label",
+          "rect_before": [
+            440,
+            340,
+            560,
+            364
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            80,
+            25
+          ],
+          "gdi_extent": [
+            64,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "温度反馈 ℃"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            440,
+            339,
+            560,
+            364
+          ]
+        },
+        {
+          "id": "tv_val",
+          "kind": "numeric_output",
+          "rect_before": [
+            570,
+            336,
+            760,
+            368
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            43,
+            28
+          ],
+          "gdi_extent": [
+            27,
+            20
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "58.6",
+            "40.0",
+            "80.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            570,
+            336,
+            760,
+            368
+          ]
+        },
+        {
+          "id": "pv_lbl",
+          "kind": "label",
+          "rect_before": [
+            440,
+            376,
+            560,
+            400
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            94,
+            25
+          ],
+          "gdi_extent": [
+            78,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "压力反馈 MPa"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            440,
+            375,
+            560,
+            400
+          ]
+        },
+        {
+          "id": "pv_val",
+          "kind": "numeric_output",
+          "rect_before": [
+            570,
+            372,
+            760,
+            404
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            43,
+            28
+          ],
+          "gdi_extent": [
+            27,
+            20
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "0.42",
+            "0.00",
+            "1.00"
+          ],
+          "width_envelopes": [
+            "0.00",
+            "1.11",
+            "2.22",
+            "3.33",
+            "4.44",
+            "5.55",
+            "6.66",
+            "7.77",
+            "8.88",
+            "9.99"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            570,
+            372,
+            760,
+            404
+          ]
+        },
+        {
+          "id": "fv_lbl",
+          "kind": "label",
+          "rect_before": [
+            440,
+            412,
+            570,
+            436
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            96,
+            25
+          ],
+          "gdi_extent": [
+            80,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "流量反馈 m³/h"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            440,
+            411,
+            570,
+            436
+          ]
+        },
+        {
+          "id": "fv_val",
+          "kind": "numeric_output",
+          "rect_before": [
+            580,
+            408,
+            760,
+            440
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            43,
+            28
+          ],
+          "gdi_extent": [
+            27,
+            20
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "12.3",
+            "0.0",
+            "20.0"
+          ],
+          "width_envelopes": [
+            "00.0",
+            "11.1",
+            "22.2",
+            "33.3",
+            "44.4",
+            "55.5",
+            "66.6",
+            "77.7",
+            "88.8",
+            "99.9"
+          ],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            580,
+            408,
+            760,
+            440
+          ]
+        }
+      ],
+      "existing_overlap_warnings": [],
+      "evidence": {
+        "mcgs_version": "3.5.1.6963",
+        "family": "微软雅黑",
+        "weights": [
+          400,
+          700
+        ],
+        "tested_sizes_px": [
+          12,
+          13,
+          14,
+          16,
+          18,
+          24,
+          28
+        ],
+        "tested_size_weight_pairs": [
+          [
+            12,
+            400
+          ],
+          [
+            12,
+            700
+          ],
+          [
+            14,
+            400
+          ],
+          [
+            14,
+            700
+          ],
+          [
+            16,
+            400
+          ],
+          [
+            16,
+            700
+          ],
+          [
+            18,
+            400
+          ],
+          [
+            18,
+            700
+          ],
+          [
+            24,
+            400
+          ],
+          [
+            24,
+            700
+          ],
+          [
+            28,
+            400
+          ],
+          [
+            28,
+            700
+          ],
+          [
+            13,
+            400
+          ]
+        ],
+        "windows_scaling": "200%",
+        "screen_resolution": [
+          2560,
+          1600
+        ],
+        "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+      },
+      "not_covered_kinds": [
+        "navigation"
+      ],
+      "native_application_for_this_model": "not_run"
+    },
+    {
+      "page_id": "maint",
+      "page_name": "设备维护",
+      "schema": "gdi-text-layout/1.0",
+      "policy": "grow",
+      "status": "fail",
+      "profile_default": "mcgs351-c",
+      "checked": 15,
+      "changed": [
+        {
+          "id": "title",
+          "before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "o_lbl",
+          "before": [
+            104,
+            100,
+            340,
+            124
+          ],
+          "after": [
+            104,
+            99,
+            340,
+            124
+          ]
+        },
+        {
+          "id": "f_lbl",
+          "before": [
+            104,
+            176,
+            340,
+            200
+          ],
+          "after": [
+            104,
+            175,
+            340,
+            200
+          ]
+        },
+        {
+          "id": "b_lbl",
+          "before": [
+            104,
+            252,
+            340,
+            276
+          ],
+          "after": [
+            104,
+            251,
+            340,
+            276
+          ]
+        },
+        {
+          "id": "rec_lbl",
+          "before": [
+            104,
+            330,
+            200,
+            354
+          ],
+          "after": [
+            104,
+            328,
+            200,
+            355
+          ]
+        }
+      ],
+      "errors": [
+        {
+          "id": "title",
+          "code": "canvas_overflow",
+          "message": "文字扩框超出画布；需移动控件或调整布局",
+          "rect": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "title",
+          "code": "container_escape",
+          "message": "扩框超出原来承载文字的底图",
+          "other_id": "bg"
+        },
+        {
+          "id": "title",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "brand"
+        },
+        {
+          "id": "brand",
+          "code": "new_collision",
+          "message": "文字扩框与邻近控件重叠；请调整布局",
+          "other_id": "alarm_strip"
+        }
+      ],
+      "items": [
+        {
+          "id": "title",
+          "kind": "label",
+          "rect_before": [
+            40,
+            2,
+            220,
+            22
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            119,
+            27
+          ],
+          "gdi_extent": [
+            103,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "PLC设备监控系统"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            -2,
+            220,
+            25
+          ]
+        },
+        {
+          "id": "brand",
+          "kind": "label",
+          "rect_before": [
+            40,
+            24,
+            220,
+            38
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            97,
+            22
+          ],
+          "gdi_extent": [
+            81,
+            14
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "工控北极熊（抖音）"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            40,
+            20,
+            220,
+            42
+          ]
+        },
+        {
+          "id": "run_lbl",
+          "kind": "label",
+          "rect_before": [
+            500,
+            10,
+            560,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            38,
+            24
+          ],
+          "gdi_extent": [
+            22,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "运行"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            500,
+            8,
+            560,
+            32
+          ]
+        },
+        {
+          "id": "com_lbl",
+          "kind": "label",
+          "rect_before": [
+            584,
+            10,
+            648,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            57,
+            24
+          ],
+          "gdi_extent": [
+            41,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "S7-1200"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            584,
+            8,
+            648,
+            32
+          ]
+        },
+        {
+          "id": "user_lbl",
+          "kind": "label",
+          "rect_before": [
+            652,
+            10,
+            700,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            49,
+            24
+          ],
+          "gdi_extent": [
+            33,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "未登录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            651,
+            8,
+            700,
+            32
+          ]
+        },
+        {
+          "id": "time_lbl",
+          "kind": "label",
+          "rect_before": [
+            704,
+            10,
+            794,
+            30
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            52,
+            25
+          ],
+          "gdi_extent": [
+            36,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "--:--:--"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            704,
+            7,
+            794,
+            32
+          ]
+        },
+        {
+          "id": "o_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            100,
+            340,
+            124
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            139,
+            25
+          ],
+          "gdi_extent": [
+            123,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "润滑油更换 · 周期500h"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            99,
+            340,
+            124
+          ]
+        },
+        {
+          "id": "o_rem",
+          "kind": "label",
+          "rect_before": [
+            472,
+            128,
+            560,
+            152
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            69,
+            24
+          ],
+          "gdi_extent": [
+            53,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "剩余 371 h"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            472,
+            128,
+            560,
+            152
+          ]
+        },
+        {
+          "id": "f_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            176,
+            340,
+            200
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            134,
+            25
+          ],
+          "gdi_extent": [
+            118,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "滤芯检查 · 周期2000h"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            175,
+            340,
+            200
+          ]
+        },
+        {
+          "id": "f_rem",
+          "kind": "label",
+          "rect_before": [
+            472,
+            204,
+            566,
+            228
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            75,
+            24
+          ],
+          "gdi_extent": [
+            59,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "剩余 1852 h"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            472,
+            204,
+            566,
+            228
+          ]
+        },
+        {
+          "id": "b_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            252,
+            340,
+            276
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            134,
+            25
+          ],
+          "gdi_extent": [
+            118,
+            17
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "皮带张力 · 周期1000h"
+          ],
+          "width_envelopes": [],
+          "warnings": [],
+          "native_evidence_scope": "tested_sample_profile",
+          "rect_after": [
+            104,
+            251,
+            340,
+            276
+          ]
+        },
+        {
+          "id": "b_rem",
+          "kind": "label",
+          "rect_before": [
+            472,
+            280,
+            560,
+            304
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            63,
+            24
+          ],
+          "gdi_extent": [
+            47,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "剩余 88 h"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            472,
+            280,
+            560,
+            304
+          ]
+        },
+        {
+          "id": "rec_lbl",
+          "kind": "label",
+          "rect_before": [
+            104,
+            330,
+            200,
+            354
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            68,
+            27
+          ],
+          "gdi_extent": [
+            52,
+            19
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "维护记录"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            328,
+            200,
+            355
+          ]
+        },
+        {
+          "id": "rec_txt",
+          "kind": "label",
+          "rect_before": [
+            104,
+            358,
+            788,
+            382
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            382,
+            24
+          ],
+          "gdi_extent": [
+            366,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "2026-11-15 润滑油更换 · 2026-10-02 皮带张力检查 · 2026-09-20 滤芯检查"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            358,
+            788,
+            382
+          ]
+        },
+        {
+          "id": "note",
+          "kind": "label",
+          "rect_before": [
+            104,
+            400,
+            788,
+            424
+          ],
+          "profile": "mcgs351-c",
+          "required_size": [
+            256,
+            24
+          ],
+          "gdi_extent": [
+            240,
+            16
+          ],
+          "actual_face": "微软雅黑",
+          "samples": [
+            "维护数据为设计占位，可在MCGS中关联实际台账变量"
+          ],
+          "width_envelopes": [],
+          "warnings": [
+            "字体或字号超出本轮原厂样本；实测有效，MCGS显示待验"
+          ],
+          "native_evidence_scope": "unverified_font_or_size",
+          "rect_after": [
+            104,
+            400,
+            788,
+            424
+          ]
+        }
+      ],
+      "existing_overlap_warnings": [],
+      "evidence": {
+        "mcgs_version": "3.5.1.6963",
+        "family": "微软雅黑",
+        "weights": [
+          400,
+          700
+        ],
+        "tested_sizes_px": [
+          12,
+          13,
+          14,
+          16,
+          18,
+          24,
+          28
+        ],
+        "tested_size_weight_pairs": [
+          [
+            12,
+            400
+          ],
+          [
+            12,
+            700
+          ],
+          [
+            14,
+            400
+          ],
+          [
+            14,
+            700
+          ],
+          [
+            16,
+            400
+          ],
+          [
+            16,
+            700
+          ],
+          [
+            18,
+            400
+          ],
+          [
+            18,
+            700
+          ],
+          [
+            24,
+            400
+          ],
+          [
+            24,
+            700
+          ],
+          [
+            28,
+            400
+          ],
+          [
+            28,
+            700
+          ],
+          [
+            13,
+            400
+          ]
+        ],
+        "windows_scaling": "200%",
+        "screen_resolution": [
+          2560,
+          1600
+        ],
+        "scope": "finite static-label and numeric samples; other fonts/sizes/DPI remain unverified"
+      },
+      "not_covered_kinds": [
+        "navigation"
+      ],
+      "native_application_for_this_model": "not_run"
+    }
+  ],
+  "status": "fail"
+}

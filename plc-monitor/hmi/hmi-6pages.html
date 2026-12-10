@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>PLC设备监控系统 · 6页完整版（800×480 · 左侧导航 · 中性清蓝）</title>
+<style>
+  :root{
+    --bg:#eef2f6; --panel:#ffffff; --panel2:#f5f8fb; --text:#1e2a35; --sub:#5b6b7a;
+    --accent:#1668c7; --accentT:#ffffff; --ok:#18a058; --warn:#e6a23c; --err:#d03050;
+    --navbg:#ffffff; --line:#d8e1ea; --lampoff:#c3cdd6; --cardshadow:0 1px 3px rgba(30,42,53,.10);
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:#3a4148;font-family:"Microsoft YaHei","PingFang SC",sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;}
+  .stage{transform-origin:top center;margin-top:12px;}
+  .canvas{width:800px;height:480px;background:var(--bg);color:var(--text);position:relative;overflow:hidden;border-radius:2px;}
+  /* 顶部状态栏 */
+  .statusbar{height:40px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 10px;gap:10px;}
+  .logo{width:26px;height:26px;border-radius:6px;background:var(--accent);color:var(--accentT);font-size:11px;font-weight:bold;display:flex;align-items:center;justify-content:center;flex:none;}
+  .devname{font-size:14px;font-weight:bold;white-space:nowrap;}
+  .brand{font-size:11px;color:var(--sub);white-space:nowrap;}
+  .spacer{flex:1;}
+  .chip{display:flex;align-items:center;gap:5px;font-size:12px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:3px 8px;white-space:nowrap;}
+  .dot{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block;}
+  .dot.ok{background:var(--ok);} .dot.warn{background:var(--warn);} .dot.err{background:var(--err);} .dot.off{background:var(--lampoff);}
+  .timebox{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  /* 布局 */
+  .bodyL{display:flex;height:440px;}
+  .sidenav{width:88px;background:var(--navbg);border-right:1px solid var(--line);display:flex;flex-direction:column;padding-top:6px;flex:none;}
+  .navbtn{margin:4px 6px;padding:8px 2px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);color:var(--text);font-size:12px;text-align:center;line-height:1.25;cursor:pointer;}
+  .navbtn .ic{font-size:15px;display:block;margin-bottom:2px;}
+  .navbtn.active{background:var(--accent);border-color:var(--accent);color:var(--accentT);font-weight:bold;}
+  .maincol{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .alarmbar{height:28px;background:var(--panel2);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;flex:none;}
+  .pagearea{flex:1;padding:8px;overflow:hidden;}
+  .page{display:none;height:100%;}
+  .page.active{display:block;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:var(--cardshadow);padding:8px 10px;overflow:hidden;}
+  .card h3{margin:0 0 6px;font-size:13px;display:flex;align-items:center;gap:6px;}
+  .card h3 .tag{margin-left:auto;font-size:10px;color:var(--sub);font-weight:normal;}
+  .grid2{display:grid;grid-template-columns:300px 1fr;gap:8px;height:100%;}
+  .readings{display:flex;flex-direction:column;gap:8px;min-height:0;}
+  .rdrow{display:flex;gap:8px;}
+  .rd{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:var(--cardshadow);padding:6px 10px;}
+  .rd .nm{font-size:12px;color:var(--sub);display:flex;justify-content:space-between;}
+  .rd .nm .addr{font-size:10px;}
+  .rd .val{font-size:24px;font-weight:bold;font-variant-numeric:tabular-nums;margin-top:2px;}
+  .rd .val small{font-size:12px;font-weight:normal;color:var(--sub);margin-left:2px;}
+  .rd .sp{font-size:11px;color:var(--sub);margin-top:1px;}
+  .lamps{display:flex;gap:8px;}
+  .lamp{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:var(--cardshadow);padding:6px 8px;display:flex;align-items:center;gap:8px;}
+  .lamp .b{width:16px;height:16px;border-radius:50%;background:var(--lampoff);flex:none;box-shadow:inset 0 0 3px rgba(0,0,0,.3);}
+  .lamp.on .b{background:var(--ok);box-shadow:0 0 6px var(--ok);}
+  .lamp.alarm .b{background:var(--err);box-shadow:0 0 6px var(--err);}
+  .lamp .t{font-size:12px;line-height:1.25;}
+  .lamp .t .addr{display:block;font-size:10px;color:var(--sub);}
+  .stats{display:flex;gap:8px;}
+  .st{flex:1;text-align:center;}
+  .st .v{font-size:16px;font-weight:bold;font-variant-numeric:tabular-nums;}
+  .st .n{font-size:11px;color:var(--sub);}
+  .btn{padding:8px 12px;border-radius:5px;border:1px solid var(--accent);background:var(--accent);color:var(--accentT);font-size:13px;font-weight:bold;text-align:center;cursor:pointer;}
+  .btn.ghost{background:transparent;color:var(--accent);}
+  .btn.stop{border-color:var(--err);background:var(--err);}
+  .btn.off{background:var(--panel2);color:var(--sub);border-color:var(--line);}
+  .simnote{font-size:10px;color:var(--sub);margin-top:6px;text-align:right;}
+  table{width:100%;border-collapse:collapse;font-size:12px;}
+  th{background:var(--panel2);color:var(--sub);font-weight:normal;text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);}
+  td{padding:5px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;}
+  tr:hover td{background:var(--panel2);}
+  .badge{display:inline-block;padding:1px 8px;border-radius:8px;font-size:11px;}
+  .badge.ok{background:rgba(24,160,88,.12);color:var(--ok);}
+  .badge.err{background:rgba(208,48,80,.12);color:var(--err);}
+  .badge.warn{background:rgba(230,162,60,.15);color:var(--warn);}
+  .badge.off{background:rgba(120,130,140,.12);color:var(--sub);}
+  .prow{display:flex;gap:8px;flex-wrap:wrap;}
+  .chipf{padding:3px 12px;border:1px solid var(--line);border-radius:10px;font-size:12px;cursor:pointer;background:var(--panel);}
+  .chipf.on{background:var(--accent);color:var(--accentT);border-color:var(--accent);}
+  .param{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:var(--cardshadow);padding:8px 12px;}
+  .param .nm{flex:1;}
+  .param .nm .addr{font-size:10px;color:var(--sub);display:block;}
+  .param .vv{font-size:20px;font-weight:bold;font-variant-numeric:tabular-nums;min-width:90px;text-align:right;}
+  .stepbtn{width:30px;height:30px;border:1px solid var(--accent);background:var(--accent);color:var(--accentT);border-radius:5px;font-size:16px;cursor:pointer;}
+  .prog{height:8px;background:var(--panel2);border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-top:4px;}
+  .prog .in{height:100%;background:var(--ok);}
+  .prog .in.warn{background:var(--warn);}
+  /* 流程图 */
+  .proc svg text{fill:var(--text);}
+  .proc svg .cap{fill:var(--sub);}
+  .proc svg .pipe{stroke:var(--accent);}
+  .proc svg .tank{fill:var(--panel2);stroke:var(--accent);}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+<div class="canvas">
+  <!-- 顶部状态栏 -->
+  <div class="statusbar">
+    <div class="logo">北熊</div>
+    <div><div class="devname">PLC设备监控系统</div><div class="brand">工控北极熊（抖音）</div></div>
+    <div class="spacer"></div>
+    <div class="chip"><span class="dot ok" id="dotRun"></span><span id="runTxt">运行中</span></div>
+    <div class="chip"><span class="dot ok" id="dotCom"></span>S7-1200 · 192.168.0.1</div>
+    <div class="chip"><span class="dot off"></span>未登录</div>
+    <div class="timebox" id="clock">--:--:--</div>
+  </div>
+
+  <div class="bodyL">
+    <!-- 左侧导航：6页 -->
+    <div class="sidenav" id="sidenav">
+      <div class="navbtn active" data-p="p1"><span class="ic">◉</span>运行总览</div>
+      <div class="navbtn" data-p="p2"><span class="ic">✋</span>手动操作</div>
+      <div class="navbtn" data-p="p3"><span class="ic">⚙</span>参数设置</div>
+      <div class="navbtn" data-p="p4"><span class="ic">⚠</span>报警记录</div>
+      <div class="navbtn" data-p="p5"><span class="ic">⇅</span>IO监控</div>
+      <div class="navbtn" data-p="p6"><span class="ic">🔧</span>设备维护</div>
+    </div>
+
+    <div class="maincol">
+      <!-- 报警条：仅覆盖右侧业务区 -->
+      <div class="alarmbar" id="alarmbar">
+        <span class="dot ok"></span><span>无活动报警</span>
+        <span class="spacer"></span><span style="color:var(--sub)">最近报警：-- --</span>
+      </div>
+
+      <div class="pagearea">
+        <!-- ① 运行总览 -->
+        <div class="page active" id="p1"><div class="grid2">
+          <div class="card proc" style="display:flex;flex-direction:column;">
+            <h3>工艺流程 <span class="tag">核心对象</span></h3>
+            <svg viewBox="0 0 280 300" width="100%" style="flex:1;min-height:0;">
+              <rect class="tank" x="90" y="30" width="100" height="90" rx="6" fill="var(--panel2)" stroke="var(--accent)" stroke-width="2"/>
+              <text x="140" y="70" text-anchor="middle" font-size="13" font-weight="bold">加热罐</text>
+              <text x="140" y="88" text-anchor="middle" font-size="11" class="cap" id="tkTemp">58.6 ℃ / 设定 60.0</text>
+              <rect x="126" y="12" width="28" height="12" rx="2" fill="var(--warn)" id="heaterBar"/>
+              <text x="140" y="140" text-anchor="middle" font-size="10" class="cap">加热器 Q0.1</text>
+              <line class="pipe" x1="140" y1="120" x2="140" y2="180" stroke-width="4" fill="none"/>
+              <circle cx="190" cy="150" r="14" fill="none" stroke="var(--accent)" stroke-width="2"/>
+              <text x="190" y="154" text-anchor="middle" font-size="10">P1</text>
+              <text x="190" y="176" text-anchor="middle" font-size="10" class="cap">循环泵 Q0.2</text>
+              <line class="pipe" x1="140" y1="180" x2="140" y2="220" stroke-width="4" fill="none"/>
+              <circle cx="140" cy="245" r="24" fill="none" stroke="var(--accent)" stroke-width="2"/>
+              <text x="140" y="250" text-anchor="middle" font-size="14" font-weight="bold" id="motorSym">M</text>
+              <text x="140" y="284" text-anchor="middle" font-size="10" class="cap">主电机 Q0.0</text>
+            </svg>
+            <div class="simnote">示意图 · 数据为本地模拟</div>
+          </div>
+          <div class="readings">
+            <div class="rdrow">
+              <div class="rd"><div class="nm"><span>温度反馈</span><span class="addr">DB1.DBD4</span></div>
+                <div class="val" id="vTemp">58.6<small>℃</small></div>
+                <div class="sp">设定 <span id="spTemp">60.0</span> ℃ · DB1.DBD0</div></div>
+              <div class="rd"><div class="nm"><span>压力</span><span class="addr">DB1.DBW8</span></div>
+                <div class="val" id="vPress">0.42<small>MPa</small></div>
+                <div class="sp">上限 <span id="spPress">0.80</span> MPa</div></div>
+            </div>
+            <div class="rdrow">
+              <div class="rd"><div class="nm"><span>流量</span><span class="addr">DB1.DBW10</span></div>
+                <div class="val" id="vFlow">12.3<small>m³/h</small></div>
+                <div class="sp">下限报警 <span id="spFlow">5.0</span> m³/h</div></div>
+              <div class="rd"><div class="nm"><span>运行统计</span></div>
+                <div class="stats" style="margin-top:6px;">
+                  <div class="st"><div class="v" id="vHours">128.5</div><div class="n">累计 h</div></div>
+                  <div class="st"><div class="v" id="vCnt">47</div><div class="n">启停次</div></div>
+                </div></div>
+            </div>
+            <div class="lamps">
+              <div class="lamp on" id="lpM"><span class="b"></span><span class="t">主电机<span class="addr">Q0.0</span></span></div>
+              <div class="lamp on" id="lpH"><span class="b"></span><span class="t">加热器<span class="addr">Q0.1</span></span></div>
+              <div class="lamp on" id="lpP"><span class="b"></span><span class="t">循环泵<span class="addr">Q0.2</span></span></div>
+              <div class="lamp" id="lpF"><span class="b"></span><span class="t">故障<span class="addr">I0.2</span></span></div>
+            </div>
+            <div class="card" style="flex:none;">
+              <h3>快捷操作 <span class="tag">位命令 · 本地模拟</span></h3>
+              <div style="display:flex;gap:8px;">
+                <div class="btn" style="flex:1;" onclick="toggleRun()">启动 / 停止 (M0.0)</div>
+                <div class="btn ghost" style="flex:1;" onclick="gotoPage('p4')">查看报警记录</div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+
+        <!-- ② 手动操作 -->
+        <div class="page" id="p2" style="display:none;"><div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;gap:8px;height:100%;">
+          <div class="card" style="grid-column:1/3;">
+            <h3>设备启停控制 <span class="tag">位状态按钮 · M/Q 软元件</span></h3>
+            <div style="display:flex;gap:8px;">
+              <div class="lamp on" id="mpM" style="flex:1;"><span class="b"></span><span class="t">主电机<span class="addr">Q0.0</span></span>
+                <div class="btn" style="margin-left:auto;" onclick="mToggle('M',this)">停止</div></div>
+              <div class="lamp on" id="mpH" style="flex:1;"><span class="b"></span><span class="t">加热器<span class="addr">Q0.1</span></span>
+                <div class="btn" style="margin-left:auto;" onclick="mToggle('H',this)">停止</div></div>
+              <div class="lamp on" id="mpP" style="flex:1;"><span class="b"></span><span class="t">循环泵<span class="addr">Q0.2</span></span>
+                <div class="btn" style="margin-left:auto;" onclick="mToggle('P',this)">停止</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>点动控制 <span class="tag">M0.3</span></h3>
+            <div style="display:flex;gap:10px;align-items:center;padding:10px 0;">
+              <div class="btn" style="width:120px;" id="jogBtn" onmousedown="jog(true)" onmouseup="jog(false)" onmouseleave="jog(false)">按住点动</div>
+              <span style="font-size:12px;color:var(--sub)">按下输出 Q0.3，松开复位</span>
+            </div>
+            <div class="lamp" id="jogLamp" style="width:50%;"><span class="b"></span><span class="t">点动输出<span class="addr">Q0.3</span></span></div>
+          </div>
+          <div class="card">
+            <h3>安全操作 <span class="tag">急停 · I0.1</span></h3>
+            <div style="display:flex;gap:10px;align-items:center;padding:10px 0;">
+              <div class="btn stop" style="width:120px;" onclick="estop()">急停</div>
+              <div class="btn ghost" onclick="resetAll()">全部复位</div>
+            </div>
+            <div class="simnote">操作均为网页本地模拟，未连接实际PLC</div>
+          </div>
+        </div></div>
+
+        <!-- ③ 参数设置 -->
+        <div class="page" id="p3" style="display:none;">
+          <div class="card" style="height:100%;display:flex;flex-direction:column;">
+            <h3>工艺参数 <span class="tag">数值输入 · 写入DB块</span></h3>
+            <div style="display:flex;flex-direction:column;gap:8px;flex:1;">
+              <div class="param"><span class="nm"><b>温度设定</b><span class="addr">DB1.DBD0 · REAL · 40.0~80.0 ℃</span></span>
+                <div class="stepbtn" onclick="stepParam('pTemp',-1)">−</div><span class="vv" id="pTemp">60.0 ℃</span><div class="stepbtn" onclick="stepParam('pTemp',1)">＋</div></div>
+              <div class="param"><span class="nm"><b>压力上限</b><span class="addr">DB1.DBD20 · REAL · 0.2~1.0 MPa</span></span>
+                <div class="stepbtn" onclick="stepParam('pPress',-1)">−</div><span class="vv" id="pPress">0.80 MPa</span><div class="stepbtn" onclick="stepParam('pPress',1)">＋</div></div>
+              <div class="param"><span class="nm"><b>流量下限报警</b><span class="addr">DB1.DBW22 · INT · 0~10 m³/h</span></span>
+                <div class="stepbtn" onclick="stepParam('pFlow',-1)">−</div><span class="vv" id="pFlow">5.0 m³/h</span><div class="stepbtn" onclick="stepParam('pFlow',1)">＋</div></div>
+              <div class="param"><span class="nm"><b>采样周期</b><span class="addr">DB1.DBW24 · INT · 1~60 s</span></span>
+                <div class="stepbtn" onclick="stepParam('pSamp',-1)">−</div><span class="vv" id="pSamp">1 s</span><div class="stepbtn" onclick="stepParam('pSamp',1)">＋</div></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <div class="btn" style="width:140px;" onclick="toast('参数已写入（模拟）')">写入参数</div>
+              <div class="btn ghost" style="width:120px;" onclick="resetParams()">恢复默认</div>
+              <span id="toast" style="font-size:12px;color:var(--ok);"></span>
+            </div>
+            <div class="simnote">未绑定变量名，实际工程中由PLC保持</div>
+          </div>
+        </div>
+
+        <!-- ④ 报警记录 -->
+        <div class="page" id="p4" style="display:none;">
+          <div class="card" style="height:100%;display:flex;flex-direction:column;">
+            <h3>报警记录 <span class="tag">实时 + 历史报警</span></h3>
+            <div class="prow" style="margin-bottom:6px;">
+              <span class="chipf on" onclick="filterAlarm('all',this)">全部</span>
+              <span class="chipf" onclick="filterAlarm('act',this)">活动</span>
+              <span class="chipf" onclick="filterAlarm('his',this)">历史</span>
+              <span class="spacer" style="flex:1;"></span>
+              <span style="font-size:11px;color:var(--sub)">活动 <b id="actCnt">0</b> 条</span>
+            </div>
+            <div style="flex:1;overflow:hidden;">
+              <table><thead><tr><th>时间</th><th>变量</th><th>报警描述</th><th>状态</th></tr></thead>
+              <tbody id="almBody">
+                <tr data-k="his"><td>2026-11-28 14:22:05</td><td>DB1.DBW8</td><td>压力瞬时超限 0.82 MPa</td><td><span class="badge off">已确认</span></td></tr>
+                <tr data-k="his"><td>2026-11-25 09:10:33</td><td>I0.2</td><td>主电机过载保护动作</td><td><span class="badge off">已确认</span></td></tr>
+                <tr data-k="his"><td>2026-11-20 16:45:12</td><td>DB1.DBW10</td><td>流量低于下限 4.6 m³/h</td><td><span class="badge off">已确认</span></td></tr>
+              </tbody></table>
+            </div>
+            <div class="simnote">最多保留最近50条 · 网页模拟</div>
+          </div>
+        </div>
+
+        <!-- ⑤ IO监控 -->
+        <div class="page" id="p5" style="display:none;">
+          <div class="card" style="height:100%;display:flex;flex-direction:column;">
+            <h3>IO / 软元件监控 <span class="tag">I · Q · M · DB</span></h3>
+            <div style="flex:1;overflow:hidden;">
+              <table><thead><tr><th style="width:110px;">地址</th><th>名称</th><th style="width:60px;">类型</th><th style="width:90px;">当前值</th><th style="width:80px;">状态</th></tr></thead>
+              <tbody id="ioBody"></tbody></table>
+            </div>
+            <div class="simnote">数值随模拟刷新 · 实际工程经PLC通讯读取</div>
+          </div>
+        </div>
+
+        <!-- ⑥ 设备维护 -->
+        <div class="page" id="p6" style="display:none;">
+          <div class="card" style="height:100%;display:flex;flex-direction:column;">
+            <h3>设备维护 <span class="tag">保养周期与记录</span></h3>
+            <div style="display:flex;flex-direction:column;gap:8px;flex:1;">
+              <div class="param"><span class="nm"><b>润滑油更换</b><span class="addr">周期 500 h · 剩余 371 h</span>
+                <div class="prog"><div class="in" style="width:74%;"></div></div></span><span class="badge ok">正常</span></div>
+              <div class="param"><span class="nm"><b>滤芯检查</b><span class="addr">周期 2000 h · 剩余 1852 h</span>
+                <div class="prog"><div class="in" style="width:93%;"></div></div></span><span class="badge ok">正常</span></div>
+              <div class="param"><span class="nm"><b>皮带张力检查</b><span class="addr">周期 1000 h · 剩余 88 h</span>
+                <div class="prog"><div class="in warn" style="width:9%;"></div></div></span><span class="badge warn">临近</span></div>
+              <div class="param"><span class="nm"><b>维护记录</b><span class="addr" id="mLog">2026-11-15 润滑油更换 · 2026-10-02 皮带检查</span></span>
+                <div class="btn ghost" style="font-size:12px;" onclick="mReset()">保养完成·重置</div></div>
+            </div>
+            <div class="simnote">维护数据本地模拟 · 可对接实际维护台账</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<div style="color:#cfd6dd;font-size:12px;margin:10px 0 20px;">7英寸 / 800×480 · 左侧导航 · 中性清蓝 · 6页完整版 · 变量为西门子S7风格（演示模拟）</div>
+
+<script>
+/* ---------- 页面导航 ---------- */
+function gotoPage(id){
+  document.querySelectorAll('.page').forEach(p=>{p.classList.toggle('active',p.id===id);p.style.display=p.id===id?'block':'none';});
+  document.querySelectorAll('.navbtn').forEach(n=>n.classList.toggle('active',n.dataset.p===id));
+}
+document.querySelectorAll('.navbtn').forEach(n=>n.addEventListener('click',()=>gotoPage(n.dataset.p)));
+
+/* ---------- 全局模拟状态 ---------- */
+let running=true, alarmOn=false, jogOn=false;
+let temp=58.6, press=0.42, flow=12.3;
+const def={pTemp:60.0,pPress:0.80,pFlow:5.0,pSamp:1};
+const dev={M:true,H:true,P:true};
+const $=id=>document.getElementById(id);
+
+function setLamp(el,on,alarmCls){el.classList.toggle('on',on);el.classList.toggle('alarm',!!alarmCls);}
+
+/* 启停 */
+function toggleRun(){
+  running=!running;
+  $('runTxt').textContent=running?'运行中':'已停止';
+  $('dotRun').className='dot '+(running?'ok':'off');
+  $('vCnt').textContent=String(+$('vCnt').textContent+1);
+  syncLamps();
+}
+function mToggle(k,btn){
+  dev[k]=!dev[k]; btn.textContent=dev[k]?'停止':'启动';
+  if(!dev[k]) $('vCnt').textContent=String(+$('vCnt').textContent+1);
+  syncLamps();
+}
+function syncLamps(){
+  const on=running&&dev.M, hOn=running&&dev.H, pOn=running&&dev.P;
+  setLamp($('lpM'),on);setLamp($('lpH'),hOn);setLamp($('lpP'),pOn);
+  setLamp($('mpM'),on);setLamp($('mpH'),hOn);setLamp($('mpP'),pOn);
+  $('motorSym').textContent=on?'M':'■';
+  $('heaterBar').setAttribute('fill',hOn?'var(--warn)':'var(--lampoff)');
+  ['M','H','P'].forEach(k=>{const b=$('mp'+k);if(b)b.textContent=(running&&dev[k])?'停止':'启动';});
+}
+function jog(v){jogOn=v;setLamp($('jogLamp'),v);}
+function estop(){running=false;dev.M=dev.H=dev.P=false;addAlarm('I0.1','急停动作','act');syncLamps();$('runTxt').textContent='已停止';$('dotRun').className='dot err';}
+function resetAll(){running=true;dev.M=dev.H=dev.P=true;$('dotRun').className='dot ok';$('runTxt').textContent='运行中';syncLamps();}
+
+/* 参数 */
+function stepParam(id,d){
+  const step=id==='pTemp'?0.5:(id==='pPress'?0.05:(id==='pFlow'?0.5:1));
+  let v=parseFloat($(id).textContent)||0;
+  v=Math.round((v+d*step)*100)/100;
+  if(id==='pTemp')v=Math.min(80,Math.max(40,v));
+  if(id==='pPress')v=Math.min(1.0,Math.max(0.2,v));
+  if(id==='pFlow')v=Math.min(10,Math.max(0,v));
+  if(id==='pSamp')v=Math.min(60,Math.max(1,v));
+  $(id).textContent=v.toFixed(id==='pSamp'?0:(id==='pPress'?2:1))+(id==='pTemp'?' ℃':(id==='pPress'?' MPa':(id==='pFlow'?' m³/h':' s')));
+  if(id==='pTemp')$('spTemp').textContent=v.toFixed(1);
+  if(id==='pPress')$('spPress').textContent=v.toFixed(2);
+  if(id==='pFlow')$('spFlow').textContent=v.toFixed(1);
+}
+function resetParams(){stepTo('pTemp',def.pTemp,'℃',1);stepTo('pPress',def.pPress,'MPa',2);stepTo('pFlow',def.pFlow,' m³/h',1);stepTo('pSamp',def.pSamp,' s',0);}
+function stepTo(id,v,u,d){$(id).textContent=v.toFixed(d)+u;if(id==='pTemp')$('spTemp').textContent=v.toFixed(1);if(id==='pPress')$('spPress').textContent=v.toFixed(2);if(id==='pFlow')$('spFlow').textContent=v.toFixed(1);}
+function toast(msg){$('toast').textContent=msg;setTimeout(()=>$('toast').textContent='',2000);}
+
+/* 报警 */
+function addAlarm(addr,desc,kind){
+  const tr=document.createElement('tr');tr.dataset.k=kind;
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  tr.innerHTML='<td>'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())+'</td><td>'+addr+'</td><td>'+desc+'</td><td>'+(kind==='act'?'<span class="badge err">活动</span>':'<span class="badge off">已确认</span>')+'</td>';
+  $('almBody').prepend(tr);
+  const n=document.querySelectorAll('#almBody tr[data-k="act"]').length;
+  $('actCnt').textContent=n;
+  $('alarmbar').innerHTML=n>0
+    ?'<span class="dot err"></span><b style="color:var(--err)">报警：'+desc+' ('+addr+')</b><span class="spacer"></span><span style="color:var(--sub)">共'+n+'条活动报警 · <a href="javascript:void(0)" onclick="gotoPage(\'p4\')">查看</a></span>'
+    :'<span class="dot ok"></span><span>无活动报警</span><span class="spacer"></span><span style="color:var(--sub)">最近报警：-- --</span>';
+  $('dotCom').className='dot '+(n>0?'warn':'ok');
+  setLamp($('lpF'),false,n>0);
+}
+function simAlarm(){alarmOn=!alarmOn;alarmOn?addAlarm('I0.2','主电机过载保护动作','act'):ackAll();}
+function ackAll(){
+  document.querySelectorAll('#almBody tr[data-k="act"]').forEach(tr=>{
+    tr.dataset.k='his';tr.lastElementChild.innerHTML='<span class="badge off">已确认</span>';});
+  addAlarm('__','__','none');$('almBody').querySelector('tr[data-k="none"]')?.remove();
+  const n=0;$('actCnt').textContent=0;
+  $('alarmbar').innerHTML='<span class="dot ok"></span><span>无活动报警</span><span class="spacer"></span><span style="color:var(--sub)">最近报警：-- --</span>';
+  $('dotCom').className='dot ok';setLamp($('lpF'),false,false);
+}
+function filterAlarm(k,el){
+  document.querySelectorAll('.chipf').forEach(c=>c.classList.remove('on'));el.classList.add('on');
+  document.querySelectorAll('#almBody tr').forEach(tr=>tr.style.display=(k==='all'||tr.dataset.k===k)?'':'none');
+}
+
+/* IO监控 */
+const ioDefs=[
+ ['I0.0','外部启动按钮','DI',null],['I0.1','急停输入','DI',null],['I0.2','电机故障反馈','DI',null],
+ ['Q0.0','主电机输出','DO',null],['Q0.1','加热器输出','DO',null],['Q0.2','循环泵输出','DO',null],['Q0.3','点动输出','DO',null],
+ ['M0.0','系统运行标志','M',null],['M0.1','自动模式','M',true],
+ ['DB1.DBD0','温度设定','DB','60.0 ℃'],['DB1.DBD4','温度反馈','DB',null],['DB1.DBW8','压力反馈','DB',null],['DB1.DBW10','流量反馈','DB',null]
+];
+function renderIO(){
+  const vals={'I0.0':running,'I0.1':!alarmOn,'I0.2':alarmOn,'Q0.0':running&&dev.M,'Q0.1':running&&dev.H,'Q0.2':running&&dev.P,'Q0.3':jogOn,'M0.0':running,'M0.1':true,
+   'DB1.DBD0':$('pTemp').textContent,'DB1.DBD4':temp.toFixed(1)+' ℃','DB1.DBW8':press.toFixed(2)+' MPa','DB1.DBW10':flow.toFixed(1)+' m³/h'};
+  $('ioBody').innerHTML=ioDefs.map(r=>{
+    const v=r[4]!==undefined?r[3]:(vals[r[0]]);
+    const isBit=r[2]!=='DB';
+    const shown=isBit?(v?'ON':'OFF'):(v===null?'--':v);
+    const badge=isBit?(v?'<span class="badge ok">ON</span>':'<span class="badge off">OFF</span>'):'<span class="badge ok">实时</span>';
+    return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+shown+'</td><td>'+badge+'</td></tr>';
+  }).join('');
+}
+
+/* 维护 */
+function mReset(){
+  $('mLog').textContent='今天 '+new Date().toTimeString().slice(0,5)+' 保养完成（本次操作） · '+$('mLog').textContent;
+  toastMsg('保养记录已更新（模拟）');
+}
+function toastMsg(m){const t=$('toast')||{};/*维护页提示*/ console.log(m);}
+
+/* 时钟与数据刷新 */
+setInterval(()=>{
+  if(running){
+    temp=Math.min(61.5,Math.max(57.5,temp+(Math.random()-0.5)*0.4));
+    press=Math.min(0.5,Math.max(0.35,press+(Math.random()-0.5)*0.02));
+    flow=Math.min(13.5,Math.max(11,flow+(Math.random()-0.5)*0.5));
+    $('vTemp').innerHTML=temp.toFixed(1)+'<small>℃</small>';
+    $('tkTemp').textContent=temp.toFixed(1)+' ℃ / 设定 '+$('spTemp').textContent;
+    $('vPress').innerHTML=press.toFixed(2)+'<small>MPa</small>';
+    $('vFlow').innerHTML=flow.toFixed(1)+'<small>m³/h</small>';
+    $('vHours').textContent=(+$('vHours').textContent+1/3600).toFixed(1);
+  }
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  $('clock').textContent=d.getHours()+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  renderIO();
+},1000);
+renderIO();syncLamps();
+
+/* 缩放适配 */
+function fit(){
+  const s=Math.min(1,(window.innerWidth-24)/800);
+  $('stage').style.transform='scale('+s+')';$('stage').style.height=(480*s)+'px';
+}
+window.addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

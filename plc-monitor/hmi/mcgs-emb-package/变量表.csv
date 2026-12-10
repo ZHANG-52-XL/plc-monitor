@@ -1,0 +1,23 @@
+﻿变量名,类型,初值,量程下限,量程上限,小数位,建议S7地址,说明
+sys_run,开关型,True,,,,M0.0,系统运行标志
+com_ok,开关型,True,,,,（设计变量·通讯状态）,通讯正常
+motor_run,开关型,True,,,,Q0.0,主电机运行
+heater_run,开关型,True,,,,Q0.1,加热器运行
+pump_run,开关型,True,,,,Q0.2,循环泵运行
+jog_out,开关型,False,,,,Q0.3,点动输出
+estop,开关型,False,,,,I0.1,急停输入
+ext_start,开关型,False,,,,I0.0,外部启动按钮
+fault_in,开关型,False,,,,I0.2,电机故障反馈
+auto_mode,开关型,True,,,,M0.1,自动模式
+temp_set,数值型,60.0,40.0,80.0,1,DB1.DBD0 REAL,温度设定
+temp_fb,数值型,58.6,40.0,80.0,1,DB1.DBD4 REAL,温度反馈
+press_fb,数值型,0.42,0.0,1.0,2,DB1.DBW8 REAL,压力反馈
+press_max,数值型,0.8,0.2,1.0,2,DB1.DBD20 REAL,压力上限
+flow_fb,数值型,12.3,0.0,20.0,1,DB1.DBW10 REAL,流量反馈
+flow_min,数值型,5.0,0.0,10.0,1,DB1.DBW22 REAL,流量下限报警
+sample_sec,数值型,1,1,60,0,DB1.DBW24 INT,采样周期
+run_hours,数值型,128.5,0.0,9999.9,1,DB1.DBD12 REAL,累计运行小时
+start_count,数值型,47,0,9999,0,DB1.DBW16 INT,启停次数
+oil_life,数值型,74,0,100,0,（设计占位·维护台账）,润滑油寿命%
+filter_life,数值型,93,0,100,0,（设计占位·维护台账）,滤芯寿命%
+belt_life,数值型,9,0,100,0,（设计占位·维护台账）,皮带寿命%

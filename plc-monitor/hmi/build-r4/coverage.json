@@ -1,0 +1,522 @@
+{
+  "schema": "hmi-project-coverage/1.0",
+  "status": "complete",
+  "requirements_total": 84,
+  "mapped": 84,
+  "deferred": 0,
+  "requirements": [
+    {
+      "id": "ov_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_tempfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_tempset",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_pressfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_pressmax",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_flowfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_flowmin",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_hours",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_cnt",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_trend",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps_run_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps_com_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps_heat_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps_pump_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps_motor_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_lamps_fault_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_cmds_sys_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "ov_cmds_estop_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_run_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_com_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_m_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_h_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_p_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_j_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_s_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_lamps_e_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_cmds_m_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_cmds_h_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_cmds_p_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_cmds_j_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_cmds_s_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mn_cmds_e_btn",
+      "role": "command",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_tempset",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_pressmax",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_flowmin",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_sample",
+      "role": "parameter",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_lamps_run_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "pm_lamps_com_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_realtime",
+      "role": "alarm_realtime",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_history",
+      "role": "alarm_history",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_lamps_run_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "al_lamps_com_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_run_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_com_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i1_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i2_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i3_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i4_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i5_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i6_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i7_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i8_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_lamps_i9_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_tempfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_pressfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "io_flowfb",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_static",
+      "role": "static",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_graphic",
+      "role": "graphic",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_nav",
+      "role": "navigation",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_alarmsrc",
+      "role": "alarm_strip",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_oil",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_filter",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_belt",
+      "role": "reading",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_lamps_run_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    },
+    {
+      "id": "mt_lamps_com_lamp",
+      "role": "indicator",
+      "status": "mapped",
+      "problems": []
+    }
+  ],
+  "errors": [],
+  "unmapped_components": [],
+  "limitation": "Checks declared requirements only; compare the declaration with the actual customer brief.",
+  "source_sha256": "bae5618abff5452eb0b3c9fbaf9e1852d08a7eceb97d8abad7bf858b9d1ffe8f",
+  "preview_only_behaviors": [],
+  "text_layout_revision": "gdi-text-layout/1.0",
+  "native_logic_status": "not_claimed",
+  "native_application_validation": "not_run",
+  "binding_default": "unbound"
+}
