@@ -2,17 +2,16 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 17:55
+- Last updated: 2026-12-10 18:07
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
-- Current objective: 真机验证。PLC `192.168.1.60` 曾在 17:39–17:47 读取成功（8 分钟），但 **DB20 13 个变量全为 0**；17:47:43 PLC 主动断开（WinError 10054）后彻底不可达（ping 100% 丢包、ARP Incomplete），采样冻结在 1285 点。当前卡在「可达但无数据」→「网络又断开」两个问题上。
-- Current status: 代码侧无待办（354 桥接 + 52 lib + 14 静态 + 192 e2e 全绿；SW v37 已于 12-10 16:20 发布 Cloudflare）。真机侧：网卡 `以太网` Up/100Mbps、本机 `192.168.1.1/24`；17:39:48 读取恢复 → 13 变量全部解析成功（Bool/Int/Real/String）→ 17:47:43 PLC 主动断开 → 之后 ping/ARP 全无响应。同网段另有 `192.168.1.19`（TCP 102 主动拒绝，行为像 Windows 主机）与 `192.168.1.200`（S7 102 超时，可能是 MCGS 屏），以及 `.4` 陈旧邻居 `00-E0-E4-61-4B-41`。桥接 8080 运行中，持续报 `TCP connection failed: timed out`。
-- Blockers: ① PLC `.60` 当前完全不可达（需现场确认电源/网口灯/实际 IP/交换机端口）；② 即使可达，DB20 全 0（FANUC 与 MCGS 均未写入，属现场通信未建立）；③ 真机急停链路（根因抑制、TTS 只播 1 条、Dify 只调 1 次）因此无法验证。Cloudflare v37 已于 12-10 16:20 发布（线上 app.js/lib.js 与源码 md5 一致）。
+- Current objective: 真机验证。现场网段已改为 **192.168.0.0/24**（PLC `192.168.0.60`、MCGS 屏 `192.168.0.61`、本机 `192.168.0.30/24`）。桥接已改 IP 并重启（PID 4364），`MCGS心跳位` 正在翻转 → **MCGS→DB20 写入已建立**；但 12 个 FANUC 相关变量仍全 0（FANUC 侧未写入 / 机床未就绪），因此报警链路仍无法用真实信号验证。
+- Current status: 代码侧无待办（354 桥接 + 52 lib + 14 静态 + 192 e2e 全绿；SW v37 已于 12-10 16:20 发布 Cloudflare）。真机侧：`以太网` Up/100Mbps；`ping 192.168.0.60` 3/3 通（1–8ms）、`ping 192.168.0.61` 3/3 通；18:04:15 桥接重启后无 `读取失败`，`/api/history` 的 13 变量全部解析，`MCGS心跳位` 前 10 分钟翻转 6 次（证明 MCGS 在写 DB20），其余 12 项为 0。`devices.json` 已备份为 `devices.json.bak-20261210-1803`。
+- Blockers: ① FANUC→DB20 通信未建立（12 个 FANUC 变量全 0，需现场确认机床状态与通信方式）；② 真机急停链路（根因抑制、TTS 只播 1 条、Dify 只调 1 次）因此只能等 FANUC 有数据后验证；③ 越限报警可用临时阈值验证（需用户点头改 `devices.json`，先备份）。Cloudflare v37 已发布（线上 app.js/lib.js 与源码 md5 一致）。
 
 - Immediate next actions:
-  - 现场确认 `.60` 是否通电/网口灯/交换机端口；若 IP 变更，改 `bridge/data/devices.json` 的 ip 后重启桥接
-  - 确认 FANUC/MCGS 是否真的向 DB20 写入（TIA 在线监视 DB20，或 MCGS 屏上有数值即证明屏侧有料）
-  - 数据可写入后：越限报警临时验证（改 `devices.json` 阈值，需用户点头，先备份）→ 验判定/落盘/广播/前端/Dify/回填/TTS
-  - 最后再验急停根因抑制（需真实 `FANUC_急停=1`）
+  - 现场确认 FANUC 侧为什么没往 DB20 写：机床是否上电/进就绪、FANUC 与 PLC 的通信方式（PROFINET / EtherNet-IP / FOCAS / 硬接线）、是否有程序在运行
+  - FANUC 有数据后：越限报警（优先）与急停根因抑制（需 `FANUC_急停=1`）逐项验证
+  - 若要提前验报警链路：临时把某变量阈值改成必然越限（改 `devices.json`，先备份，需用户点头）
 
 - Active files:
   - `plc-monitor/bridge/bridge.py`：#13 抑制/合并/聚合 + #12 上下文 + #11 环形缓冲
