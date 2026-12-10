@@ -116,6 +116,7 @@ LLM_TREND_MINUTES = 10       # 上下文里带多长时间的变量变化（与 
 LLM_MAX_ACTIVE_ALARMS = 8    # 进行中报警最多列几条（按严重度排序后截断）
 LLM_ADVICE_EXCERPT = 140     # 「上次建议」摘录长度（只作参考，不当结论）
 LLM_ALARM_FACTS_MAX = 600    # 单条报警提问里现场事实的长度上限（Dify query 不宜过长）
+LLM_KB_STEPS_MAX = 400       # 兜底提问里对策库条目步骤的截断上限（现有最长条目 316 字）
 LLM_DEFAULT_ENDPOINT = "https://zxl-workbench-69134.app.workbuddy.host"
 LLM_DEFAULT_ORIGIN = "https://zxl-workbench-69134.app.workbuddy.host"
 LLM_DEFAULT_KEY = "wbpk_O1vuUG8s0OxuacIK8x1Bqq_NTn4j7qdi6ydShBm4QyaxvmoiWpft8rR"
@@ -149,7 +150,7 @@ B. 查询类（问某变量现在多少、共几条报警、某台设备状态�
 
 【依据规则】
 1. 依据只有三种：现场信息里出现过的 [依据: 变量=值]（照抄原文，不改写不换算）；
-   提问里给了对策主题时可用 [对策库: 主题]；自己的推断必须标 [推测]。
+   提问里给出对策库条目时，处置步骤按条目原文来并标 [对策库: <条目标题>]；自己的推断必须标 [推测]。
    写依据时换成真实的变量名和数值：[依据: FANUC_故障=1]；
    不要写成 [依据: 变量=FANUC_故障]（带了键名前缀等于没写清楚）；
    也不要一种依据套另一种，如 [依据: [对策库: …]]。
@@ -1275,8 +1276,11 @@ class Monitor:
                 source = "workbuddy"
                 context = build_llm_context(self.store, self.history)
                 try:
+                    # 兜底没有 <KB_JSON> 通道，把命中的对策条目正文直接写进提问，
+                    # 否则模型只能凭通用知识编步骤（看起来对、但没有厂内依据）
+                    kb_q = build_alarm_question(rec, self.store, self.history, with_kb=True)
                     answer = await loop.run_in_executor(
-                        None, llm_call_sync, self.llm_cfg, question, context)
+                        None, llm_call_sync, self.llm_cfg, kb_q, context)
                 except Exception as e:
                     LOG.warning("[智能体] WorkBuddy 兜底也失败：%s", e)
             if not answer:
@@ -2189,9 +2193,20 @@ def _device_facts(dev_id, cfg, history, now, minutes, trend_limit=6):
     return lines
 
 
-def build_alarm_question(rec, store, history=None):
+def _kb_item_by_id(store, kb_id):
+    """按 kbId 取对策库条目。兜底通道靠它拿到步骤正文——Dify 通道走 <KB_JSON> 自带，不需要。"""
+    if not kb_id:
+        return None
+    for it in (getattr(store, "kb", None) or []):
+        if str(it.get("id") or "") == str(kb_id):
+            return it
+    return None
+
+
+def build_alarm_question(rec, store, history=None, with_kb=False):
     """把一条报警记录转成给 Dify 的提问文本：只用现场事实，不写结论（防幻觉）。
-    history 有值时附带同设备全部变量快照与前 N 分钟趋势（清单 #12）。"""
+    history 有值时附带同设备全部变量快照与前 N 分钟趋势（清单 #12）。
+    with_kb=True 时追加变量绑定的对策库条目正文——兜底通道没有 <KB_JSON>，不给就等于让它凭空编步骤。"""
     parts = [f"{rec.get('deviceName') or rec.get('deviceId') or '设备'}",
              f"变量 {rec.get('name')}",
              f"类型 {ALARM_KIND_LABEL.get(rec.get('kind'), '报警')}"]
@@ -2220,7 +2235,18 @@ def build_alarm_question(rec, store, history=None):
         if extra:
             facts += "。" + "。".join(extra)
     facts = facts[:LLM_ALARM_FACTS_MAX]
-    return DIFY_QUERY_PREFIX + facts + "。请给出最可能原因、2-4 步排查动作、何时联系维修。"
+    kb_block = ""
+    if with_kb:
+        item = _kb_item_by_id(store, rec.get("kbId"))
+        if item:
+            # 逐行去掉句末句号再用「；」连——否则会拼出「。；」这种半截标点，
+            # 模型容易把它读成两段不同来源的步骤
+            lines = [ln.strip().rstrip("。") for ln in str(item.get("steps") or "").splitlines()]
+            steps = "；".join(ln for ln in lines if ln)[:LLM_KB_STEPS_MAX]
+            steps = re.sub(r"\s{2,}", " ", steps).strip("；")
+            kb_block = f"对策库条目【{item.get('title')}】：{steps}。"
+    return (DIFY_QUERY_PREFIX + facts + "。" + kb_block
+            + "请给出最可能原因、2-4 步排查动作、何时联系维修。")
 
 
 def build_llm_context(store, history=None, limit=LLM_MAX_CONTEXT):

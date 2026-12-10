@@ -1057,6 +1057,7 @@ def main():
     test_alarm_suppression()
     test_prompt_tool()
     test_dify_nodes()
+    test_kb_in_question()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -1367,7 +1368,7 @@ def test_llm():
     check("系统提示词含安全红线四条", "严禁建议修改 PLC 参数" in sp and "严禁建议短接" in sp
           and "需持证人员按规程评估后执行" in sp and "带电作业" in sp)
     check("系统提示词要求每条结论带依据", "[依据: 变量=值]" in sp and "[推测]" in sp
-          and "[对策库: 主题]" in sp)
+          and "[对策库: <条目标题>]" in sp)
     check("系统提示词要求先列两条排除项", "排除：①" in sp and "两条不同的可能" in sp)
     check("系统提示词要求信息不足就说无法判断", "无法判断：" in sp and "需要：" in sp)
     check("系统提示词给反例且区分报警/查询两类问题",
@@ -2280,6 +2281,44 @@ def test_dify_nodes():
     both = all(all(g in (it["title"] + it["category"]) for g in ("气压", "压低")) for it in dup)
     check("② 歧义用例本身有效（两条标题都能匹配）", both)
     check("② 命中多条时按歧义处理（不随便挑一条）", r["kb_hit"] == "no", r["kb_hit"])
+
+def test_kb_in_question():
+    print("\n[25] 兜底提问附带对策库条目正文（Dify 有 <KB_JSON>，兜底没有）")
+    import bridge
+    td = tempfile.mkdtemp()
+    store = bridge.Store(Path(td))
+    class _S:
+        pass
+    rec = {"id": "a1", "deviceId": "d1", "deviceName": "加工中心",
+           "name": "运行位", "kind": "bool", "value": 0,
+           "triggeredAt": int(time.time() * 1000) - 60000}
+
+    q_plain = bridge.build_alarm_question(rec, store, None)
+    check("默认（Dify 通道）不夹带条目正文", "对策库条目【" not in q_plain)
+
+    rec_kb = dict(rec, kbId="kb-device-stop")
+    q_kb = bridge.build_alarm_question(rec_kb, store, None, with_kb=True)
+    check("with_kb 带上条目名与标题", "对策库条目【" in q_kb and "设备意外停机" in q_kb, q_kb[-90:])
+    check("with_kb 带上步骤原文（不是只有标题）",
+          "先到现场确认是否有人正常停机" in q_kb)
+    check("步骤里的换行被压成「；」，不出现裸换行", "\n" not in q_kb)
+    check("不拼出「。；」这种半截标点", "。；" not in q_kb)
+    check("提问仍以桥接固定前缀开头", q_kb.startswith(bridge.DIFY_QUERY_PREFIX))
+
+    q_nokb = bridge.build_alarm_question(rec, store, None, with_kb=True)
+    check("报警没绑 kbId 时安全跳过", "对策库条目【" not in q_nokb)
+    q_gone = bridge.build_alarm_question(dict(rec, kbId="kb-不存在"), store, None, with_kb=True)
+    check("kbId 已失效时不误塞别人条目", "对策库条目【" not in q_gone)
+
+    # 超长步骤必须截断，否则一次报警会把提问撑爆
+    store.kb = [{"id": "kb-long", "title": "超长条目", "category": "测试", "steps": "步" * 2000}]
+    q_long = bridge.build_alarm_question(dict(rec, kbId="kb-long"), store, None, with_kb=True)
+    check("超长步骤按上限截断", len(q_long) <= 1200, f"len={len(q_long)}")
+    check("截断后仍保留条目名", "对策库条目【超长条目】" in q_long)
+
+    store.kb = []
+    q_empty = bridge.build_alarm_question(rec_kb, store, None, with_kb=True)
+    check("对策库为空时不崩且不夹带正文", "对策库条目【" not in q_empty)
 
 if __name__ == "__main__":
     main()
