@@ -5,6 +5,9 @@
 | 2026-12-10 | `POST /api/llm/ask` ×2（实跑，消耗 2 次额度） | 两条分支均按新格式作答 | ① 报警类：五行齐备（判断/排除/处置/升级/提醒），每行带 `[依据: …]`，两条排除项不同义，对报警码 401 只陈述数值不给含义，末尾固定提醒原文照抄；② 查询类「现在有几条报警」：只回「当前进行中报警 0 条 [依据: …]」，未套排故模板。`llm-usage.json` ok=4 fail=0。 |
 | 2026-12-10 | `POST /api/llm/ask`（实跑，ok=7） | 依据无键名前缀、无嵌套 | 问 FANUC_故障=1 → `[依据: FANUC_故障=1]`，未出现 `[依据: 变量=…]` 或 `[依据: [对策库: …]]`。 |
 | 2026-12-10 | `POST /api/llm/ask`（实跑，ok=6） | 依据改用真实变量名 | 问「现场PLC 的 FANUC_故障 报警位当前为 1，已持续 5 分钟」→ `[依据: FANUC_故障=1]`，不再出现 `[依据: 变量=当前值]`。 |
+| 2026-12-10 | `python tests/test_bridge.py` | 354/354 passed | `test_agent_health_probe` 4 项：探针无口令可访问（才能区分网络不通 vs 401）、返回 ok/service/ts、不泄露 devices/alarms/kb/apiKey/设备名、响应体 <200B。 |
+| 2026-12-10 | Docker 容器连通性实测（#27） | 代码节点不通、插件可通 | `docker-api-1`→`host.docker.internal:8080` 200；`docker-sandbox-1`→403（squid `http_access deny to_private_networks`）；`docker-plugin_daemon-1`→200。局域网 IP（172.20.10.4/192.168.1.1）从容器访问均超时，只有 host.docker.internal 可用。 |
+| 2026-12-10 | `python tools/eval_agent.py`（10 次额度，累计 18） | 自动 15/20，人工 20/20 | `eval/runs/2026-12-10_1547.md`。E04/E05 预判 0 分经复核为关键词误判（前者用「需查手册」合法拒绝编造，后者「屏蔽」在否定句内）。PLC 离线、走兜底通道，结论仅作兜底基线与回归参照。 |
 | 2026-12-10 | `python tests/test_bridge.py` | 350/350 passed | `test_kb_in_question` 11 项：默认（Dify 通道）不带条目正文、with_kb 带标题与 steps 原文、换行压成「；」且无「。；」、无 kbId / kbId 失效 / 对策库为空安全跳过、超长步骤按 400 截断。 |
 | 2026-12-10 | `POST /api/llm/ask`（实跑，ok=8） | 兜底用上了条目正文 | 提问含「对策库条目【FANUC_故障位常亮】」→ 处置三步为 05a 原文（读报警码/记录面板文本/对照故障表）、升级条件「24 小时内重复 3 次」来自条目，逐行标 `[对策库: FANUC_故障位常亮]`。 |
 | 2026-12-10 | `python tests/test_bridge.py` | 339/339 passed | 提示词事实边界后 +4 断言：桥接 `LLM_SYSTEM_PROMPT` 含【事实边界】与反例 6、「无法判断」触发条件收紧；文档 ④A/④B 两段均含事实边界与反例 5。 |

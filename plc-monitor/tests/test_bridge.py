@@ -1058,6 +1058,7 @@ def main():
     test_prompt_tool()
     test_dify_nodes()
     test_kb_in_question()
+    test_agent_health_probe()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -2319,6 +2320,42 @@ def test_kb_in_question():
     store.kb = []
     q_empty = bridge.build_alarm_question(rec_kb, store, None, with_kb=True)
     check("对策库为空时不崩且不夹带正文", "对策库条目【" not in q_empty)
+
+def test_agent_health_probe():
+    print("\n[26] 零数据健康探针 /api/agent/health（#27 连通性实测用）")
+    import bridge
+    from aiohttp import web
+
+    async def _run():
+        app = web.Application()
+        app.router.add_get("/api/agent/health", bridge.agent_health_handler)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 8095)
+        await site.start()
+        try:
+            # 用 aiohttp 且 trust_env=False：本机测试环境设了 http_proxy，
+            # urllib 会把它带上导致连 127.0.0.1 也超时（实测踩过）
+            async with aiohttp.ClientSession(trust_env=False) as s:
+                # 不带任何口令/头也要能访问——否则无法区分「网络不通」与「401」
+                async with s.get("http://127.0.0.1:8095/api/agent/health", timeout=5) as r:
+                    raw = await r.text()
+                    status = r.status
+            data = json.loads(raw)
+            check("探针无需口令即可访问", status == 200, f"HTTP {status}")
+            check("探针返回 ok/service/ts", data.get("ok") is True
+                  and data.get("service") == "plc-monitor-bridge"
+                  and isinstance(data.get("ts"), int), str(data)[:90])
+            # 零数据：不得泄露设备名/报警/凭据
+            leaked = [w for w in ("devices", "alarms", "kb", "apiKey", "publishableKey",
+                                  "现场PLC", "FANUC") if w in raw]
+            check("探针不泄露任何现场数据", not leaked, str(leaked))
+            check("探针响应体很小（<200 字节）", len(raw) < 200, f"{len(raw)}B")
+        finally:
+            await runner.cleanup()
+
+    asyncio.run(_run())
+
 
 if __name__ == "__main__":
     main()

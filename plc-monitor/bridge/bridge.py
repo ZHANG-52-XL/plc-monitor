@@ -2706,6 +2706,15 @@ async def _llm_ask_sse(request, cfg, question):
 
 
 # ---------------------------------------------------------------- WebSocket
+async def agent_health_handler(request):
+    """零数据健康探针（清单 #27）：只回服务身份与时间戳，不含设备/报警/凭据。
+    用途：从 Dify 容器或插件侧访问它，判断「能不能出站到桥接」——
+    Dify 代码节点走 ssrf_proxy 时私有地址常被拦，这是先验的实测点。
+    刻意不要求口令：探针一旦加了鉴权就无法用来判断「网络通不通 vs 被 401」。"""
+    return web.json_response({"ok": True, "service": "plc-monitor-bridge",
+                              "ts": int(time.time() * 1000)})
+
+
 async def agent_ask_handler(request):
     """报警追问代理（Step2 前端多轮）：前端只传 alarmId + question，Dify 凭据与会话 id 全留桥接侧。
     在报警对应的同一 conversationId 里追问，带现场事实上下文；不写回 advice、不播报
@@ -2947,6 +2956,7 @@ def main():
     app.router.add_get("/api/dify-backup", dify_backup_handler)
     app.router.add_post("/api/llm/ask", llm_ask_handler)
     app.router.add_post("/api/agent/ask", agent_ask_handler)
+    app.router.add_get("/api/agent/health", agent_health_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))
     app.router.add_static("/", FRONTEND_DIR, show_index=True)
 
