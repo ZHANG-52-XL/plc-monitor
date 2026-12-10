@@ -42,8 +42,8 @@ SSH key generated (`~/.ssh/id_ed25519_plc`, ed25519, no passphrase), public key 
 
 ## 2026-12-10 11:55
 
-- **KB draft is not yet active**: `bridge/data/kb.json` still holds the 5 generic legacy items, so alarm detail pages and AI retrieval will not see the 33 new items until the user approves and the merge runs. Do not report #10 as done based on the draft file existing.
-- **high/low/stall rules are still inert**: all 13 variables have `isKey=false` and empty `limitHigh`/`limitLow`/`stallMinutes`, so only the two Bool alarm bits (`FANUC_故障`, `FANUC_急停`) can fire. The draft's config table must be applied in the device editor for the new advice to ever be reached by a numeric alarm.
+- **KB draft is partially active**: `kb.json` now has 8 items (5 legacy + 05a/06a/08a). The other 30 draft items are still inactive, so an alarm on e.g. `FANUC_就绪` or a coordinate will find no specific advice. Do not report #10 as complete.
+- **`limitHigh=0` is configured but unproven**: PLC is offline, so no `high` alarm has ever fired from `FANUC_报警码`. The edge logic is `raw > limit`, which is correct for "code non-zero", but the full alarm→advice path is unverified until the PLC is powered.
 - **Axis limits are intentionally blank**: `FANUC_X/Y/Z坐标` travel limits are unknown. Writing guessed numbers would either mask a real over-travel or produce constant false alarms. Source to resolve: machine parameter page or nameplate (on site).
 - **MCGS heartbeat cannot auto-alarm today**: the bridge records Bool values but has no "no-toggle timeout" rule, so a dead touchscreen is only detectable by eyeballing the trend. Closing this needs a code change (new rule kind), which is outside #10.
 - **KB content publication**: the draft and doc now live under `plc-monitor/` (tracked). They describe in-plant handling procedures. `.gitignore` previously excluded Dify backups partly because they contain KB content, so the user may want these two files ignored too — decision pending.

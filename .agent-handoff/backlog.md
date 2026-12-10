@@ -1,6 +1,6 @@
 # Task Backlog
 
-- [ ] **#10 对策库初稿 — DRAFT DELIVERED 2026-12-10, awaiting user review**：`plc-monitor/对策库_初稿_13变量.md` + `plc-monitor/kb-13v-draft.json`（33 条，四段结构，2-gram 实测 14/14）。**未导入 `kb.json`、未重启桥接**。待用户确认内容后按文档 §7 合并（33 新 + 2 旧 = 35 条），并同步配 `FANUC_报警码` isKey/limitHigh=0 等变量参数。六项现场事实未确认：MCGS标志位用途、FANUC 报警码表、X/Y/Z 行程、程序号编号规则、换料时状态位表现、急停回路串接清单。
+- [ ] **#10 对策库 — 方式 C 已生效 2026-12-10**：已导入 `kb-13v-05a/06a/08a` 并绑定 3 个变量，`FANUC_报警码` 已开 `isKey + limitHigh=0`（kb.json 5→8 条）。**待办**：① PLC 上电后用真实非零报警码验证「报警→对策」链路（当前 PLC 离线，未验证）；② 观察 1–3 天判断是否全量导剩余 30 条；③ 六项现场事实仍未确认（FANUC 报警码表、X/Y/Z 行程、MCGS标志位用途、程序号编号规则、换料时状态位表现、急停回路串接清单）。
 - [x] **A12 真机 S7-1200 连接验证 — COMPLETE 2026-12-09**：PLC 192.168.1.60，DB20 已下载，snap7 直读 + 桥接 13 变量 WS 广播全部 PASS。真机设备 `live-plc-01` 已持久化。用户侧执行，agent 未远程操作 PLC。
 - [x] **MCGS/FANUC 方案与现场 DB 结构 — COMPLETE 2026-12-09**：`MCGS_FANUC_接入方案.md` + `FANUC信号写入DB20_方案.md` + DB20 实际 13 变量表已确认（优化访问未勾选）。路径 C（先方案后编码）已交付。
 - [x] **String 类型扩展 — COMPLETE 2026-12-09**：桥接可读 String，MCGS_版本号可读取；SW v34；433 项全绿。commit `6505e27`。

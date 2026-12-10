@@ -1,5 +1,17 @@
 # Current Work Log
 
+## 2026-12-10 11:58: KB method C applied (3 items + 3 variable bindings)
+
+- User chose option C from the draft doc: import only 05a/06a/08a first, then decide on the full set.
+- Backed up `bridge/data/kb.json` and `devices.json` to `*.bak-20261210-1157` before touching them.
+- `kb.json`: appended `kb-13v-05a` (fault bit latched), `kb-13v-06a` (real e-stop), `kb-13v-08a` (alarm code non-zero) → 5 → 8 items. Existing legacy 5 kept, nothing removed.
+- `devices.json` (`live-plc-01`): bound `FANUC_故障`→05a, `FANUC_急停`→06a, `FANUC_报警码`→08a; set `FANUC_报警码` `isKey=true, limitHigh=0` (fires when code > 0, covering "code set but fault bit not set").
+- Safety check before writing: `Store.register` replaces the whole device dict, so a client push would clobber the edit. Confirmed `syncLocalDevices()` only fires for `localOnly` (devices the bridge does not have); `live-plc-01` exists on both sides, so it takes the "authoritative overwrite" path and the client is updated from the bridge instead of pushing stale config.
+- Bridge was not running (8080 free), so file edits + start were safe. Started `bridge.py` in the background; log shows 1 device restored and PLC read timing out (`TCP connection failed: timed out`) — PLC is offline as expected.
+- Verified at runtime, not just on disk: `GET /api/kb` → 8 items with the three new ids; a WS client receiving the `devices` snapshot sees the three `kbId` values plus `isKey=true / limitHigh=0` on `FANUC_报警码`.
+- `python tests/test_bridge.py` → 213/213 green (no assertion depended on the old 5-item KB).
+- Not yet verified: an actual over-limit alarm carrying `kbId` and showing advice — needs the PLC online and a non-zero alarm code.
+
 ## 2026-12-10 11:55: KB draft for 13 variables (checklist #10)
 
 - Produced `plc-monitor/对策库_初稿_13变量.md` (human-readable, 400 lines) and `plc-monitor/kb-13v-draft.json` (machine-readable, 33 items, schema identical to `bridge/data/kb.json`).

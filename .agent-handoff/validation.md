@@ -2,6 +2,11 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `GET /api/kb` after method-C import | passed | 8 items (legacy 5 + 05a/06a/08a); `editable=false` (no KB password configured). |
+| 2026-12-10 | WS `devices` snapshot after restart | passed | `live-plc-01`: `FANUC_故障`→kb-13v-05a, `FANUC_急停`→kb-13v-06a, `FANUC_报警码`→kb-13v-08a with `isKey=true, limitHigh=0`. Runtime config matches the file. |
+| 2026-12-10 | `python tests/test_bridge.py` | passed | 213/213; no regression from growing `kb.json` 5→8 items. |
+| 2026-12-10 | Bridge startup log | passed | 1 device restored to 7×24 monitoring; PLC read times out (192.168.1.60 offline) — expected, not a config fault. |
+| 2026-12-10 | Real over-limit alarm end-to-end | not run | Blocked on PLC power; needs a non-zero alarm code to confirm `kbId` is attached and advice renders. |
 | 2026-12-10 | KB draft JSON structural check (`json.load` + 4-section/length assertions) | passed | 33 items, unique ids, all four sections present in every item, max `steps` 316 chars vs 2000 cap. |
 | 2026-12-10 | 2-gram retrieval test on 14 colloquial questions | passed | 14/14 = 100% top-2 hit; first pass 12/14, three titles reworded. Function copied verbatim from `llm_kb_matches`. |
 | 2026-12-10 | KB merge dry run (33 draft + 2 kept legacy) | passed | 35 items, unique ids, legacy `kb-count-stall`/`kb-comm-lost` retained; written to a temp file, real `kb.json` untouched. |
