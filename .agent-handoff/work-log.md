@@ -1,40 +1,5 @@
 # Current Work Log
 
-## 2026-12-07 05:00: Step2 first half (bridge) complete — commit 30c8ccc
-
-- User chose lazy-connect + split delivery (bridge first, frontend second). Bridge-side changes implemented in `bridge.py`:
-  - Config `dify-config.json` (`enabled` default false master switch, url, apiKey) via `resolve_dify_config`; CLI `--dify-config`.
-  - `dify_call_sync` (urllib, Bearer apiKey, query/inputs/user/stream=false, optional conversation_id) and `build_alarm_question` (site facts only, no conclusions).
-  - `Monitor._alarm_advice`: async task on each new alarm → Dify → WorkBuddy fallback → `Store.set_alarm_advice` (advice/conversationId only, never touches ack/mute) → WS `alarm-advice` broadcast → `TTSAnnouncer.speak_advice` (two-stage TTS).
-  - Trigger in `_monitor` only for non-restored alarms when master switch on; `asyncio.create_task` so PLC polling/WS/TTS never blocked.
-- Dify KB node swapped from example to real bridge `/api/kb` (urllib in Code node, 2-gram match on real items, example fallback on failure). `tools/build_chatflow_full.py` regenerated DSL, re-imported + published to app `2ffe4d25-...`. Smoke test with bridge down verified fallback path.
-- Tests: 15 new bridge tests (`test_dify`) covering config/question/call/writeback/broadcast/TTS/fallback/master-switch. Full suite 405 green (lib46/static12/bridge174/E2E173).
-- Security: sanitized Dify admin password + API keys out of all repo files; `.gitignore` excludes tools big downloads/pylibs/credential files. `git add -A` staged only source/docs/DSL.
-- COMMIT `30c8ccc` pushed to origin/main. NO Cloudflare publish (user flow: confirm first). Frontend multi-turn = Step2 second half, not started.
-- Known unknown recorded in risks.md: Dify Code sandbox (172.21.0.x) → host bridge (172.21.0.1:8080) reachability not verified (bridge not running); BRIDGE_TOKEN empty.
-
-## 2026-12-07 04:38: User accepted 8-node canvas
-
-- User confirmed canvas node count and structure match expectations ("节点数量对，结构也符合预期"). Step 1 formally accepted. Awaiting go-ahead for Step 2 bridge integration. No code changes this turn.
-
-## 2026-12-07 04:45: Full 8-node Chatflow replaces minimum version
-
-- User reviewed 3-node canvas and said "节点数量太少"; chose full closed-loop orchestration + example KB data for now.
-- Built `tools/build_chatflow_full.py` → `alarm_chatflow_full.yml` with 8 nodes: Start → Parse(Code) → KB lookup(Code, EXAMPLE data) → IF/ELSE(kb_hit) → LLM(hit)/LLM(miss) → SafetyFilter(Code) → Answer. Imported as new app "现场处置助手-完整闭环" `2ffe4d25-fbe2-4474-b307-55bc42a2b209`, key `<Dify Service API Key，见本地>`. Minimum 3-node app kept for reference.
-- Debugged 3 DSL issues: (1) code node `\\n` became real newline → SyntaxError, fixed by removing newline concat; (2) safety filter false-flagged negated dangerous phrases ("严禁短接") → added negation-context exclusion; (3) dual LLM branches converge on safety node → node takes both `answer` and `answer_miss` inputs.
-- 4 E2E tests PASS: alarm+kb-hit, dangerous-advice refusal, kb-miss honesty, multi-turn memory. Publish warning about skipped-branch refs is benign (verified).
-- Updated `DIFY_LOCAL_DEPLOY.md` (canvas URL, credentials, node map, pitfalls), snapshot, validation. No product code changed; no test suite run.
-
-## 2026-12-07 04:30: Dify Step 1 complete — local deploy + Chatflow verified
-
-- User launched Docker Desktop from desktop session (agent session cannot host it). Engine 29.10.1 verified.
-- Downloaded Dify 1.20.0 source via codeload (51 MB; raw + git clone TLS-blocked), extracted to `tools/dify-src/dify-main/`, prepared `docker/.env` (sandbox token, ports 8081/8443).
-- `docker compose up -d` initially failed twice: (1) weaviate image on `cr.weaviate.io` unreachable → pulled `semitechnologies/weaviate:1.39.13` from Docker Hub mirror and retagged; (2) mirror `docker.1ms.run` transient blob failure → retry succeeded. All 16 containers healthy ~11.3 GB images.
-- Initialized admin via `POST /console/api/setup` (CSRF token from login cookie), installed `openai_api_compatible` 0.0.87 plugin via marketplace API.
-- Key obstacle: Dify plugin credential validation re-applies `Authorization: Bearer {api_key}` AFTER `extra_headers`, so non-empty api_key always 401s — the SDK-level `extra_headers` trick from earlier verification does NOT work in Dify's validation path. Solved by building local `wb-proxy` container (standard Bearer in, injects required headers to WorkBuddy endpoint out). Credential validation PASS.
-- Built Chatflow via DSL (`tools/build_chatflow_dsl.py` → `alarm_chatflow.yml`): 3 nodes Start→LLM→Answer, two guardrails in System Prompt. Fixed two DSL pitfalls: numeric-only node IDs (hyphen IDs break `{{#id.text#}}`), and `memory.enabled=true` (Chatflow LLM otherwise has no conversation history). Imported, published, created Service API key.
-- Three Service API tests passed: alarm advice (~250 chars + fixed safety footer), dangerous-advice refusal, multi-turn follow-up without device name. Created `DIFY_LOCAL_DEPLOY.md` with all config/keys/results. Snapshot/validation updated. No product code changed; no test suite run (deployment + verification only).
-
 ## 2026-12-07 04:00: Dify Step 1 preparation (engine blocked on user)
 
 - User confirmed "continue unfinished tasks" = authorization to begin Step 1 (local Dify deployment + Chatflow standalone test).
@@ -259,3 +224,38 @@
 - 测试新增：audit_static 2 项（S2b 资源 + kind 通道）、e2e T24 11 项（含真实 UI 保存 cell 设备流程）。全套 456 项全绿。
 - 浏览器实测截图确认 3D 渲染 + 状态色映射生效（机器人由黄变绿，步号 1282）。
 - 临时构建依赖 node_modules 已删除，不入库。未 push/未发布。
+
+## 2026-12-10 Dify L1+L2 合并方案 v2.0（仅文档，未写产品代码）
+
+- 用户确认「L1 插件 + L2 集成一起做」，要求先出方案。产出 `plc-monitor/DIFY_L1L2_实施方案.md` v2.0，并把 v1.0 `DIFY_L2_自有前端_方案.md` 标注为历史稿。
+- 相对 v1.0 的实质增量：①Dify 思考轨迹流式回传（`node_started/node_finished/message` → 复用现有 `step/delta` 帧协议，不新增前端协议，仅加 `source` 帧做数据来源溯源）；②发现并记录字段坑——现网 `dify_call_sync` 传的 `"stream": False` 并非 Dify 字段，真实字段是 `response_mode`，省略时默认 blocking，故现在能拿到 JSON 是默认值生效；③阶段 0 增加零数据端点 `/api/agent/health` 做 SSRF 实测，避免为测试先开数据口子；④明确报警自动触发链路保持 blocking（后台无观察者，流式只增风险）；⑤给出回滚策略（旧 JSON 分支保留，改前端 Accept 即可退回）。
+- 三通道架构：报警后台 blocking / 面板问答 streaming / 插件拉快照只读。
+- 未改任何 .py/.js，未跑测试（纯文档变更）。下一步待用户确认后从阶段 0 开始。
+
+## 2026-12-10 智能体待办清单 v2（23 项，仅文档）
+
+- 用户确认把 8 条盲点对策按位置插入原 15 项清单并重排编号。产出 `plc-monitor/智能体_待办清单.md` v2，共 23 项，分 6 段（0 现在就能做 / P0 前置清理 / P1 内容与聪明度 / P2 值班台 / P3 落地 / P4 闭环深度）。
+- 新增 8 项：影子测试(#1)、Dify 备份(#3)、补对策库(#6)、30 分钟环形缓冲(#7)、报警抑制(#9)、数据新鲜度(#14)、报警三态(#15)、停机时长(#21)。
+- 四条硬依赖已写入：心跳勾选(#2) 先于推送(#16)；提交改动(#4) 先于上下文打包(#8)；环形缓冲(#7) 先于上下文打包(#8)；屏1原型(#12) 先于接数据(#13-18)。
+- 任务系统已登记 23 项（Task #1-#23，其中 #1-#15 为旧编号，#16-#23 为新增）；清单编号与任务 ID 的映射以本文档表格顺序为准。
+- 未改任何 .py/.js，未跑测试（纯文档变更）。下一步等用户确认后从 #1 或 #2 开始。
+
+## 2026-12-10 11:20 智能体待办清单 v3（27 项，仅文档）
+
+- 用户提出三问（顶尖的人多做什么 / 从哪份材料开始 / 谁能证明材料是对的），据此新增「段 0 证据链前置」4 项：#1 DB20 与 devices.json 对照、#2 独立数据源（MCGS 历史报警导出）、#3 老师傅访谈 30 分钟、#4 建 10 条评测集；影子测试顺延为 #5；原 #2–#23 顺延为 #6–#27。
+- 权威文件更新为 `plc-monitor/智能体_待办清单.md` v3，含「证据链现状」实测表 12 行。
+- 实测修正三条旧认知：①真实 PLC 为 192.168.1.60（非 1.100，后者是 demo 残留）；②MCGS心跳位 isAlarm 已为 false（原判断过时）；③13 变量 isKey 全空、限值全空 → high/low/stall 规则实际无效，仅 2 个 Bool 报警位在工作。
+- 新发现两条硬事实：真实报警记录 0 条（356 条全为 12-07 36 分钟演示数据）；backups/ 目录不存在（Dify 零备份）。
+- 依赖规则从 4 条扩到 7 条，新增：#1→#10（变量清单是补对策库的分母）、#2→#15、#4→#15（判据）、#15 一次只改一项（可归因）。
+- 未改任何 .py/.js，未跑测试（纯文档变更）。用户明确「先不做，只整理清单」。
+
+## 2026-12-10 11:28 清单 #7 Dify 备份 + #9 wb-proxy 自启（已交付）
+
+- **#7**：新增 `plc-monitor/tools/backup_dify.py`（零第三方依赖，docker exec psql 只读导出）。产出 `backups/dify/2026-12-10_1123`：3 应用 / 10 个工作流版本（完整闭环 draft+v1–v5 各 8 节点，护栏版 draft+v1–v3 各 3 节点）/ 26 文件 233KB。每个版本同时存 JSON（保真）与 DSL 0.7.0 YAML（可导入），YAML 全部用 Dify 容器自带 PyYAML 验证通过。附 `workflow-index.json`（标 draft / 最新发布版）、`kb-snapshot/`（data 与 data-live 两份 kb.json）、`manifest.json`（SHA256）、`README.md`（恢复步骤与凭据位置，不含密钥）。
+- 实测印证架构：Dify `datasets` 表 **0 条**，知识库确实未用，对策库靠 `<KB_JSON>` 推送 → 本地 kb.json 权威成立。
+- 发现：**画布存在 12-09 12:36 的 draft（15522B）未发布**，线上跑的是 12-07 04:19 的 v5（15330B）。draft 与发布版不一致，已分别备份。
+- **#9**：`启动桥接.bat` 横幅后插入 `where docker` 守卫 + `docker start wb-proxy`（幂等、非阻塞、纯 ASCII、保持 CRLF），并追加 `backup_dify.py --if-stale 24`，使每次启动桥接自动补备份（24h 内跳过）。
+- 桥接新增只读端点 `GET /api/dify-backup` → `{ok,count,latest,days}`；设置页新增 `#dify-backup-hint` 显示「X 天前 · 共 N 份」，超 30 天变红。SW v35→**v36**，deploy/ 已同步。
+- `.gitignore` 增加 `plc-monitor/backups/`（public 仓库，备份含内部工作流图与对策库内容）。
+- 测试：test_lib 46 ✓ / audit_static 14 ✓ / test_bridge **213 ✓ 全绿**；端点实测 200 `{"ok":true,"count":1,"latest":"2026-12-10_1123","days":0}`。
+- 未提交（#8 待办）。

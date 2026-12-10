@@ -2,7 +2,7 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 00:55
+- Last updated: 2026-12-10 11:28
 - Workspace root: `D:\my-fitness-app`　|　Latest commit: `a89cb56`（main，local == origin/main，SSH remote）　|　⚠️ 工作区有未提交改动：孪生功能（另一会话 00:38 留下）+ 本次报警残留修复
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
@@ -51,9 +51,22 @@
 
 ### Immediate next actions
 
-0. **验证报警残留修复**：用户双击 `启动桥接.bat` → App 刷新（SW v35 需两次或等 activate 自动重载）→ 智能体页那条 12-07「1号空压机·急停报警」应自动转「已归档」，报警页历史里显示"设备已移除"。
+0a. **清单 #7（Dify 备份）与 #9（wb-proxy 自启）已完成（2026-12-10 11:28，未提交）**：
+   - `plc-monitor/tools/backup_dify.py` 已建（零第三方依赖，`docker exec psql` 只读）。首份备份 `backups/dify/2026-12-10_1123`：3 应用 / 10 工作流版本 / 26 文件 233KB；每版本同时有 JSON（保真）与 DSL 0.7.0 YAML，YAML 全部经 Dify 自带 PyYAML 验证（8 节点主应用、3 节点护栏版）。
+   - **发现 draft 未发布**：完整闭环画布有 12-09 12:36 的 draft（15522B），线上跑的是 12-07 04:19 的 v5（15330B）。
+   - **Dify datasets = 0**，证实知识库未使用、本地 kb.json 为权威。
+   - `启动桥接.bat` 已插入 `where docker` + `docker start wb-proxy`（幂等非阻塞，纯 ASCII/CRLF），并追加 `backup_dify.py --if-stale 24` 自动备份。
+   - 桥接新增只读 `GET /api/dify-backup`；设置页新增 `#dify-backup-hint`；SW **v36**，deploy/ 已同步。
+   - `.gitignore` 已加 `plc-monitor/backups/`（public 仓库）。
+   - 测试：test_lib 46 ✓ / audit 14 ✓ / test_bridge 213 ✓；端点实测 200。**e2e 本轮未跑**（仅新增只读 GET 与设置文案）。
+0. **智能体待办清单 v3 已定稿，共 27 项**（2026-12-10 11:20）：权威文件 `plc-monitor/智能体_待办清单.md`。相对 v2 新增「段 0 证据链前置」4 项并全部重排编号：**#1 DB20 与 devices.json 对照 / #2 独立数据源(MCGS 历史) / #3 老师傅访谈 / #4 10 条评测集**，原影子测试顺延为 #5，原 #2–#23 顺延为 #6–#27。段 0 的意义：没有 ground truth 与独立数据源，后面 22 项做完也无法证明有用。**未改产品代码，用户明确「先不做，只整理清单」。**
+
+0d. **证据链现状实测（2026-12-10 11:16，已写入清单 v3「证据链现状」表）**：①真实 PLC = **192.168.1.60**（rack0/slot1），`data-live` 里的 192.168.1.100 是 12-07 演示残留；②PLC **当前不在线**（1.60 与 1.100 均 ping 超时），本机 192.168.1.1/24 在「以太网X」；③13 变量全部 `db:20`，偏移无重叠（bit0–5 Bool / 2,4,6 Int / 8,12,16 Real / 20 String[16] maxLen=16）；④**仅 FANUC_故障、FANUC_急停 两个 Bool 勾了 isAlarm**；⑤**13 变量 isKey 全 false、limitHigh/limitLow/stallMinutes 全空 → high/low/stall 三类报警规则目前完全无效**；⑥`MCGS心跳位` isAlarm **已为 false**（devices.json 改于 12-10 01:01），原清单 #2 降级为「你确认后勾掉」；⑦真实报警 **0 条**（356 条全为 demo-1/preview-dev，集中在 12-07 12:48–13:24 共 36 分钟）；⑧`backups/` 目录不存在；⑨`启动桥接.bat` 未传 `--data-dir`，走默认 `bridge/data`（真实配置生效，非 data-live）。
+0b. **Dify 环境已实测确认（2026-12-10 10:35）**：Dify **1.20.0**、plugin_daemon **0.6.16-local**、sandbox 0.2.15、agent_backend 1.20.0；应用「现场处置助手-完整闭环」为 `advanced-chat`，**8 节点**（报警输入 > ①解析现场事实 > ②对策库检索（桥接推送）> ③对策是否命中 > ④A有对策·生成方案 / ④B无对策·如实标注 > ⑤安全过滤 > 输出处置方案），已发布版本 `2026-12-07 04:19:09`。**wb-proxy 容器处于 Exited(255) 导致全部模型调用失败，已 docker start 修复并实测返回正常**（根因见清单 #5）。
+0c. **UI 路线已定（2026-12-10 11:02）**：桌面 `.lnk` 指向 `msedge_proxy.exe --app-url=http://127.0.0.1:8082/index.html`（12-09 的 dify-desktop iframe 壳，内嵌 Dify Web App）。**该壳标记废弃**，不再优化；改为自建值班台 + Dify 退后端 BFF，快捷方式待 #19 改指新前端。
+1. **验证报警残留修复**：用户双击 `启动桥接.bat` → App 刷新（SW v35 需两次或等 activate 自动重载）→ 智能体页那条 12-07「1号空压机·急停报警」应自动转「已归档」，报警页历史里显示"设备已移除"。
 1. **提交决策待用户确认**：工作区混有另一会话未提交的孪生改动（`js/twin.js`、`vendor/`、`models/`、`index.html` 孪生页、css、e2e/audit 新增用例）与本次报警修复，且 `app.js` 两者交织。建议分两个 commit（先孪生、后报警修复）或一并提交，不能只提交 app.js（会引用未入库的 twin.js 而断链）。
-2. **MCGS 心跳位报警勾选风险**：`bridge/data/devices.json` 中 `MCGS心跳位` 仍为 `isAlarm: true`——心跳脚本一旦 2 秒翻转，bool 边沿会每 2 秒报警+语音播报并刷满 2000 条。**建议用户在设备编辑里取消该变量报警勾选**，心跳离线判定另做（backlog）。
+2. ~~MCGS 心跳位报警勾选风险~~ → **已核实解决（12-10 11:16）**：`bridge/data/devices.json` 中 `MCGS心跳位` 已为 `isAlarm: false`，仅 `FANUC_故障`/`FANUC_急停` 保留报警勾选。**PLC 侧心跳脚本（循环策略 2000ms）仍待现场操作**，心跳超时判 MCGS 离线仍属 backlog。
 3. 用户双击 `启动桥接.bat` 恢复 8080，确认 App 显示「现场PLC」13 变量在线。
 2. 若用户要做 L2：从阶段 0 连通性实测开始（决定插件架构路线）。
 3. 若用户要发布：Cloudflare 从 `plc-monitor/deploy/` 发布（PowerShell 进程级 Bypass + 清代理），验证 `/sw.js` 返回 `plc-monitor-v34`。

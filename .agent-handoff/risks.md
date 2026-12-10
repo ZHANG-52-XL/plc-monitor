@@ -26,6 +26,7 @@
 
 ## Unknowns / Confirmations Needed
 
+- **证据链缺失（2026-12-10 11:16 核实，当前最高优先级风险）**：所有可用数据均为二手或演示数据——①真实报警记录 **0 条**（356 条全为 12-07 12:48–13:24 的 demo-1/preview-dev 数据）；②`bridge/data/devices.json` 的 13 变量定义**未经 TIA 符号表核对**，且库内无任何 PLC 原始工程/电气图纸；③13 变量 **isKey 全 false、limitHigh/limitLow/stallMinutes 全空** → high/low/stall 三类规则实际无效，仅 FANUC_故障/FANUC_急停 两个 Bool 在工作；④`backups/` 不存在，Dify 工作流与知识库**零备份**；⑤PLC 192.168.1.60 **当前离线**，无法读真实字节。**影响**：补齐前，任何「AI 变聪明了」的判断都不可证。解法见清单段 0（#1–#4）。**独立证人只能在测量侧**（PLC 字节 / MCGS 历史 / 物理停机 / 老师傅或第三方工程师）；AI 与用户同属生成侧，不可互相作证。
 - Docker Desktop must be started by user from the desktop session (GUI process exits immediately when launched from agent command/PowerShell session). For live integration: user starts Docker Desktop, then `cd tools/dify-src/dify-main/docker && docker compose up -d`.
 - RESOLVED 2026-12-07: Dify Code sandbox cannot reach host bridge — Squid SSRF proxy returns 403 for `172.21.0.1:8080`; request never reaches bridge. Fixed by bridge-pushing KB via query `<KB_JSON>` block (方案 A). Do NOT reintroduce container→host HTTP reads in DSL.
 - Dify conversation_id is user-scoped: follow-up must use the same `user` as the first round. Code uses `deviceId` in both paths (consistent). When seeding test data manually, use the same user or Dify returns 404.
