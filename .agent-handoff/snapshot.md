@@ -5,7 +5,7 @@
 - Last updated: 2026-12-10 13:45
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
 - Current objective: #13 抑制聚合已上线；#14 提示词已交付，等用户粘贴到 Dify ④A/④B 后跑 5 条自检。之后等 PLC 上电做真机验证。
-- Current status: #13 已上线；#14 提示词 + 兜底通道同款化已交付；**Dify ①② 节点修复（`fa33473`）** 解决「对策库从未进入模型」——② 改为 kbId 优先 + 变量名兜底、删气压兜底；**提示词事实边界（`fcfff92`）** 禁止跨轮挪用数值并收紧「无法判断」门槛。④A/④B 需重粘（1619/1469 字）。339 项测试全绿。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
+- Current status: #13 已上线；#14 提示词 + 兜底通道同款化已交付；**Dify ①② 节点修复（`fa33473`）** 解决「对策库从未进入模型」——② 改为 kbId 优先 + 变量名兜底、删气压兜底；**提示词事实边界（`fcfff92`）** 禁止跨轮挪用数值并收紧「无法判断」门槛。④A/④B 需重粘（1689/1539 字）。339 项测试全绿。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
 - Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次"、#14 的 5 条自检都需真实报警；Cloudflare 线上仍 v31，发布需用户确认。
 
 - Immediate next actions:
@@ -48,7 +48,7 @@
 
 | 服务 | 状态 | 备注 |
 |---|---|---|
-| 桥接 8080 | ✅ 运行（PID 31864，14:32 由 bat 看门狗重启；#14 代码已加载） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
+| 桥接 8080 | ✅ 运行（PID 19052，14:48 由 bat 看门狗重启；#14 代码已加载） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
 | Dify 8081 | ✅ 运行（16 容器） | Docker 重启后必须 `docker start wb-proxy`，否则模型调用报 `Failed to resolve 'wb-proxy'` |
 | Cloudflare | v31（旧） | 本地 SW v37；发布走 PowerShell 进程级 Bypass + 清代理 |
 | PLC 192.168.1.60 | ❌ 离线 | 真机配置已在 devices.json 持久化，上电即恢复监控 |
