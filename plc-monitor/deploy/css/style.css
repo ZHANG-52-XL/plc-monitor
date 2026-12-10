@@ -320,6 +320,8 @@ body {
 .backup-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .backup-card p { font-size: 13.5px; color: var(--text2); margin-bottom: 12px; }
 .backup-due-hint { font-size: 13px !important; color: #A32D2D !important; background: var(--red-bg); border-radius: 9px; padding: 8px 12px; margin-bottom: 12px; }
+.backup-info { font-size: 13px; color: var(--text3); margin-top: 6px; }
+.backup-info.due { color: #A32D2D; background: var(--red-bg); border-radius: 9px; padding: 8px 12px; }
 
 /* ---------- 表单 ---------- */
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; flex: 1; }

@@ -725,6 +725,26 @@ function renderSettingsMeta() {
   if (badge) badge.hidden = !due;
   const hint = $('backup-due-hint');
   if (hint) hint.hidden = !due;
+  // Dify 配置备份状态（桥接侧只读；启动桥接时会自动备份，此处只做展示与超期提示）
+  (async () => {
+    const el = $('dify-backup-hint');
+    if (!el) return;
+    try {
+      const r = await fetch(kbApiUrl('/api/dify-backup'), { cache: 'no-store' });
+      if (!r.ok) throw new Error('http');
+      const d = await r.json();
+      if (!d.count) {
+        el.textContent = 'Dify 配置备份：尚未备份（下次启动桥接会自动备份）';
+        el.hidden = false;
+        el.classList.add('due');
+        return;
+      }
+      const days = d.days || 0;
+      el.textContent = `Dify 配置备份：${days === 0 ? '今天' : days + ' 天前'} · 共 ${d.count} 份`;
+      el.hidden = false;
+      el.classList.toggle('due', days > 30);
+    } catch (e) { el.hidden = true; }
+  })();
 }
 
 /* ---------- 设备列表 / 切换 ---------- */

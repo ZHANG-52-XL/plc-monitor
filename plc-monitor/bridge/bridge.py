@@ -61,6 +61,7 @@ except ImportError:
     HAS_S7 = False
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent   # plc-monitor 目录
+DIFY_BACKUP_DIR = FRONTEND_DIR / "backups" / "dify"     # tools/backup_dify.py 的输出目录
 DEMO = False
 ALARM_CAP = 2000        # 报警历史上限（滚动丢弃最旧）
 SYNC_ALARM_COUNT = 500  # 新客户端接入时同步的最近报警条数
@@ -1757,6 +1758,25 @@ async def llm_get_handler(request):
                               "difyEnabled": bool(dify.get("enabled"))})
 
 
+async def dify_backup_handler(request):
+    """Dify 配置备份状态（只读）：最新一份的时间与份数，供设置页提示。"""
+    latest_name = None
+    days = None
+    count = 0
+    try:
+        if DIFY_BACKUP_DIR.is_dir():
+            dirs = [d for d in DIFY_BACKUP_DIR.iterdir() if d.is_dir()]
+            count = len(dirs)
+            if dirs:
+                latest = max(dirs, key=lambda d: d.stat().st_mtime)
+                latest_name = latest.name
+                days = int((time.time() - latest.stat().st_mtime) // 86400)
+    except OSError:
+        pass
+    return web.json_response({"ok": True, "count": count,
+                              "latest": latest_name, "days": days})
+
+
 async def llm_ask_handler(request):
     """AI 问答兜底：问题 + 桥接侧现场上下文 → WorkBuddy 免密钥 LLM。
     失败一律如实返回错误文案，前端展示跳转入口，绝不编造答案。"""
@@ -2176,6 +2196,7 @@ def main():
     app.router.add_post("/api/tts", tts_post_handler)
     app.router.add_post("/api/tts/test", tts_test_handler)
     app.router.add_get("/api/llm", llm_get_handler)
+    app.router.add_get("/api/dify-backup", dify_backup_handler)
     app.router.add_post("/api/llm/ask", llm_ask_handler)
     app.router.add_post("/api/agent/ask", agent_ask_handler)
     app.router.add_get("/", lambda r: web.FileResponse(FRONTEND_DIR / "index.html"))

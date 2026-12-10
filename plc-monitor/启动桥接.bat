@@ -30,6 +30,16 @@ echo   Crash auto-restart: ON (5s delay)
 echo   NOTE: 'device read failed' warnings are NORMAL
 echo         while PLC is not connected. NOT a crash.
 echo ================================================
+rem ---- Ensure Dify model proxy container (idempotent, non-blocking) ----
+where docker >nul 2>&1
+if not errorlevel 1 (
+    docker start wb-proxy >nul 2>&1
+    echo [info] wb-proxy ensured - Dify model channel.
+)
+rem ---- Dify config backup: only if last backup is older than 24 hours ----
+if exist "..\tools\backup_dify.py" (
+    "%PY%" "..\tools\backup_dify.py" --if-stale 24
+)
 "%PY%" -c "import aiohttp, snap7" >nul 2>&1
 if errorlevel 1 (
     echo [first-run] Installing dependencies, please wait...

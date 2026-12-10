@@ -16,6 +16,9 @@ __pycache__/
 # 导出的备份文件（防止误提交真实监控数据）
 *-备份-*.json
 
+# Dify 配置与工作流备份（含内部工作流图与对策库内容，public 仓库不入库）
+plc-monitor/backups/
+
 # 编辑器/系统文件
 .vscode/
 .idea/
