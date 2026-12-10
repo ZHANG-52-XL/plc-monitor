@@ -48,7 +48,7 @@
 
 | 服务 | 状态 | 备注 |
 |---|---|---|
-| 桥接 8080 | ✅ 运行（PID 32732，13:43 由 bat 看门狗重启） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
+| 桥接 8080 | ✅ 运行（PID 32732，13:43 由 bat 看门狗重启；#14 代码已加载） | 改 bridge.py 必须重启才生效；现由 `启动桥接.bat` 托管，崩溃 5 秒后自动重启 |
 | Dify 8081 | ✅ 运行（16 容器） | Docker 重启后必须 `docker start wb-proxy`，否则模型调用报 `Failed to resolve 'wb-proxy'` |
 | Cloudflare | v31（旧） | 本地 SW v37；发布走 PowerShell 进程级 Bypass + 清代理 |
 | PLC 192.168.1.60 | ❌ 离线 | 真机配置已在 devices.json 持久化，上电即恢复监控 |
@@ -75,5 +75,5 @@
 - 读本文件 → `risks.md` → `backlog.md`；细节看 `work-log.md` / `validation.md` / `decisions.md`。
 - 历史（12-10 之前的报警残留修复、Dify 闭环、String 扩展、真机验证）已归档到 `archive/snapshot-2026-12-10-1335-full.md`。
 - 当前功能：桥接六切片智能体 + Dify 闭环 + String 读取 + #11 趋势 + #12 上下文 + #13 抑制聚合。
-- 最近一次全套测试：296 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10，#14 后）。
+- 最近一次全套测试：304 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10，#14 + 导出工具后）。
 - 本文件是 replace-in-place 当前状态，追加历史请写 `work-log.md`；内容不替代源码核查。

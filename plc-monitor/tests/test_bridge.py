@@ -1055,6 +1055,7 @@ def main():
     test_agent_ask()
     test_cell_dispatch()
     test_alarm_suppression()
+    test_prompt_tool()
     print(f"\n结果：通过 {len(PASS)} 项，失败 {len(FAIL)} 项")
     if FAIL:
         for name, detail in FAIL:
@@ -2120,6 +2121,41 @@ def test_alarm_suppression():
         check("上下文写明「已被根因抑制」", "已被根因「急停」抑制" in ctx)
         check("上下文写明反复触发次数", "反复触发 3 次" in ctx)
         check("上下文汇总抑制条数", "1 条为根因抑制的连带报警" in ctx)
+
+
+# ================================================================ 23) #14 提示词导出工具（tools/prompt_14.py）
+def test_prompt_tool():
+    print("\n[23] #14 提示词导出/校验工具（纯逻辑，读提示词文档）")
+    import importlib.util
+
+    path = ROOT / "tools" / "prompt_14.py"
+    check("提示词工具存在", path.exists())
+    if not path.exists():
+        return
+    spec = importlib.util.spec_from_file_location("prompt_14", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    prompts = mod.load_prompts()
+    check("能从文档解析出 4A/4B 两段", set(prompts) == {"4A", "4B"}
+          and len(prompts["4A"]) > 800 and len(prompts["4B"]) > 800,
+          f"{len(prompts.get('4A', ''))}/{len(prompts.get('4B', ''))}")
+    check("④A 保留 kb_advice 变量、④B 不含该变量",
+          mod.KB_VAR in prompts["4A"] and mod.KB_VAR not in prompts["4B"])
+    check("④A/④B 都含五行标签与依据规则",
+          all(t in prompts["4A"] and t in prompts["4B"]
+              for t in ("判断：", "排除：①", "处置：1)", "升级：", "提醒：",
+                        "[依据: 变量=值]", "无法判断：")))
+    check("④B 明确「对策库暂无匹配」且禁止编造条目",
+          "对策库：暂无匹配条目" in prompts["4B"] and "不得编造对策库条目标题" in prompts["4B"])
+    # 校验器必须能拦住真实会犯的错，否则它只是装饰
+    errs_missing = mod.validate("4A", prompts["4A"].replace(mod.KB_VAR, ""))[0]
+    check("删掉 kb_advice 变量会被校验拦下", any("kb_advice" in e for e in errs_missing))
+    errs_query = mod.validate("4A", prompts["4A"] + "\n{{#sys.query#}}")[0]
+    check("system 里误写 sys.query 会被校验拦下", any("sys.query" in e for e in errs_query))
+    ok_a = not mod.validate("4A", prompts["4A"])[0]
+    ok_b = not mod.validate("4B", prompts["4B"])[0]
+    check("文档原文两段均通过校验", ok_a and ok_b)
 
 
 if __name__ == "__main__":
