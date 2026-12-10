@@ -385,7 +385,32 @@ function mergeAlarmRecord(rec) {
       delete state.activeAlarms[Lib.alarmKey(found)];
       dbPut('alarms', found);
       scheduleRender();
+      return;
     }
+    // #13 重触发合并：桥接会复用原记录把它重新激活（restoredAt 清空、repeatCount 递增）。
+    // 本地不跟着复活的话，卡片会永远停在「已恢复」，值班就漏掉了这次重复报警。
+    if (!rec.restoredAt && found.restoredAt) {
+      found.restoredAt = null;
+      delete found.restoredReason;
+      found.repeatCount = rec.repeatCount || found.repeatCount;
+      found.lastTriggeredAt = rec.lastTriggeredAt || found.lastTriggeredAt;
+      found.mergedAt = rec.mergedAt;
+      if (rec.value !== undefined) found.value = rec.value;
+      state.activeAlarms[Lib.alarmKey(found)] = found;
+      dbPut('alarms', found);
+      scheduleRender();
+    }
+    // 抑制状态由桥接判定（根因恢复会清掉 suppressed）：同一记录上就地同步，
+    // 避免前端一直显示「已抑制 · 根因 X」而实际早已释放。
+    const SYNC_FLAGS = ['suppressed', 'suppressedBy', 'rootAlarmId', 'promotedAt', 'rootCause'];
+    let changed = false;
+    for (const k of SYNC_FLAGS) {
+      if (rec[k] !== found[k]) {
+        if (rec[k] === undefined) delete found[k]; else found[k] = rec[k];
+        changed = true;
+      }
+    }
+    if (changed) { dbPut('alarms', found); scheduleRender(); }
     return;
   }
   const next = applyPendingPatch(rec);

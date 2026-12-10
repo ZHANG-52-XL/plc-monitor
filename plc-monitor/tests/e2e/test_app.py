@@ -428,8 +428,11 @@ def t9_offline_alarm_sync(browser):
     page2.goto(URL)
     page2.wait_for_function("state.wsStatus === 'online'", timeout=15000)
     page2.wait_for_function("state.alarms.length > 0", timeout=15000)
+    # #13 重触发合并后可能并入更早的记录（triggeredAt 在窗口外，lastTriggeredAt 在窗口内），
+    # 判定改为「该报警在窗口内被更新过」，语义不变：页面关闭期间桥接仍在判定并落盘。
     in_gap = page2.evaluate(
-        f"state.alarms.filter(a => a.triggeredAt >= {gap_start} && a.triggeredAt <= {gap_end}).length")
+        f"state.alarms.filter(a => (a.lastTriggeredAt || a.triggeredAt) >= {gap_start}"
+        f" && (a.lastTriggeredAt || a.triggeredAt) <= {gap_end}).length")
     check("页面关闭期间的报警被桥接记录并同步", in_gap >= 1, f"in_gap={in_gap}")
     check("同步的记录含设备名", "常驻设备" in page2.evaluate(
         "JSON.stringify(state.alarms.map(a => a.deviceName || a.name))"))
