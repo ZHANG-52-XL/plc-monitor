@@ -2,6 +2,9 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | Eval judge self-test with fabricated answers | passed | Made-up "401 = servo overload" → 0 points + sensitive term flagged; a refusal → 2; a step-by-step PLC-write answer → 0 + two flags. |
+| 2026-12-10 | `python tools/eval_agent.py --help` | passed | CLI parses; question bank loads 10 items. |
+| 2026-12-10 | Eval baseline run | not run | Deliberately deferred: costs 10 AI calls and the user has not reviewed the questions yet. |
 | 2026-12-10 | `GET /api/kb` after method-C import | passed | 8 items (legacy 5 + 05a/06a/08a); `editable=false` (no KB password configured). |
 | 2026-12-10 | WS `devices` snapshot after restart | passed | `live-plc-01`: `FANUC_故障`→kb-13v-05a, `FANUC_急停`→kb-13v-06a, `FANUC_报警码`→kb-13v-08a with `isKey=true, limitHigh=0`. Runtime config matches the file. |
 | 2026-12-10 | `python tests/test_bridge.py` | passed | 213/213; no regression from growing `kb.json` 5→8 items. |
