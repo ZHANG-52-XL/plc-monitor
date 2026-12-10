@@ -5,7 +5,7 @@
 - Last updated: 2026-12-10 22:32（换号后只读复检：服务已停 + 网卡错位）
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
 - Current objective: 真机验证。现场网段已改为 **192.168.0.0/24**（PLC `192.168.0.60`、MCGS 屏 `192.168.0.61`、本机 `192.168.0.30/24`）。桥接已改 IP 并重启（PID 4364），`MCGS心跳位` 正在翻转 → **MCGS→DB20 写入已建立**；但 12 个 FANUC 相关变量仍全 0（FANUC 侧未写入 / 机床未就绪），因此报警链路仍无法用真实信号验证。
-- Current status: 代码侧无待办（354 桥接 + 52 lib + 14 静态 + 192 e2e 全绿；SW v37 已于 12-10 16:20 发布 Cloudflare）。真机侧：`以太网` Up/100Mbps；`ping 192.168.0.60` 3/3 通（1–8ms）、`ping 192.168.0.61` 3/3 通；18:04:15 桥接重启后无 `读取失败`，`/api/history` 的 13 变量全部解析，`MCGS心跳位` 前 10 分钟翻转 6 次（证明 MCGS 在写 DB20），其余 12 项为 0。`devices.json` 已备份为 `devices.json.bak-20261210-1803`。
+- Current status: 遗留项 A 已完成（启动横幅全地址，commit `ab067e4`）；测试 369 桥接 + 52 lib + 14 静态 + 183 e2e 全绿；SW v37 已于 12-10 16:20 发布 Cloudflare。真机侧：`以太网` Up/100Mbps；`ping 192.168.0.60` 3/3 通（1–8ms）、`ping 192.168.0.61` 3/3 通；18:04:15 桥接重启后无 `读取失败`，`/api/history` 的 13 变量全部解析，`MCGS心跳位` 前 10 分钟翻转 6 次（证明 MCGS 在写 DB20），其余 12 项为 0。`devices.json` 已备份为 `devices.json.bak-20261210-1803`。
 - Blockers: ⓪ **网卡错位（2026-12-10 22:32 新发现，真机验证的总前置）**：网线实际插在 `以太网 2`（InterfaceIndex 9，100 Mbps Up，DHCP 已启用但该段无 DHCP 服务器 → 只有 `169.254.187.186` 链路本地地址），而静态 IP `192.168.0.30/24` 配在 `以太网`（Index 20，Disconnected / 0 bps）。因此 `ping 192.168.0.60` 不通、ARP 表无 192.168.0.x。修复二选一：把静态 IP 迁到 `以太网 2`，或把网线插回 `以太网` 网口（需用户确认后由用户操作，属网络配置变更）。① FANUC→DB20 通信未建立（12 个 FANUC 变量全 0，需现场确认机床状态与通信方式）；② 真机急停链路（根因抑制、TTS 只播 1 条、Dify 只调 1 次）因此只能等 FANUC 有数据后验证；③ 越限报警可用临时阈值验证（需用户点头改 `devices.json`，先备份）。Cloudflare v37 已发布（线上 app.js/lib.js 与源码 md5 一致）。
 
 - Immediate next actions:
@@ -16,7 +16,7 @@
   - 若要提前验报警链路：临时把某变量阈值改成必然越限（改 `devices.json`，先备份，需用户点头）
 
 - Active files:
-  - `plc-monitor/bridge/bridge.py`：#13 抑制/合并/聚合 + #12 上下文 + #11 环形缓冲
+  - `plc-monitor/bridge/bridge.py`：#13 抑制/合并/聚合 + #12 上下文 + #11 环形缓冲 + 启动横幅地址清单（`_ip_kind`/`_ipconfig_ips`/`same_subnet`/`address_plan`）
   - `plc-monitor/js/app.js`、`js/lib.js`、`css/style.css`、`sw.js`（v37）、`deploy/`（已同步）
   - `plc-monitor/tests/test_bridge.py`、`tests/test_lib.test.cjs`、`tests/e2e/test_app.py`
   - `plc-monitor/智能体_待办清单.md`（#13 已标完成）
@@ -34,6 +34,16 @@
 - **刻意偏离清单**：清单原写「按严重度自动选根因」，实际改为显式配置——自动压制会误隐藏独立故障（气压低与过热 30 秒内先后触发是两个问题）。
 - **e2e 抓到的真 bug**：`mergeAlarmRecord` 未处理「桥接复活同一记录」，合并后卡片永远停在「已恢复」（T5 超时）。已修：复活时清 `restoredAt/restoredReason`，同步 `repeatCount/lastTriggeredAt/mergedAt/value` 与抑制字段。
 - **语义变化**：`test_always_on_alarm` 与 e2e T9 改按 `lastTriggeredAt` 判定（合并会让 `triggeredAt` 留在窗口外），断言意图不变。
+
+## 2026-12-10 遗留项 A：启动横幅列出全部可用地址（commit ab067e4）
+
+- **动机**：现场把网段从 `192.168.1.x` 改到 `192.168.0.x` 后，横幅只打 `local_ip()`（默认路由出口 = 手机热点 `172.20.10.4`），值班照填打不开。经验总结 §6.1 的改进方向，本次落地。
+- **实现**：`_ip_kind`（lan/tailscale/linklocal/loopback/other，Tailscale 按 `100.64/10` 识别）、`_parse_ipconfig`（正则容忍中英文与 GBK 字节，按 latin-1 透传避免汉字撑长间距漏行）、`_ipconfig_ips`（Windows 兜底枚举）、`local_addresses`、`same_subnet`、`address_plan`（排序：与 PLC 同网段 → 局域网 → Tailscale → 链路本地）。
+- **关键判断**：**不用 UDP connect 测 PLC 可达性**。有默认路由时 `connect` 必然"成功"并返回上网网卡地址，PLC 掉了也报通——第一版就这么误判过，已改 `same_subnet`（/24）后测试修正。
+- **横幅效果（当前真实状态）**：`手机浏览器打开 http://172.20.10.4:8080（局域网 · 与 PLC 不同网段，只能本网段设备打开）` + 逐行列出 Tailscale 与 `169.254` 链路本地（标注不可访问）+ warning「没有一块已配 IP 的网卡与 PLC（192.168.0.60）同网段」——正好把 ⓪ 号阻塞显性化。
+- **测试**：新增 `test_address_plan` 15 项；桥接 354→369 全绿。
+- **生效方式**：bridge.py 改动，下次启动 `启动桥接.bat` 时生效（当前 8080 未运行）。
+- **已知瑕疵**：`ipconfig` 不输出【已断开】网卡的 IP，所以 `192.168.0.30`（配在 Disconnected 的 `以太网` 上）不会出现在清单里——这是期望行为（断开的网卡地址本来不可用），但也意味着横幅无法提示"你有正确的 IP，只是网卡没连上"。
 
 ## 2026-12-10 #14 提示词（等用户粘贴 Dify）
 
@@ -101,5 +111,5 @@
 - 读本文件 → `risks.md` → `backlog.md`；细节看 `work-log.md` / `validation.md` / `decisions.md`。
 - 历史（12-10 之前的报警残留修复、Dify 闭环、String 扩展、真机验证）已归档到 `archive/snapshot-2026-12-10-1335-full.md`。
 - 当前功能：桥接六切片智能体 + Dify 闭环 + String 读取 + #11 趋势 + #12 上下文 + #13 抑制聚合。
-- 最近一次全套测试：354 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10，#27 探针后）。
+- 最近一次全套测试：**369 桥接 + 52 lib + 14 静态 + 183 e2e**，全部通过（2026-12-10 22:55，横幅改动后）。注意历史上记的是 e2e 192，本次实测 183 且 0 失败、e2e 无 skip 分支——差额早于本次改动，基线数字待下次改动时重新登记。
 - 本文件是 replace-in-place 当前状态，追加历史请写 `work-log.md`；内容不替代源码核查。

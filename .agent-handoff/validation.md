@@ -153,3 +153,8 @@
 | 2026-12-10 22:32 | `Test-Connection 192.168.0.60` | failed (False) | PLC 不可达；ARP 表无 192.168.0.x。 |
 | 2026-12-10 22:32 | `Get-NetAdapter` + `Get-NetIPInterface` + `arp -a` | diagnosed | `以太网`(Idx20) Disconnected 持有 192.168.0.30；`以太网 2`(Idx9) Up/100Mbps 仅 169.254.187.186（DHCP 无服务器）→ 网卡错位。只读诊断，未改配置。 |
 | 2026-12-10 22:32 | 测试套件 | not run | 本次为只读状态复检，未改代码，未重跑 354+52+14+192。 |
+| 2026-12-10 22:55 | `python tests/test_bridge.py` | passed 369/0 | 新增 `test_address_plan` 15 项；含 GBK ipconfig 解析、排序、去重、热点段误判防护。 |
+| 2026-12-10 22:55 | `node tests/test_lib.test.cjs` | passed 52/0 | 前端库未改动，回归确认。 |
+| 2026-12-10 22:55 | `node tests/audit_static.test.cjs` | passed 14/0 | 未改前端/deploy，一致性闸门通过。 |
+| 2026-12-10 22:55 | `python tests/e2e/test_app.py` | passed 183/0 | 注意：handoff 历史基线记 192，本次 183 且 0 失败；e2e 无 skip 分支，差额早于本次改动，待重新登记基线。 |
+| 2026-12-10 22:50 | 真实启动 demo 桥接（端口 8097/8098，临时 data-dir） | verified | 横幅在同网段/不同网段两种配置下文案正确；链路本地标注不可访问；无同网段时 warning 命中。 |
