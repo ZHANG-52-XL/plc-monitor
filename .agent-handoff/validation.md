@@ -2,6 +2,7 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `POST /api/llm/ask` ×2（实跑，消耗 2 次额度） | 两条分支均按新格式作答 | ① 报警类：五行齐备（判断/排除/处置/升级/提醒），每行带 `[依据: …]`，两条排除项不同义，对报警码 401 只陈述数值不给含义，末尾固定提醒原文照抄；② 查询类「现在有几条报警」：只回「当前进行中报警 0 条 [依据: …]」，未套排故模板。`llm-usage.json` ok=4 fail=0。 |
 | 2026-12-10 | `python tests/test_bridge.py` | 296/296 passed | #14 added 5 prompt-structure assertions (safety red lines, three evidence forms, two exclusion items, 无法判断/需要 format, negative examples + A/B question split) and 1 TTS assertion (advice speech text must not contain `[依据…]`/`[推测]`). |
 | 2026-12-10 | `python tests/e2e/test_app.py` | 182 passed / 0 failed, run truncated before T24 | T5 (alarm) initially timed out after #13: `mergeAlarmRecord` never handled a reopened record. Fixed in `js/app.js`, then T5 green. The run stopped when the sandbox blocked a bulk delete (e2e `Bridge.start()` removes each `tmp/data-<port>`; cumulative deletions in one turn crossed 50). Not a test failure. |
 | 2026-12-10 | T24 run standalone (Bridge on 8092) | 10/10 passed | Runs the remaining twin-3D checks without the cumulative-delete guard interfering. |
