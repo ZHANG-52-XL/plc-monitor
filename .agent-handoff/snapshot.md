@@ -44,6 +44,31 @@
 - `TTSAnnouncer.speak_advice` 播报前剥掉方括号标签（否则 SAPI 会念"左方括号 依据 冒号"）。
 - **已实测兜底两分支**（2 次额度，`llm-usage.json` ok=4）：报警类问题五行齐备、每行带依据、报警码 401 只陈述数值不给含义；查询类「现在有几条报警」只回一行事实，未套排故模板。
 
+## 接手第一步（换会话 / 换账号都从这里开始）
+
+- **项目**：`plc-monitor` —— 西门子 S7-1200 只读监控 PWA（`plc-monitor/`）+ Python 桥接（`bridge/bridge.py`）+ 本地 Dify 智能体（8081，报警处置方案）。
+- **目录**：必须用 `D://my-fitness-app` 打开。换目录会导致 `.agent-handoff/` 与 `.workbuddy/memory/` 找不到，等于失忆。
+- **跑起来**：双击 `plc-monitor\启动桥接.bat`（崩溃 5 秒自重启）；手机开 `http://<电脑IP>:8080`。
+- **红线**：绝不写 PLC（纯只读）；不加登录/云同步/外网暴露；发布上线与改生产配置必须用户确认；测试全绿才提交。
+- **读哪里**：本快照 → `backlog.md`（待办与优先级）→ `validation.md`（最近验证过的命令与结果）→ `risks.md`（踩过的坑）→ `decisions.md`（为什么这么定）。
+- **当前一句话**：Dify v7 已发布并端到端验证（命中对策库并引用条目）；桥接由 bat 托管；PLC 因网线未接不可达（`以太网` Disconnected）。
+
+### 换 WorkBuddy 账号的影响面（2026-12-10 核实）
+
+| 项 | 换号后 | 说明 |
+|---|---|---|
+| 代码 / 测试 / git | ✅ 不受影响 | 都在 `D://my-fitness-app`，SSH 别名 `github.com-plc` |
+| 桥接 / 报警 / 对策库 / TTS / 备份 | ✅ 不受影响 | 本机文件 + 进程，与账号无关 |
+| Dify 智能体主路（8081） | ✅ 不受影响 | 模型 Key 配在本地 Dify 容器里 |
+| Tailscale 远程 | ✅ 不受影响 | 本机客户端登录态 |
+| **AI 兜底通道** | ⚠️ 可能失效 | `LLM_DEFAULT_KEY` 是**旧账号**个人工作台应用的 publishable key；换号后大概率 401 → 兜底无方案（Dify 成功时不影响） |
+| **Cloudflare 发布** | ⚠️ 需重新登录 | wrangler OAuth 属旧账号 |
+| 本会话上下文 | ❌ 丢失 | 全靠本目录 handoff 与 `.workbuddy/memory/` |
+| 用户级长期记忆 | ❌ 新账号为空 | 存在旧账号 `C://Users//XZL//.workbuddy//user-*-personal//`，不随账号迁移 |
+
+**换号后恢复兜底**：在新账号里建一个工作台应用，取 publishable key，写入 `bridge/llm-config.json`：
+`{"enabled": true, "endpoint": "https://<新应用域名>", "origin": "https://<同域名>", "publishableKey": "wbpk_..."}`，重启桥接。
+
 ## Runtime
 
 | 服务 | 状态 | 备注 |
