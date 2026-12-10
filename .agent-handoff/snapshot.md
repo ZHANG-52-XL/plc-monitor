@@ -2,7 +2,7 @@
 
 ## Current State
 
-- Last updated: 2026-12-10 13:05
+- Last updated: 2026-12-10 13:07
 - Workspace root: `D:\my-fitness-app`　|　Latest commit: `73bb1e9`（main，local == origin/main，SSH remote）　|　✅ 工作区干净，全部改动已入库并推送
 - **当前主线：MCGS/FANUC 真机接入 + 数字孪生预研（均未进入产品代码）**
 
@@ -48,6 +48,11 @@
 - 机器人信号写入 DB20（选定通信方式 + 现场 I/O 地址后，agent 可写具体 MOVE 程序段）
 - Dify 密码已由用户找到（未记入任何文件，正确做法）
 ### Immediate next actions
+
+0k. **#12 报警上下文打包已完成（2026-12-10 13:07）**：`build_llm_context(store, history=None, limit=2500)` 分六节按重要度排列——① 总览（**台数与条数写死，含「0 条」**）② 进行中报警（急停/安全类优先，带持续时长/确认/静音）③ 前 10 分钟变化（同设备全部变量快照 + `describe(only_changed=True)` 趋势）④ 24h 统计（条数/已恢复/出现最多 Top3/平均与最长恢复耗时）⑤ 上次建议（标「仅供参考，不代表本次原因」）⑥ 对策主题（**放最后，预算不足时最先丢**）。预算不足时**整节丢弃而非截断句子**。`build_alarm_question(rec, store, history=None)` 同步带上同设备快照 + 趋势 + 「近 24 小时该设备报警 N 次（本变量 M 次）」，仍以 `DIFY_QUERY_PREFIX` 开头（跟进逻辑依赖该切片）。4 处调用点（`_gen_advice` / 跟进 / `_llm_ask_json` / `_llm_ask_sse` / 追问接口）均已传 `monitor.history`。
+   - **顺带修掉两个 #11 遗留缺陷**：① `describe(only_changed=True)` 原先「当前为 1」的静态 Bool 会占满预算、把真正的数值漂移挤掉 → 改为 `_trend_score()` 排序（有方向漂移 0 > 有翻转/变化 1 > 有波动无方向 2 > 静态为 1 为 3，恒定值直接丢弃）；② 整数变量（报警码/程序号）原先显示 `+401.00`，模型会当成连续量 → 改为 `+401`。
+   - **验证**：test_bridge 241→**262**（新增 `test_llm_context_pack` 21 项）、test_lib 46、audit_static 14 全绿（合计 322）。**E10 实跑 2/2**（`eval/runs/2026-12-10_1305.md`，消耗 1 次额度），回答不仅给出「1 台设备、0 条报警」，还主动补了「该设备近 10 分钟无采样数据，0 条报警不能排除实际异常」——「无数据」这个事实确实进了模型推理。
+   - **未验证**：PLC 仍离线，趋势段真实数值（X/Y/Z 是否符合实际加工）需上电确认；Dify 路径的提问长度上限（`LLM_ALARM_FACTS_MAX=600`）在真实 Dify 上未实测截断表现。
 
 0j. **#11 环形缓冲已完成（2026-12-10 13:05）**：`bridge.py` 新增 `history_kind()` / `VarHistory` / `HistoryStore`，挂在 `Monitor.history`。采集循环 `_monitor` 在广播前 `record()`；`stop_task` 调 `drop()` 释放。策略：数值 `deque(maxlen=1800)`（≈60 分钟）每采样追加，Bool `maxlen=300`、文本 `maxlen=50` **只在变化时追加**。实测半满 0.35 MB、满负荷 0.7–1.3 MB，**不落盘**。**关键修正**：方向判定用前后半段均值差（`drift`）而非首尾差，否则 ±0.3 锯齿波会因窗口起点落在谷底被判成上升；`flat` 时描述改「来回波动」不显示 `+delta`，避免 AI 误读。新增只读接口 `GET /api/history/{deviceId}?minutes=10`（返回 `summary` 结构化 + `lines` 中文行 + `stats`，`minutes` 夹紧 1–60，未知设备 404）。`describe(only_changed=True)` 供 #12 压掉「未变」噪声。**验证**：test_bridge 213→**241**（新增 28 项纯逻辑）、test_lib 46、audit_static 14 全绿；demo 模式独立端口实测接口 200 + 4 变量摘要 + 404/夹紧边界。**未验证**：真实 PLC 离线，`/api/history/live-plc-01` 返回 `points: 0`（无采样即无趋势，符合预期），真实趋势需上电后确认。
 0i. **付费 API 迁移：已评估，用户决定暂不做（2026-12-10 12:52）**：用户问「换 DeepSeek 要多少钱、能跑多久」→ 实测本项目单次约 200 输入 + 100 输出 token（`build_llm_context` 真实输出 128 字平时 / 442 字高峰），按 DeepSeek flash 官方人民币价（2026-09-10 起：空闲输入 1 元/M、输出 4 元/M，高峰翻倍，起充 1 元）**单次约 0.0009 元**，中度使用约 1.35 元/月，10 元可跑 7 个月以上。**结论：钱不是瓶颈，成本在 1–2 小时改造工时 + 数据外发合规 + 域名白名单**。用户明确「先不改，等额度不够再切」。切换要点已写入 `decisions.md`（4 处字段 + 流式格式已兼容 + 关思考省钱）。**额度耗尽判据**：看设置页「失败 M 次」与 `llm-usage.json` 的 `lastError`，不要去查剩余额度（查不到）。**触发切换的条件**：fail 持续增长且 lastError 指向额度/通道失效，或免密钥通道整体不可用。

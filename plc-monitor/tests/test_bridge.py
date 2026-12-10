@@ -353,6 +353,85 @@ def test_history():
     check("未知设备描述为空", h.describe("nope", 10, now) == [])
 
 
+def test_llm_context_pack():
+    print("\n[15] 上下文打包 #12：分节/排序/趋势/预算/如实说明（纯逻辑）")
+    import bridge
+
+    dev = {"id": "p1", "name": "现场PLC", "variables": [
+        {"name": "急停", "type": "Bool"},
+        {"name": "报警码", "type": "Int"},
+        {"name": "X坐标", "type": "Real"},
+        {"name": "Y坐标", "type": "Real"},
+    ]}
+    devices = {"p1": dev}
+    now = int(time.time() * 1000)
+
+    def mk(alarms):
+        return types.SimpleNamespace(alarms=alarms, devices=devices,
+                                     kb=[{"title": "急停按钮触发"}])
+
+    check("时长格式：秒/分钟/小时",
+          (bridge._fmt_span(45_000), bridge._fmt_span(300_000), bridge._fmt_span(3_720_000))
+          == ("45 秒", "5 分钟", "1 小时 2 分钟"),
+          f"{bridge._fmt_span(3_720_000)}")
+
+    # A) 0 报警 + 无采样：必须写清「0 条」与「无数据」，不能留空让模型猜
+    ctx = bridge.build_llm_context(mk([]), bridge.HistoryStore())
+    check("上下文写明设备台数", "在监控设备 1 台" in ctx)
+    check("0 报警时明确写「0 条」而非留空", "当前进行中报警 0 条" in ctx and "无。" in ctx)
+    check("无采样时如实说明且不编造数值", "无采样数据" in ctx and "X坐标=" not in ctx)
+
+    # B) 30 分钟采样 + 3 条报警（1 条已恢复）
+    h = bridge.HistoryStore()
+    t0, step, n = now - 30 * 60 * 1000, 2000, 900
+    for i in range(n):
+        h.record("p1", dev, {"急停": 1 if i >= n - 150 else 0,
+                             "报警码": 401 if i >= n - 150 else 0,
+                             "X坐标": round(0.71 + 0.11 * i / n, 3),
+                             "Y坐标": 50.0 + (0.3 if i % 2 else -0.3)}, t0 + i * step)
+    alarms = [
+        {"id": "a1", "deviceId": "p1", "deviceName": "现场PLC", "name": "报警码", "kind": "high",
+         "value": 401, "limit": 0, "triggeredAt": now - 300_000, "restoredAt": None},
+        {"id": "a2", "deviceId": "p1", "deviceName": "现场PLC", "name": "急停", "kind": "bool",
+         "value": 1, "triggeredAt": now - 300_000, "restoredAt": None, "ackAt": now - 200_000},
+        {"id": "a3", "deviceId": "p1", "deviceName": "现场PLC", "name": "报警码", "kind": "high",
+         "value": 401, "limit": 0, "triggeredAt": now - 7_200_000, "restoredAt": now - 7_000_000,
+         "advice": "先看操作面板报警文本，抄下报警码再查说明书"},
+    ]
+    ctx = bridge.build_llm_context(mk(alarms), h)
+    active_block = ctx.split("【当前进行中报警】")[1].split("【")[0]
+    trend_block = ctx.split("【前 10 分钟变化】")[1].split("【")[0]
+    check("进行中报警按严重度排序（急停在前）",
+          active_block.index("急停") < active_block.index("报警码"))
+    check("报警行含持续时长与确认状态", "已持续 5 分钟" in active_block and "已确认" in active_block)
+    check("已恢复报警不列入进行中", active_block.count("报警码（") == 1,
+          f"出现 {active_block.count('报警码（')} 次")
+    check("上下文带前 10 分钟趋势数字", "前10分钟" in ctx and "→" in ctx)
+    check("整数变量不写成小数增量（+401 而非 +401.00）", "+401" in ctx and "+401.00" not in ctx)
+    check("锯齿波动描述为「来回波动」", "来回波动" in ctx)
+    check("趋势排序：数值漂移优先于静态 Bool",
+          trend_block.split("前 10 分钟变化：")[1].index("X坐标")
+          < trend_block.split("前 10 分钟变化：")[1].index("急停"))
+    check("含变量当前值快照", "同设备当前值" in ctx and "X坐标=0.8" in ctx)
+    check("含 24 小时统计与恢复耗时", "近 24 小时报警" in ctx and "恢复耗时" in ctx)
+    check("上次建议标注仅供参考", "上次处置建议" in ctx and "仅供参考" in ctx)
+    check("上下文不超长度上限", len(ctx) <= bridge.LLM_MAX_CONTEXT, f"{len(ctx)}")
+
+    # C) 预算不足：整节丢弃，不截断句子
+    short = bridge.build_llm_context(mk(alarms), h, limit=300)
+    check("预算不足时整节丢弃且保留总览",
+          len(short) <= 300 and "在监控设备" in short and not short.endswith("，"), f"{len(short)}")
+
+    # D) 单条报警提问（Dify 路径）
+    q = bridge.build_alarm_question(alarms[0], mk(alarms), h)
+    check("提问仍以固定前缀开头（跟进逻辑依赖切片）", q.startswith(bridge.DIFY_QUERY_PREFIX))
+    check("提问含同设备快照与前 10 分钟变化", "同设备当前值" in q and "前 10 分钟变化" in q)
+    check("提问含近 24 小时同变量次数", "本变量" in q)
+    check("提问长度受上限约束", len(q) <= bridge.LLM_ALARM_FACTS_MAX + 80, f"{len(q)}")
+    check("不传 history 时提问仍可用（旧调用兼容）",
+          "同设备当前值" not in bridge.build_alarm_question(alarms[0], mk(alarms)))
+
+
 def test_store_eval_alarms():
     print("\n[3] 报警边沿判定与落盘（纯逻辑，临时目录）")
     import bridge
@@ -949,6 +1028,7 @@ def test_cell_dispatch():
 def main():
     test_s7_decode()
     test_history()
+    test_llm_context_pack()
     test_store_eval_alarms()
     test_s7_session()
     test_ws_demo()

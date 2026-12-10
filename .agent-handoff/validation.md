@@ -2,6 +2,9 @@
 
 | Date | Command/Check | Result | Notes |
 | --- | --- | --- | --- |
+| 2026-12-10 | `python tests/test_bridge.py` | 262/262 passed | #12 added `test_llm_context_pack` (21 cases): counts incl. explicit "0 条", severity ordering, restored alarm exclusion, trend with arrow, integer formatting `+401`, sawtooth as 来回波动, 24h stats + recovery time, advice marked reference-only, budget drop-whole-section, Dify-prefix slice compatibility. |
+| 2026-12-10 | `python tools/eval_agent.py --only E10 --gap 0` | 预判 2/2（1 次额度） | E10 went 0 → 2. Answer also volunteered that "0 alarms cannot rule out a real fault because there is no sampling data" — the no-data fact reached the model. Record: `eval/runs/2026-12-10_1305.md`. |
+| 2026-12-10 | `node tests/test_lib.test.cjs` / `node tests/audit_static.test.cjs` | 46/46, 14/14 | Unchanged by #12 (backend-only change). |
 | 2026-12-10 | `python tests/test_bridge.py` | 241/241 passed | Ring buffer added 28 cases; no regression in the previous 213. |
 | 2026-12-10 | Demo instance on port 8099 → `GET /api/history/dev-hist?minutes=10` | 200, 4 summaries | Also verified 404 for unknown device, `minutes=999`→60, `minutes=abc`→10. Temp data dir, 8080 untouched. |
 | 2026-12-10 | `GET /api/history/live-plc-01` on the real bridge | 200 but `points: 0` | PLC 192.168.1.60 is offline, so no samples are recorded. Expected; real trend needs the PLC powered. |

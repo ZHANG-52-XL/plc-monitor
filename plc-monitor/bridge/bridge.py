@@ -48,7 +48,7 @@ import time
 import uuid
 import urllib.error
 import urllib.request
-from collections import deque
+from collections import Counter, deque
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -104,6 +104,10 @@ LLM_TIMEOUT_SEC = 60         # 单次问答超时
 LLM_RATE_PER_MIN = 8         # 每个来源 IP 每分钟最多提问次数（防额度失控）
 LLM_MAX_QUESTION = 500       # 提问长度上限
 LLM_MAX_CONTEXT = 2500       # 附带上下文（报警/设备/对策）长度上限
+LLM_TREND_MINUTES = 10       # 上下文里带多长时间的变量变化（与 #11 环形缓冲对齐）
+LLM_MAX_ACTIVE_ALARMS = 8    # 进行中报警最多列几条（按严重度排序后截断）
+LLM_ADVICE_EXCERPT = 140     # 「上次建议」摘录长度（只作参考，不当结论）
+LLM_ALARM_FACTS_MAX = 600    # 单条报警提问里现场事实的长度上限（Dify query 不宜过长）
 LLM_DEFAULT_ENDPOINT = "https://zxl-workbench-69134.app.workbuddy.host"
 LLM_DEFAULT_ORIGIN = "https://zxl-workbench-69134.app.workbuddy.host"
 LLM_DEFAULT_KEY = "wbpk_O1vuUG8s0OxuacIK8x1Bqq_NTn4j7qdi6ydShBm4QyaxvmoiWpft8rR"
@@ -708,8 +712,27 @@ class VarHistory:
             # 净漂移不足量程 25%：明说「来回波动」，不要给出会误导成上升的 +delta
             return (f"{name} 前{mins}分钟 来回波动，区间 {s['min']}–{s['max']}"
                     f"（当前 {s['last']}）")
+        # 整数变量（报警码、程序号）不要写成 +401.00，否则模型会当成连续量
+        ints = all(isinstance(v, int) and not isinstance(v, bool)
+                   for v in (s["first"], s["last"], s["min"], s["max"]))
+        delta = f"{s['delta']:+d}" if ints else f"{s['delta']:+.2f}"
         return (f"{name} 前{mins}分钟 {s['first']} → {s['last']}"
-                f"（{arrow} {s['delta']:+.2f}，区间 {s['min']}–{s['max']}）")
+                f"（{arrow} {delta}，区间 {s['min']}–{s['max']}）")
+
+
+def _trend_score(s):
+    """趋势行信息量打分（越小越重要）。None 表示不值得进上下文。"""
+    if s.get("kind") == "num":
+        if s.get("direction") in ("up", "down"):
+            return 0                      # 有方向的漂移：最值钱
+        if s.get("min") != s.get("max"):
+            return 2                      # 有波动但方向不明（如 ±0.3 锯齿）
+        return None                       # 恒定值，不进上下文
+    if s.get("changes", 0) > 0 or s.get("changed"):
+        return 1                          # 有翻转/文本变化
+    if s.get("current") == 1:
+        return 3                          # 静态为 1：只作补充，排在最后
+    return None
 
 
 class HistoryStore:
@@ -762,26 +785,34 @@ class HistoryStore:
         return out
 
     def describe(self, dev_id, minutes=10, now_ms=None, only_changed=False):
-        """返回中文趋势行列表。only_changed=True 时只保留「有变化或当前为 1」的变量，
+        """返回中文趋势行列表。only_changed=True 时按「信息量」排序后只保留有意义的变量，
         用于压掉一堆「未变」噪声（AI 上下文有长度预算）。"""
         now_ms = int(now_ms if now_ms is not None else time.time() * 1000)
         minutes = max(1, min(int(minutes), HISTORY_MAX_MINUTES))
         since = now_ms - minutes * 60 * 1000
         bucket = self.buckets.get(dev_id) or {}
-        lines = []
+        if not only_changed:
+            lines = []
+            for name, h in bucket.items():
+                line = h.describe(name, since, now_ms)
+                if line:
+                    lines.append(line)
+            return lines
+        # 按信息量排序：有方向的数值漂移 > 有翻转/有变化 > 有波动无方向 > 静态为 1。
+        # 不做这一步，10 个静态为 1 的 Bool 会把真正的漂移挤出上下文预算。
+        scored = []
         for name, h in bucket.items():
             s = h.summary(since)
             if not s:
                 continue
-            if only_changed:
-                interesting = (s.get("changes", 0) > 0 or s.get("changed")
-                               or s.get("current") == 1 or s.get("direction") in ("up", "down"))
-                if not interesting:
-                    continue
+            score = _trend_score(s)
+            if score is None:
+                continue
             line = h.describe(name, since, now_ms)
             if line:
-                lines.append(line)
-        return lines
+                scored.append((score, name, line))
+        scored.sort(key=lambda x: (x[0], x[1]))
+        return [x[2] for x in scored]
 
     def stats(self):
         """内存与覆盖情况，供接口与排查使用（不猜，按实际对象数算）。"""
@@ -1162,7 +1193,7 @@ class Monitor:
             # 总开关：关闭时不做任何方案生成（即使被误调用），保命功能零依赖
             if not cfg.get("enabled") and not (self.llm_cfg or {}).get("enabled"):
                 return
-            question = build_alarm_question(rec, self.store)
+            question = build_alarm_question(rec, self.store, self.history)
             if cfg.get("enabled"):
                 try:
                     answer, cid = await loop.run_in_executor(
@@ -1172,7 +1203,7 @@ class Monitor:
                     LOG.warning("[智能体] Dify 调用失败，尝试兜底：%s", e)
             if not answer and (self.llm_cfg or {}).get("enabled"):
                 source = "workbuddy"
-                context = build_llm_context(self.store)
+                context = build_llm_context(self.store, self.history)
                 try:
                     answer = await loop.run_in_executor(
                         None, llm_call_sync, self.llm_cfg, question, context)
@@ -1281,7 +1312,7 @@ class Monitor:
                                       "at": int(time.time() * 1000)})
                 self._clear_followup(alarm_id, "达上限 %s 次" % max_n)
                 return
-            base = build_alarm_question(rec, self.store)
+            base = build_alarm_question(rec, self.store, self.history)
             minutes = max(1, int((time.time() * 1000 - int(rec.get("triggeredAt") or time.time() * 1000)) / 60000))
             question = f"{DIFY_FOLLOWUP_QUERY_PREFIX}报警已持续约 {minutes} 分钟，仍在处理中。现场事实：{base[ len(DIFY_QUERY_PREFIX): ]}请给出下一步评估，避免重复之前的建议。"
             answer, cid, source = "", "", "dify"
@@ -1295,7 +1326,8 @@ class Monitor:
                 source = "workbuddy"
                 try:
                     answer = await loop.run_in_executor(
-                        None, llm_call_sync, self.llm_cfg, question, build_llm_context(self.store))
+                        None, llm_call_sync, self.llm_cfg, question,
+                        build_llm_context(self.store, self.history))
                 except Exception as e:
                     LOG.warning("[智能体] 跟进兜底失败：%s", e)
             if not answer:
@@ -1850,49 +1882,213 @@ def dify_call_sync(cfg, question, user, conversation_id="", kb_items=None):
     return answer[:DIFY_ADVICE_MAX], cid
 
 
-def build_alarm_question(rec, store):
-    """把一条报警记录转成给 Dify 的提问文本：只用现场事实，不写结论（防幻觉）。"""
-    kind = {"bool": "报警位", "high": "超上限", "low": "低于下限", "stall": "计数中断"}.get(
-        rec.get("kind"), "报警")
+ALARM_KIND_LABEL = {"bool": "报警位", "high": "超上限", "low": "低于下限", "stall": "计数中断"}
+_ALARM_KIND_RANK = {"bool": 0, "high": 1, "low": 2, "stall": 3}
+
+
+def _fmt_span(ms):
+    """毫秒 → 中文时长，用于「已持续 12 分钟」「恢复耗时 6 分钟」这类事实描述。"""
+    try:
+        sec = max(0, int(ms)) // 1000
+    except (TypeError, ValueError):
+        return "未知"
+    if sec < 60:
+        return f"{sec} 秒"
+    mins = sec // 60
+    if mins < 60:
+        return f"{mins} 分钟"
+    hours, rem = divmod(mins, 60)
+    if hours < 24:
+        return f"{hours} 小时 {rem} 分钟" if rem else f"{hours} 小时"
+    days, rem_h = divmod(hours, 24)
+    return f"{days} 天 {rem_h} 小时" if rem_h else f"{days} 天"
+
+
+def _fmt_clock(ms):
+    try:
+        return time.strftime("%H:%M", time.localtime(int(ms) / 1000))
+    except (TypeError, ValueError, OSError):
+        return "?"
+
+
+def _alarm_severity(rec):
+    """呈现顺序：急停/安全类最前，其次报警位、超上限、低于下限、计数中断。
+    只决定「先说哪条」，不改任何报警判定逻辑。"""
+    name = str(rec.get("name") or "")
+    safety = 0 if ("急停" in name or "安全" in name) else 1
+    return (safety, _ALARM_KIND_RANK.get(rec.get("kind") or "bool", 9))
+
+
+def _alarm_line(rec, now, with_state=True):
+    """一条报警的事实描述：值、限值、持续时长、确认/静音状态。不写原因。"""
+    bits = [ALARM_KIND_LABEL.get(rec.get("kind"), "报警")]
+    if rec.get("value") is not None:
+        bits.append(f"当前值 {rec['value']}")
+    if rec.get("limit") is not None:
+        bits.append(f"限值 {rec['limit']}")
+    if rec.get("triggeredAt"):
+        bits.append(f"已持续 {_fmt_span(now - int(rec['triggeredAt']))}")
+    if with_state:
+        bits.append("已确认" if rec.get("ackAt") else "未确认")
+        muted = rec.get("mutedUntil")
+        if muted and int(muted) > now:
+            bits.append(f"已静音至 {_fmt_clock(muted)}")
+    dev = rec.get("deviceName") or rec.get("deviceId") or "设备"
+    return f"- {dev} 的 {rec.get('name')}（{'，'.join(bits)}）"
+
+
+def _device_facts(dev_id, cfg, history, now, minutes, trend_limit=6):
+    """同设备「全部变量当前值 + 前 N 分钟变化」事实行。
+    无采样数据时返回一句如实的说明，绝不用空值或默认值填充。"""
+    if history is None:
+        return []
+    summ = history.summary(dev_id, minutes, now)
+    if not summ:
+        return [f"该设备近 {minutes} 分钟无采样数据（PLC 未连接或尚未采到），各变量当前值未知"]
+    order = [v.get("name") for v in ((cfg or {}).get("variables") or []) if v.get("name")]
+    if not order:
+        order = list(summ.keys())
+    vals = []
+    for n in order:
+        s = summ.get(n)
+        if not s:
+            continue
+        cur = s.get("current", s.get("last"))   # Bool/文本有 current，数值只有 last
+        vals.append(f"{n}={cur}")
+    lines = []
+    if vals:
+        lines.append(f"同设备当前值（{len(vals)}/{len(order)} 个变量有采样）：" + "，".join(vals))
+    trend = history.describe(dev_id, minutes, now, only_changed=True)[:trend_limit]
+    if trend:
+        lines.append(f"前 {minutes} 分钟变化：" + "；".join(trend))
+    return lines
+
+
+def build_alarm_question(rec, store, history=None):
+    """把一条报警记录转成给 Dify 的提问文本：只用现场事实，不写结论（防幻觉）。
+    history 有值时附带同设备全部变量快照与前 N 分钟趋势（清单 #12）。"""
     parts = [f"{rec.get('deviceName') or rec.get('deviceId') or '设备'}",
-             f"变量 {rec.get('name')}", f"类型 {kind}"]
+             f"变量 {rec.get('name')}",
+             f"类型 {ALARM_KIND_LABEL.get(rec.get('kind'), '报警')}"]
     if rec.get("value") is not None:
         parts.append(f"当前值 {rec['value']}")
     if rec.get("limit") is not None:
         parts.append(f"限值 {rec['limit']}")
-    kb = rec.get("kbId") or ""
-    if kb:
-        parts.append(f"对策主题 {kb}")
-    return DIFY_QUERY_PREFIX + "；".join(parts) + "。请给出最可能原因、2-4 步排查动作、何时联系维修。"
+    if rec.get("kbId"):
+        parts.append(f"对策主题 {rec['kbId']}")
+    now = int(time.time() * 1000)
+    if rec.get("triggeredAt"):
+        parts.append(f"已持续 {_fmt_span(now - int(rec['triggeredAt']))}")
+    # 近 24 小时同变量报警次数：帮助区分「偶发」与「反复出现」，一个短句不占预算
+    dev_id = rec.get("deviceId")
+    day = now - 24 * 3600 * 1000
+    recent = [a for a in (getattr(store, "alarms", []) or [])
+              if int(a.get("triggeredAt") or 0) >= day]
+    same = [a for a in recent if a.get("deviceId") == dev_id]
+    if same:
+        same_var = [a for a in same if a.get("name") == rec.get("name")]
+        parts.append(f"近 24 小时该设备报警 {len(same)} 次（本变量 {len(same_var)} 次）")
+    facts = "；".join(parts)
+    if history is not None:
+        cfg = (getattr(store, "devices", {}) or {}).get(dev_id) or {}
+        extra = _device_facts(dev_id, cfg, history, now, LLM_TREND_MINUTES)
+        if extra:
+            facts += "。" + "。".join(extra)
+    facts = facts[:LLM_ALARM_FACTS_MAX]
+    return DIFY_QUERY_PREFIX + facts + "。请给出最可能原因、2-4 步排查动作、何时联系维修。"
 
 
-def build_llm_context(store, limit=LLM_MAX_CONTEXT):
-    """从桥接侧权威数据组装现场上下文：当前进行中报警 + 最近恢复 + 设备清单。
-    只描述现场事实，不写结论，避免诱导 AI 编造。"""
-    alarms = getattr(store, "alarms", []) or []
-    active = [a for a in alarms if not a.get("restoredAt")][:8]
-    lines = []
-    if active:
-        lines.append("当前进行中的报警：")
-        for a in active:
-            kind = {"bool": "报警位", "high": "超上限", "low": "低于下限", "stall": "计数中断"}.get(a.get("kind"), "报警")
-            extra = ""
-            if a.get("value") is not None:
-                extra += f"，当前值 {a['value']}"
-            if a.get("limit") is not None:
-                extra += f"，限值 {a['limit']}"
-            lines.append(f"- {a.get('deviceName') or a.get('deviceId') or '设备'} 的 {a.get('name')}（{kind}{extra}）")
+def build_llm_context(store, history=None, limit=LLM_MAX_CONTEXT):
+    """组装给模型的现场上下文：只写事实，不写结论（防编造）。
+
+    分节按重要度排列，预算不足时整节丢弃而不是截断句子——半句事实比没有更危险。
+    history 为 HistoryStore（None 表示不带趋势，测试或旧调用）。
+    """
+    now = int(time.time() * 1000)
+    alarms = list(getattr(store, "alarms", []) or [])
     devices = getattr(store, "devices", {}) or {}
-    if devices:
-        names = [d.get("name") or k for k, d in devices.items()][:12]
-        lines.append("在监控的设备：" + "、".join(names))
-    kb = getattr(store, "kb", []) or []
-    if kb:
-        titles = [k.get("title") for k in kb[:10] if k.get("title")]
-        if titles:
-            lines.append("本机已有处置对策主题：" + "、".join(titles))
-    text = "\n".join(lines)
-    return text[:limit]
+    active = [a for a in alarms if not a.get("restoredAt")]
+    active.sort(key=lambda a: (_alarm_severity(a), -int(a.get("triggeredAt") or 0)))
+    sections = []
+
+    # 1) 总览：台数与条数必须写死数字——「0 条」和「没给数据」对模型是两回事
+    acked = len([a for a in active if a.get("ackAt")])
+    overview = (f"【现场状态】在监控设备 {len(devices)} 台；当前进行中报警 {len(active)} 条"
+                + (f"（其中 {acked} 条已确认）" if active else "")
+                + f"。以下为桥接在 {_fmt_clock(now)} 采集到的事实。")
+    sections.append((overview, None))
+
+    # 2) 进行中报警（安全类在前）
+    if active:
+        rows = [_alarm_line(a, now) for a in active[:LLM_MAX_ACTIVE_ALARMS]]
+        if len(active) > LLM_MAX_ACTIVE_ALARMS:
+            rows.append(f"- 另有 {len(active) - LLM_MAX_ACTIVE_ALARMS} 条未列出（按严重度排序后截断）")
+        sections.append(("【当前进行中报警】", rows))
+    else:
+        sections.append(("【当前进行中报警】", ["无。"]))
+
+    # 3) 前 N 分钟变化（#11 环形缓冲）——验收要求「建议里出现 0.71→0.82 这类事实」
+    if history is not None and devices:
+        rows = []
+        for dev_id, cfg in list(devices.items())[:12]:
+            name = (cfg or {}).get("name") or dev_id
+            facts = _device_facts(dev_id, cfg, history, now, LLM_TREND_MINUTES)
+            if not facts:
+                continue
+            if len(facts) == 1 and "无采样数据" in facts[0]:
+                rows.append(f"- {name}：{facts[0]}")
+                continue
+            rows.append(f"- {name}：")
+            rows.extend("  " + x for x in facts)
+        if rows:
+            sections.append((f"【前 {LLM_TREND_MINUTES} 分钟变化】", rows))
+
+    # 4) 近 24 小时统计：偶发还是反复，决定要不要停机检查
+    day = now - 24 * 3600 * 1000
+    recent = [a for a in alarms if int(a.get("triggeredAt") or 0) >= day]
+    if recent:
+        restored = [a for a in recent if a.get("restoredAt")]
+        rows = [f"- 近 24 小时报警 {len(recent)} 条：已恢复 {len(restored)} 条，"
+                f"未恢复 {len(recent) - len(restored)} 条。"]
+        counter = Counter(str(a.get("name")) for a in recent)
+        rows.append("- 出现最多：" + "、".join(f"{k} {v} 次" for k, v in counter.most_common(3)) + "。")
+        spans = []
+        for a in restored:
+            t0, t1 = int(a.get("triggeredAt") or 0), int(a.get("restoredAt") or 0)
+            if t0 and t1 >= t0:
+                spans.append(t1 - t0)
+        if spans:
+            rows.append(f"- 恢复耗时：平均 {_fmt_span(sum(spans) // len(spans))}，"
+                        f"最长 {_fmt_span(max(spans))}。")
+        sections.append(("【近 24 小时报警统计】", rows))
+
+    # 5) 上次建议：明确标注「供参考、不代表本次原因」，防止模型照抄旧结论
+    advised = [a for a in alarms if a.get("advice")]
+    if advised:
+        advised.sort(key=lambda a: -int(a.get("triggeredAt") or 0))
+        a = advised[0]
+        text = " ".join(str(a["advice"]).split())[:LLM_ADVICE_EXCERPT]
+        tail = ""
+        if a.get("restoredAt") and a.get("triggeredAt"):
+            tail = f"，该报警已恢复（持续 {_fmt_span(int(a['restoredAt']) - int(a['triggeredAt']))}）"
+        ago = _fmt_span(now - int(a.get("triggeredAt") or now))
+        sections.append(("【上次处置建议（仅供参考，不代表本次原因）】",
+                         [f"- {a.get('name')}（{a.get('deviceName') or a.get('deviceId') or '设备'}，"
+                          f"{ago}前触发{tail}）：{text}"]))
+
+    # 6) 对策主题放最后：预算不足时它最先被丢弃（趋势比标题更值钱）
+    titles = [k.get("title") for k in (getattr(store, "kb", []) or [])[:10] if k.get("title")]
+    if titles:
+        sections.append(("【本机已有对策主题】", ["、".join(titles)]))
+
+    out, used = [], 0
+    for head, rows in sections:
+        block = head if rows is None else head + "\n" + "\n".join(rows)
+        if used + len(block) + 1 > limit:
+            continue
+        out.append(block)
+        used += len(block) + 1
+    return "\n".join(out)[:limit]
 
 
 def parse_llm_sse(raw):
@@ -2088,7 +2284,7 @@ async def llm_ask_handler(request):
 async def _llm_ask_json(request, cfg, question, ip):
     """旧版单步 JSON 行为（逻辑原样保留）。"""
     store = request.app["monitor"].store
-    context = build_llm_context(store)
+    context = build_llm_context(store, request.app["monitor"].history)
     loop = asyncio.get_running_loop()
     try:
         answer = await loop.run_in_executor(None, llm_call_sync, cfg, question, context)
@@ -2144,13 +2340,16 @@ async def _llm_ask_sse(request, cfg, question):
     try:
         await send({"type": "step", "step": "security", "label": "安全边界", "state": "done",
                     "summary": "全程只读 · 不写 PLC"})
-        context = build_llm_context(store)
+        history = request.app["monitor"].history
+        context = build_llm_context(store, history)
         n_active = len([a for a in (getattr(store, "alarms", []) or []) if not a.get("restoredAt")])
         n_dev = len(getattr(store, "devices", {}) or {})
         n_kb = len(getattr(store, "kb", []) or [])
+        n_pts = (history.stats() or {}).get("points", 0) if history is not None else 0
         t1 = time.time()
         await send({"type": "step", "step": "context", "label": "收集现场上下文", "state": "done",
-                    "summary": f"{n_dev} 台设备 · {n_active} 条活跃报警 · {n_kb} 条对策",
+                    "summary": f"{n_dev} 台设备 · {n_active} 条活跃报警 · {n_kb} 条对策"
+                               + (f" · 趋势 {n_pts} 点" if n_pts else " · 暂无趋势采样"),
                     "ms": max(1, int((t1 - t0) * 1000))})
 
         matches = llm_kb_matches(question, getattr(store, "kb", []) or [], limit=2)
@@ -2284,7 +2483,7 @@ async def agent_ask_handler(request):
     app["agent_log"][ip].append(now)
 
     loop = asyncio.get_running_loop()
-    context = build_alarm_question(rec, monitor.store)
+    context = build_alarm_question(rec, monitor.store, monitor.history)
     full_q = f"{context}。值班人员追问：{question}"
     try:
         answer, returned_cid = await loop.run_in_executor(

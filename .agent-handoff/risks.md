@@ -48,7 +48,9 @@ SSH key generated (`~/.ssh/id_ed25519_plc`, ed25519, no passphrase), public key 
 
 ## 2026-12-10 12:30
 
-- **E10 scores 0 today because the context is thin, not because the judge is wrong**: `build_llm_context` lists device names without a count and omits alarms entirely when there are zero, so the model honestly answered 「无法确定」. Fixing this means stating 「共 N 台设备」 and 「当前无进行中报警」 in the context — that is #12 scope, deliberately not done here. Do not "fix" E10 by loosening the judge.
+- **E10 no longer scores 0 — context packing fixed the root cause (2026-12-10)**: `build_llm_context` now writes 「在监控设备 N 台；当前进行中报警 M 条」 unconditionally and states missing data explicitly, so E10 reached 2/2. Keep the judge as-is; do not loosen it to make numbers look better.
+- **Trend section is unverified against a live PLC**: with the PLC offline every device reports 「无采样数据」, so the trend lines (`0.783 → 0.82`, 「来回波动」) have only been proven on simulated samples. After power-up, check `GET /api/history/live-plc-01` shows growing `points` and that X/Y/Z values match real machining before trusting AI trend statements.
+- **`LLM_ALARM_FACTS_MAX=600` truncation is untested against real Dify**: the question is cut by characters, so a truncation could land mid-value. If real Dify answers look confused after an alarm with 13 sampled variables, raise the cap or drop the snapshot before the trend.
 - **E10 partial credit can mislead**: an answer with the right device count but a wrong alarm count still scores 1 by design. Human review must override; the record file prints the actual snapshot beside the answer for this reason.
 - **E10 numeric matching is substring-based**: 「1 台」 also matches inside 「11 台」. Irrelevant at the current 1-device scale, but revisit if the plant ever monitors double-digit devices.
 - **`eval/runs/` is tracked**: run records contain real AI answers and device names. If the repo must stay free of operational content, add `plc-monitor/eval/runs/` to `.gitignore` — decision pending.

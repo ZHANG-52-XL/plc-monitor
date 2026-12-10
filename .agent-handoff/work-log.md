@@ -1,5 +1,13 @@
 # Current Work Log
 
+## 2026-12-10 13:07: Alarm context packing (checklist #12)
+
+- Rewrote `build_llm_context(store, history=None, limit)` into six ordered sections: overview (device/alarm counts written explicitly, including "0 条"), active alarms sorted by severity with duration/ack/mute, 10-minute trend + full variable snapshot, 24h stats (counts, top-3, mean/max recovery time), last advice marked "for reference only", KB titles last (first to drop under budget).
+- Budget handling drops whole sections instead of truncating a sentence; `limit=300` smoke-tested.
+- `build_alarm_question(rec, store, history=None)` now carries same-device snapshot + trend + "last 24h N alarms for this device (M for this variable)" and still starts with `DIFY_QUERY_PREFIX` because the follow-up path slices that prefix.
+- Fixed two #11 defects found while wiring: `describe(only_changed=True)` let static `Bool=1` rows crowd out numeric drift (now ranked by `_trend_score()`), and integer variables printed `+401.00` (now `+401`).
+- All five call sites pass `monitor.history`; PLC still offline so no live trend.
+
 ## 2026-12-10 13:05: In-memory ring buffer for variable trends (checklist #11)
 
 - Added `history_kind()`, `VarHistory`, `HistoryStore` to `bridge.py`, mounted as `Monitor.history`. `_monitor` records before broadcasting; `stop_task` drops the bucket so deleting a device frees memory.
