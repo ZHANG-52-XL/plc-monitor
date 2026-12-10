@@ -5,7 +5,7 @@
 - Last updated: 2026-12-10 13:45
 - Workspace root: `D:\my-fitness-app`（git main，local == origin/main，SSH remote `github.com-plc`）
 - Current objective: #13 抑制聚合已上线；#14 提示词已交付，等用户粘贴到 Dify ④A/④B 后跑 5 条自检。之后等 PLC 上电做真机验证。
-- Current status: #13 三次提交（`ee9b7b8`/`68d90b9`/文档）已推送；#14 提示词（`提示词_#14_v1.md`）+ 兜底通道同步 + TTS 标签剥离已改并 296 项测试通过。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
+- Current status: #13 已上线；#14 提示词 + 兜底通道同款化已交付；**Dify ①② 节点修复（`fa33473`）** 解决「对策库从未进入模型」——② 改为 kbId 优先 + 变量名兜底、删除气压硬编码兜底，④B 改六行。335 项测试全绿。桥接由 `启动桥接.bat` 看门狗托管（PID 32732，13:43 重启加载 #14）。
 - Blockers: PLC `192.168.1.60` 离线 → 真实越限/急停链路、"急停时 Dify 只调 1 次"、#14 的 5 条自检都需真实报警；Cloudflare 线上仍 v31，发布需用户确认。
 
 - Immediate next actions:
@@ -75,5 +75,5 @@
 - 读本文件 → `risks.md` → `backlog.md`；细节看 `work-log.md` / `validation.md` / `decisions.md`。
 - 历史（12-10 之前的报警残留修复、Dify 闭环、String 扩展、真机验证）已归档到 `archive/snapshot-2026-12-10-1335-full.md`。
 - 当前功能：桥接六切片智能体 + Dify 闭环 + String 读取 + #11 趋势 + #12 上下文 + #13 抑制聚合。
-- 最近一次全套测试：304 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10，#14 + 导出工具后）。
+- 最近一次全套测试：335 桥接 + 52 lib + 14 静态 + 192 e2e，全部通过（2026-12-10，Dify ①② 节点修复后）。
 - 本文件是 replace-in-place 当前状态，追加历史请写 `work-log.md`；内容不替代源码核查。

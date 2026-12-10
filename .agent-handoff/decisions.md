@@ -2,6 +2,8 @@
 
 | Date | Decision | Reason | Evidence |
 | --- | --- | --- | --- |
+| 2026-12-10 | Dify ② 对策检索改为 **kbId 优先、变量名兜底**，不采用纯文本匹配 | 纯 2-gram 对 `FANUC_故障` 平票（08a 与 05a 均 7 分），挑谁都可能给错对策；而提问里的「对策主题 <id>」是变量上人工绑定的主对策，唯一且权威 | `test_dify_nodes`：4 条绑定变量全部命中正确条目；无绑定时名字兜底命中；3 条无对应条目如实 `kb_hit=no`；id 失效不误用他人条目 |
+| 2026-12-10 | 歧义（同时命中多条）按「未命中」处理，不猜 | 给错对策的代价高于说「暂无匹配」；④B 已能如实声明未经本厂验证 | 同义标题用例 `kb_hit=no` |
 | 2026-12-10 | Answer format uses **negative examples only** (no positive few-shot) | A positive example becomes the template the model copies verbatim, including its specific alarm names and numbers; a negative example teaches the failure shape without anchoring on content that may be wrong for this plant. | `提示词_#14_v1.md` §一 反例 1–4; same block mirrored in `LLM_SYSTEM_PROMPT`. |
 | 2026-12-10 | Fallback (`LLM_SYSTEM_PROMPT`) **branches by question type**: alarm/fault → five-line plan, data query → one fact line + evidence | The fallback also serves free-form chat; forcing every answer into 判断/排除/处置/升级 turned "现在产量多少" into a bogus troubleshooting plan (five sections of nothing). Dify never needs the branch because it only receives `DIFY_QUERY_PREFIX` alarm queries. | `LLM_SYSTEM_PROMPT` 【第一步：分清问题类型】; `test_llm` asserts both formats exist. |
 | 2026-12-10 | TTS strips `[依据…]` / `[对策库…]` / `[推测]` before speaking | SAPI reads brackets and colons literally ("左方括号 依据 冒号"), which makes two-段 TTS noticeably worse after #14. Stripping at the speech boundary keeps the on-screen answer fully sourced while the audio stays natural. | `TTSAnnouncer.speak_advice` regex; `test_tts` "方案播报去掉依据标签". |
