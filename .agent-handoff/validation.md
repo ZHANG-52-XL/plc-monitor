@@ -91,3 +91,8 @@
 | 2026-12-10 | `git push origin main` | passed | `1ef421b..5d07ce0`, 4 commits pushed; working tree clean, local == origin/main. |
 | 2026-12-10 | `git ls-files plc-monitor/backups` | passed | Empty output: backup directory correctly excluded from public repo. |
 | 2026-12-10 | Secret scan on `tools/backup_dify.py` + 2 new docs | passed | No `app-*` / `sk-*` / password / api_key matches. |
+| 2026-12-10 | `python tools/export_tia_db.py --pid 19508 --block 数据块_1` | passed | Exported `exports/tia/数据块_1.xml` (2177 B) via TIA Openness MCP; block `数据块_1` No.20, MemoryLayout=Standard. |
+| 2026-12-10 | DB20 XML vs `bridge/data/devices.json` diff (13 members) | passed | 13/13 names+types match; computed offsets match config exactly (0 differences); total 38 bytes. |
+| 2026-12-10 | `ListPlcTags(默认变量表)` | passed | Returned 0 tags — all signals live only in DB20. |
+| 2026-12-10 | `git check-ignore plc-monitor/exports/...` | passed | Ignored at `.gitignore:56`; TIA export not published to public repo. |
+| 2026-12-10 | Real byte read of DB20 | not run | PLC offline (192.168.1.60 ping timeout); #1b deferred until power-on. |

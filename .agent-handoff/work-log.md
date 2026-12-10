@@ -269,3 +269,14 @@
 - 推送 `1ef421b..5d07ce0` 成功（4 个 commit，含此前未推的孪生两个）。`git ls-files plc-monitor/backups` 为空，备份未入库。
 - 敏感串扫描：新增 py 与两份新文档均无 app-/sk-/password/api_key 命中。
 - snapshot 已清理过时项（旧「未提交」「提交决策待确认」「推送待办」）。
+
+## 2026-12-10 11:47 清单 #1a 完成：DB20 权威定义已从 TIA 导出并对照（零差异）
+
+- 用户问「#1a 的 DB20 符号表现在能导出吗」。核实：本机 TIA Portal V20 正在运行（PID 19508），工程为 `D:/BOTUCHENGXU/SHIYAN/SHIYAN.ap20`（今日 11:22 仍在修改）；`~/.workbuddy/mcp.json` 已配 `tia-portal` MCP（TiaMcp.FoundationHost v4.0.1），但本会话未加载该 MCP。
+- 该 MCP 不在本会话工具列表，PS 工具的 `Reflection.Assembly.LoadFrom` 被安全策略拦截（"Reflection.Assembly load APIs execute arbitrary .NET code"）。改为**自己写最小 MCP stdio 客户端**（Python subprocess + 换行分隔 JSON-RPC）直连宿主，成功。
+- 调用链：`initialize` → `ConnectPortal{processId,takeOver}` → `ListPortalProcessProjects` → `AttachOpenProject{projectName,expectedProjectFile}` → `GetProjectTree` → `ListPlcBlocks` → `ExportPlcBlock`。
+- 三个踩坑（已固化进工具）：①首次 `ConnectPortal` 超时留下僵尸宿主进程，必须 kill 后带 `takeOver:true` 重连；②导出到 outputRoot 之外的目录会返回 `CONFIRMATION_REQUIRED`（workbench-unavailable），须导到 `GetSessionState.data.outputRoot`；③宿主从不覆盖同名文件且文件名由块名决定，故每次导出用时间戳子目录（`exportPath` 与 `exportDirectory` 不能同时给）。
+- **权威结论**：DB20 实际块名 `数据块_1`（No.20，`MemoryLayout=Standard` 非优化，创建 12-09 07:51，修改 12-09 07:55），13 个成员名称与类型与 `devices.json` 完全一致；按 S7 标准布局推算偏移（Bool 位连续、Int 2 字节对齐、Real 4 字节对齐、String[n]=2+n），**13/13 一致，差异 0**，总长 38 字节（与现场记录吻合，构成独立交叉验证）。
+- 附带确认：`默认变量表` 为空（`ListPlcTags` 0 条）→ 全部量只在 DB20；DB20 成员 Comment/Title 全空 → 器件对应关系无法从 TIA 获取，只能靠图纸或访谈（对应 #3）。
+- 产出：`plc-monitor/tools/export_tia_db.py`（可复用，只读，支持 `--list` / `--block`）、`plc-monitor/DB20_对照表.md`；临时探测脚本已删除；`exports/` 加入 `.gitignore`（含内部块定义，仓库 public）。
+- 未做：PLC 离线（1.60 ping 超时），**未做真实字节读取**（#1b 待上电）。

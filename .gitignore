@@ -51,3 +51,6 @@ tools/*_app_id.txt
 plc-monitor/bridge/dify-config.json
 
 plc-monitor/bridge/data-live/
+
+# TIA 导出的 PLC 工程结构（含内部块定义，不入 public 仓库）
+plc-monitor/exports/
